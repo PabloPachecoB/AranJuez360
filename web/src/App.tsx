@@ -17,6 +17,7 @@ import EmpresaApp from "./paseo360/empresa/EmpresaApp";
 import Activar from "./paseo360/pages/Activar";
 import CajeroApp from "./paseo360/empresa/CajeroApp";
 import { CajaNegocio, FichaNegocio, FotosNegocio, HorariosNegocio, OfertasNegocio, QRNegocio, RecompensasNegocio } from "./paseo360/empresa/ParaNegocio";
+import { PrivacidadPage } from "./legal/PrivacidadPage";
 
 const Recepcion = lazy(() => import("./recepcion/Recepcion"));
 
@@ -63,6 +64,9 @@ function Contenido() {
   }
   if (pathname.startsWith("/activar/")) {
     return <Paseo360><Routes><Route path="/activar/:token" element={<Activar />} /></Routes></Paseo360>;
+  }
+  if (pathname === "/privacidad") {
+    return <PrivacidadPage />;
   }
 
   if (cargando) {
