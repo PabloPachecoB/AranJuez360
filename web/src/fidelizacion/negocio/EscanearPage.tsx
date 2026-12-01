@@ -26,6 +26,7 @@ export function EscanearPage() {
   const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
   const [cliente, setCliente] = useState<ClienteResuelto | null>(null);
 
+  const [comprobante, setComprobante] = useState("");
   const [monto, setMonto] = useState("");
   const [foto, setFoto] = useState<File | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
@@ -79,6 +80,7 @@ export function EscanearPage() {
     setPaso("buscar");
     setCliente(null);
     setCodigoManual("");
+    setComprobante("");
     setMonto("");
     setFoto(null);
     setFotoUrl(null);
@@ -91,7 +93,12 @@ export function EscanearPage() {
     setRegistrando(true);
     setErrorRegistro(null);
     try {
-      const compra = await registrarCompra(cliente.codigo, cliente.nombreReducido, Number(monto));
+      const compra = await registrarCompra(
+        cliente.codigo,
+        cliente.nombreReducido,
+        comprobante.trim(),
+        Number(monto),
+      );
       setResultado(compra);
       setHistorial(obtenerHistorialLocal());
       setPaso("resultado");
@@ -197,6 +204,9 @@ export function EscanearPage() {
                 >
                   <div>
                     <p className="font-body-sm text-body-sm text-on-surface">{c.nombreReducido}</p>
+                    <p className="font-body-sm text-body-sm text-on-surface-variant break-all">
+                      Comprobante: {c.comprobante}
+                    </p>
                     <p className="font-body-sm text-body-sm text-on-surface-variant">
                       {new Date(c.fecha).toLocaleString("es-BO")}
                     </p>
@@ -226,6 +236,22 @@ export function EscanearPage() {
             <p className="font-label-md text-label-md text-on-surface-variant">Cliente</p>
             <p className="font-headline-sm text-headline-sm text-on-surface">{cliente.nombreReducido}</p>
           </div>
+          <label className={labelClase}>
+            Número de comprobante
+            <input
+              type="text"
+              required
+              // Exige al menos un carácter que no sea espacio.
+              pattern=".*\S.*"
+              title="Escribe el número de la factura o del ticket."
+              maxLength={30}
+              autoComplete="off"
+              placeholder="Ej.: F-0002"
+              className={inputClase}
+              value={comprobante}
+              onChange={(e) => setComprobante(e.target.value)}
+            />
+          </label>
           <label className={labelClase}>
             Monto de la compra (Bs)
             <input
@@ -271,6 +297,12 @@ export function EscanearPage() {
               <span className="font-body-md text-body-md text-on-surface-variant">Cliente</span>
               <span className="font-body-md text-body-md text-on-surface font-semibold">{cliente.nombreReducido}</span>
             </div>
+            <div className="flex justify-between gap-space-sm">
+              <span className="font-body-md text-body-md text-on-surface-variant">Comprobante</span>
+              <span className="font-body-md text-body-md text-on-surface font-semibold break-all text-right">
+                {comprobante.trim()}
+              </span>
+            </div>
             <div className="flex justify-between">
               <span className="font-body-md text-body-md text-on-surface-variant">Monto</span>
               <span className="font-body-md text-body-md text-on-surface font-semibold">Bs {monto}</span>
@@ -297,6 +329,9 @@ export function EscanearPage() {
           <p className="font-headline-sm text-headline-sm text-on-surface">Compra aprobada</p>
           <p className="font-body-md text-body-md text-on-surface-variant">
             {resultado.nombreReducido} — Bs {resultado.monto}
+          </p>
+          <p className="font-body-sm text-body-sm text-on-surface-variant break-all">
+            Comprobante: {resultado.comprobante}
           </p>
           <p className="font-body-sm text-body-sm text-secondary">Pase sincronizado</p>
           <button type="button" onClick={reiniciar} className={botonPrimario}>

@@ -12,13 +12,17 @@ const CLIENTES_DEMO: Record<string, ClienteResuelto> = {
 
 const CODIGOS_REVOCADOS = new Set(["PA-REVOCADO"]);
 
-const comprasYaRegistradas = new Set<string>();
+/** Dos escrituras del mismo ticket ("f-0001 " y "F-0001") cuentan como una sola. */
+function claveComprobante(comprobante: string): string {
+  return comprobante.trim().toUpperCase();
+}
 
 let historial: CompraRegistrada[] = [
   {
     id: "demo-1",
     codigo: "PA-TEST01",
     nombreReducido: "María G.",
+    comprobante: "F-0001",
     monto: 150,
     fecha: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
     estadoSincronizacion: "sincronizado",
@@ -44,19 +48,26 @@ export function resolverCodigo(codigo: string): Promise<ClienteResuelto> {
 }
 
 /** Simula POST /sorteo-paseo/negocio/compras/ — detecta si ya se registró la misma compra. */
-export function registrarCompra(codigo: string, nombreReducido: string, monto: number): Promise<CompraRegistrada> {
+export function registrarCompra(
+  codigo: string,
+  nombreReducido: string,
+  comprobante: string,
+  monto: number,
+): Promise<CompraRegistrada> {
   return new Promise((resolve, reject) => {
     setTimeout(() => {
-      const clave = `${codigo}:${monto}`;
-      if (comprasYaRegistradas.has(clave)) {
-        reject(new Error("Ya registraste una compra por ese mismo monto para este cliente hace un momento. ¿Seguro que no está duplicada?"));
+      // El comprobante es único dentro del local, sin importar el cliente ni el monto.
+      // La simulación tiene un solo local, así que basta con mirar su historial.
+      const clave = claveComprobante(comprobante);
+      if (historial.some((c) => claveComprobante(c.comprobante) === clave)) {
+        reject(new Error(`El comprobante ${comprobante.trim()} ya fue registrado en este local.`));
         return;
       }
-      comprasYaRegistradas.add(clave);
       const compra: CompraRegistrada = {
         id: `demo-${Date.now()}`,
         codigo,
         nombreReducido,
+        comprobante,
         monto,
         fecha: new Date().toISOString(),
         estadoSincronizacion: "sincronizado",
