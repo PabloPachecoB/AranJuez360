@@ -30,6 +30,16 @@ function analizarMonto(texto: string): { valor: number | null; error: string | n
 
 const mensajeError = "font-body-sm text-body-sm text-error";
 
+/** Identifica un intento de compra. Usa getRandomValues porque randomUUID no existe en http:// (LAN). */
+function nuevaClave(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  if (c?.getRandomValues) {
+    return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return `k-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 /**
  * Escáner y aprobación de compras del Sorteo Paseo para NEGOCIO y CAJERO (issue
  * #45). Resolver código y registrar compra usan datos simulados (falta el
@@ -55,6 +65,10 @@ export function EscanearPage() {
   const [historial, setHistorial] = useState<CompraRegistrada[]>([]);
 
   const yaDetectado = useRef(false);
+  // La misma clave en cada reintento de la misma compra; cambia al corregir datos o empezar otra.
+  const claveCompra = useRef(nuevaClave());
+  // Candado inmediato contra doble clic: el estado de React tarda un ciclo en reflejarse.
+  const enCurso = useRef(false);
 
   async function buscarCodigo(codigo: string) {
     if (!codigo || buscando) return;
@@ -105,6 +119,7 @@ export function EscanearPage() {
     setErrorFoto(null);
     setErrorRegistro(null);
     setResultado(null);
+    claveCompra.current = nuevaClave();
   }
 
   // Elegir una foto: solo JPG o PNG de hasta 5 MB. Si no cumple, no se guarda y se avisa.
@@ -126,7 +141,8 @@ export function EscanearPage() {
   const formularioListo = comprobanteValido && montoAnalizado.valor !== null && foto !== null;
 
   async function confirmarAprobacion() {
-    if (!cliente || montoAnalizado.valor === null) return;
+    if (enCurso.current || !cliente || montoAnalizado.valor === null) return;
+    enCurso.current = true;
     setRegistrando(true);
     setErrorRegistro(null);
     try {
@@ -135,6 +151,7 @@ export function EscanearPage() {
         cliente.nombreReducido,
         comprobante.trim(),
         montoAnalizado.valor,
+        claveCompra.current,
       );
       setResultado(compra);
       setHistorial(obtenerHistorialLocal());
@@ -142,6 +159,7 @@ export function EscanearPage() {
     } catch (err) {
       setErrorRegistro(err instanceof Error ? err.message : "No se pudo registrar la compra.");
     } finally {
+      enCurso.current = false;
       setRegistrando(false);
     }
   }
@@ -359,6 +377,8 @@ export function EscanearPage() {
             <button
               type="button"
               onClick={() => {
+                // Los datos pueden cambiar: se trata como una compra nueva.
+                claveCompra.current = nuevaClave();
                 setErrorRegistro(null);
                 setPaso("formulario");
               }}

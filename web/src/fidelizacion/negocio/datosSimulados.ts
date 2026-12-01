@@ -17,6 +17,10 @@ function claveComprobante(comprobante: string): string {
   return comprobante.trim().toUpperCase();
 }
 
+// Compras ya procesadas, por clave de idempotencia: reenviar la misma compra devuelve el
+// resultado anterior en vez de registrarla otra vez (doble clic, reintento tras un corte).
+const comprasPorClave = new Map<string, CompraRegistrada>();
+
 let historial: CompraRegistrada[] = [
   {
     id: "demo-1",
@@ -53,9 +57,16 @@ export function registrarCompra(
   nombreReducido: string,
   comprobante: string,
   monto: number,
+  claveIdempotencia: string,
 ): Promise<CompraRegistrada> {
   return new Promise((resolve, reject) => {
     setTimeout(() => {
+      // Misma clave = misma compra: se devuelve lo ya registrado, sin acreditar de nuevo.
+      const previa = comprasPorClave.get(claveIdempotencia);
+      if (previa) {
+        resolve(previa);
+        return;
+      }
       // El comprobante es único dentro del local, sin importar el cliente ni el monto.
       // La simulación tiene un solo local, así que basta con mirar su historial.
       const clave = claveComprobante(comprobante);
@@ -73,6 +84,7 @@ export function registrarCompra(
         estadoSincronizacion: "sincronizado",
       };
       historial = [compra, ...historial];
+      comprasPorClave.set(claveIdempotencia, compra);
       resolve(compra);
     }, 700);
   });
