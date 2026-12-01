@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { obtenerHistorialLocal, registrarCompra, resolverCodigo, sincronizarPase } from "./datosSimulados";
 import { ErrorRed, type ClienteResuelto, type CompraRegistrada } from "./tipos";
-import { useEscanerQR } from "./useEscanerQR";
+import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 
 type Paso = "buscar" | "formulario" | "confirmar" | "resultado";
 
@@ -29,6 +29,28 @@ function analizarMonto(texto: string): { valor: number | null; error: string | n
 }
 
 const mensajeError = "font-body-sm text-body-sm text-error";
+
+/** Tras rechazar un QR, se ignora ese mismo código durante este tiempo. */
+const PAUSA_TRAS_RECHAZO_MS = 4000;
+
+const botonSobreVideo =
+  "h-10 px-space-md rounded-lg border-2 border-white text-white font-label-md text-label-md";
+
+/** Qué decirle al operador según el estado de la cámara. */
+const MENSAJES_CAMARA: Partial<Record<EstadoCamara, string>> = {
+  "pidiendo-permiso": "Pidiendo permiso de cámara...",
+  "permiso-denegado":
+    "No diste permiso de cámara. Dale permiso desde el candado junto a la dirección del navegador, o usa \"Escribir código\".",
+  "sin-https":
+    "La cámara solo funciona en una página segura (https). Usa \"Escribir código\" o abre la página con https.",
+  "sin-soporte": "Este navegador no permite usar la cámara. Usa \"Escribir código\".",
+  "sin-camara": "No se encontró una cámara en este dispositivo. Usa \"Escribir código\".",
+  ocupada: "La cámara está en uso por otra aplicación. Ciérrala y reintenta, o usa \"Escribir código\".",
+  error: "No se pudo abrir la cámara. Reintenta o usa \"Escribir código\".",
+};
+
+/** Estados en los que volver a intentar puede funcionar (si el permiso está bloqueado, no). */
+const CAMARA_REINTENTABLE: EstadoCamara[] = ["sin-camara", "ocupada", "error"];
 
 /** Identifica un intento de compra. Usa getRandomValues porque randomUUID no existe en http:// (LAN). */
 function nuevaClave(): string {
@@ -69,6 +91,7 @@ export function EscanearPage() {
   const [historial, setHistorial] = useState<CompraRegistrada[]>([]);
 
   const yaDetectado = useRef(false);
+  const rechazado = useRef<{ valor: string; hasta: number }>({ valor: "", hasta: 0 });
   // La misma clave en cada reintento de la misma compra; cambia al corregir datos o empezar otra.
   const claveCompra = useRef(nuevaClave());
   // Candado inmediato contra doble clic: el estado de React tarda un ciclo en reflejarse.
@@ -84,16 +107,20 @@ export function EscanearPage() {
       setPaso("formulario");
     } catch (err) {
       setErrorBusqueda(err instanceof Error ? err.message : "No se pudo verificar el código.");
-      yaDetectado.current = false; // deja que la cámara vuelva a intentar
+      // La cámara puede seguir viendo el mismo QR rechazado: no se vuelve a consultar de inmediato
+      // (evita parpadeo del aviso y gastar el límite de consultas del servidor).
+      rechazado.current = { valor: codigo.trim(), hasta: Date.now() + PAUSA_TRAS_RECHAZO_MS };
+      yaDetectado.current = false; // deja que la cámara vuelva a intentar con otro QR
     } finally {
       setBuscando(false);
     }
   }
 
-  const { videoRef, estado: estadoCamara } = useEscanerQR(
+  const { videoRef, estado: estadoCamara, reintentar: reintentarCamara } = useEscanerQR(
     paso === "buscar" && modoEntrada === "camara",
     (valor) => {
       if (yaDetectado.current) return;
+      if (rechazado.current.valor === valor.trim() && Date.now() < rechazado.current.hasta) return;
       yaDetectado.current = true;
       buscarCodigo(valor);
     },
@@ -212,31 +239,30 @@ export function EscanearPage() {
           </div>
 
           {modoEntrada === "camara" && (
-            <div className="rounded-xl overflow-hidden bg-black aspect-square flex items-center justify-center">
-              {estadoCamara === "activa" && (
-                // eslint-disable-next-line jsx-a11y/media-has-caption
-                <video ref={videoRef} className="w-full h-full object-cover" muted playsInline />
-              )}
-              {estadoCamara === "pidiendo-permiso" && (
-                <p className="font-body-sm text-body-sm text-white text-center px-space-md">
-                  Pidiendo permiso de cámara...
+            <div className="rounded-xl overflow-hidden bg-black aspect-square flex flex-col items-center justify-center gap-space-sm">
+              {/* El video siempre está en la página para que la cámara pueda conectarse a él;
+                  solo se muestra cuando está activa. */}
+              {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+              <video
+                ref={videoRef}
+                className={estadoCamara === "activa" ? "w-full h-full object-cover" : "hidden"}
+                muted
+                playsInline
+              />
+              {estadoCamara !== "activa" && MENSAJES_CAMARA[estadoCamara] && (
+                <p role="status" className="font-body-sm text-body-sm text-white text-center px-space-md">
+                  {MENSAJES_CAMARA[estadoCamara]}
                 </p>
               )}
-              {estadoCamara === "permiso-denegado" && (
-                <p className="font-body-sm text-body-sm text-white text-center px-space-md">
-                  No diste permiso de cámara. Usa "Escribir código" o dale permiso desde la configuración del
-                  navegador.
-                </p>
+              {CAMARA_REINTENTABLE.includes(estadoCamara) && (
+                <button type="button" onClick={reintentarCamara} className={botonSobreVideo}>
+                  Reintentar cámara
+                </button>
               )}
-              {estadoCamara === "sin-soporte" && (
-                <p className="font-body-sm text-body-sm text-white text-center px-space-md">
-                  Este navegador no soporta escanear QR directamente. Usa "Escribir código".
-                </p>
-              )}
-              {estadoCamara === "error" && (
-                <p className="font-body-sm text-body-sm text-white text-center px-space-md">
-                  No se pudo abrir la cámara. Usa "Escribir código".
-                </p>
+              {estadoCamara !== "activa" && estadoCamara !== "pidiendo-permiso" && (
+                <button type="button" onClick={() => setModoEntrada("manual")} className={botonSobreVideo}>
+                  Escribir código
+                </button>
               )}
             </div>
           )}
