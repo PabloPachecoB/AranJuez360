@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { obtenerHistorialLocal, registrarCompra, resolverCodigo } from "./datosSimulados";
-import type { ClienteResuelto, CompraRegistrada } from "./tipos";
+import { obtenerHistorialLocal, registrarCompra, resolverCodigo, sincronizarPase } from "./datosSimulados";
+import { ErrorRed, type ClienteResuelto, type CompraRegistrada } from "./tipos";
 import { useEscanerQR } from "./useEscanerQR";
 
 type Paso = "buscar" | "formulario" | "confirmar" | "resultado";
@@ -61,6 +61,10 @@ export function EscanearPage() {
 
   const [registrando, setRegistrando] = useState(false);
   const [errorRegistro, setErrorRegistro] = useState<string | null>(null);
+  // Si el fallo fue de red, la compra pudo guardarse: se reintenta con la misma clave, sin duplicar.
+  const [fallaDeRed, setFallaDeRed] = useState(false);
+  const [sincronizando, setSincronizando] = useState<string | null>(null);
+  const [errorSincronizacion, setErrorSincronizacion] = useState<string | null>(null);
   const [resultado, setResultado] = useState<CompraRegistrada | null>(null);
   const [historial, setHistorial] = useState<CompraRegistrada[]>([]);
 
@@ -118,8 +122,26 @@ export function EscanearPage() {
     setFotoUrl(null);
     setErrorFoto(null);
     setErrorRegistro(null);
+    setFallaDeRed(false);
+    setErrorSincronizacion(null);
     setResultado(null);
     claveCompra.current = nuevaClave();
+  }
+
+  // Reintenta actualizar el pase de Wallet de una compra ya aprobada (no la registra otra vez).
+  async function reintentarSincronizacion(id: string) {
+    if (sincronizando) return;
+    setSincronizando(id);
+    setErrorSincronizacion(null);
+    try {
+      const actualizada = await sincronizarPase(id);
+      setHistorial(obtenerHistorialLocal());
+      setResultado((r) => (r && r.id === id ? actualizada : r));
+    } catch (err) {
+      setErrorSincronizacion(err instanceof Error ? err.message : "No se pudo actualizar el pase. Inténtalo de nuevo.");
+    } finally {
+      setSincronizando(null);
+    }
   }
 
   // Elegir una foto: solo JPG o PNG de hasta 5 MB. Si no cumple, no se guarda y se avisa.
@@ -145,6 +167,7 @@ export function EscanearPage() {
     enCurso.current = true;
     setRegistrando(true);
     setErrorRegistro(null);
+    setFallaDeRed(false);
     try {
       const compra = await registrarCompra(
         cliente.codigo,
@@ -158,6 +181,7 @@ export function EscanearPage() {
       setPaso("resultado");
     } catch (err) {
       setErrorRegistro(err instanceof Error ? err.message : "No se pudo registrar la compra.");
+      setFallaDeRed(err instanceof ErrorRed);
     } finally {
       enCurso.current = false;
       setRegistrando(false);
@@ -252,6 +276,7 @@ export function EscanearPage() {
               <h2 className="font-label-md text-label-md text-on-surface-variant uppercase">
                 Historial de este local
               </h2>
+              {errorSincronizacion && <p role="alert" className={mensajeError}>{errorSincronizacion}</p>}
               {historial.map((c) => (
                 <div
                   key={c.id}
@@ -268,9 +293,21 @@ export function EscanearPage() {
                   </div>
                   <div className="text-right">
                     <p className="font-label-md text-label-md text-on-surface">Bs {c.monto}</p>
-                    <p className="font-body-sm text-body-sm text-secondary">
-                      {c.estadoSincronizacion === "sincronizado" ? "Sincronizado" : "Error de sincronización"}
-                    </p>
+                    {c.estadoSincronizacion === "sincronizado" ? (
+                      <p className="font-body-sm text-body-sm text-secondary">Sincronizado</p>
+                    ) : (
+                      <>
+                        <p className="font-body-sm text-body-sm text-tertiary font-semibold">Pendiente de sincronizar</p>
+                        <button
+                          type="button"
+                          onClick={() => reintentarSincronizacion(c.id)}
+                          disabled={sincronizando !== null}
+                          className="font-label-md text-label-md text-primary underline disabled:opacity-60"
+                        >
+                          {sincronizando === c.id ? "Reintentando..." : "Reintentar"}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}
@@ -373,6 +410,11 @@ export function EscanearPage() {
             {fotoUrl && <img src={fotoUrl} alt="Comprobante" className="rounded-lg max-h-48 object-cover self-center" />}
           </div>
           {errorRegistro && <p role="alert" className={mensajeError}>{errorRegistro}</p>}
+          {fallaDeRed && (
+            <p className="font-body-sm text-body-sm text-on-surface-variant">
+              Puedes reintentar: si la compra ya se guardó, no se registrará dos veces.
+            </p>
+          )}
           <div className="flex gap-space-sm">
             <button
               type="button"
@@ -380,6 +422,7 @@ export function EscanearPage() {
                 // Los datos pueden cambiar: se trata como una compra nueva.
                 claveCompra.current = nuevaClave();
                 setErrorRegistro(null);
+                setFallaDeRed(false);
                 setPaso("formulario");
               }}
               disabled={registrando}
@@ -388,7 +431,7 @@ export function EscanearPage() {
               Volver a corregir
             </button>
             <button type="button" onClick={confirmarAprobacion} disabled={registrando} className={botonPrimario}>
-              {registrando ? "Aprobando..." : "Confirmar aprobación"}
+              {registrando ? "Aprobando..." : fallaDeRed ? "Reintentar" : "Confirmar aprobación"}
             </button>
           </div>
           <button
@@ -414,7 +457,25 @@ export function EscanearPage() {
           <p className="font-body-sm text-body-sm text-on-surface-variant break-all">
             Comprobante: {resultado.comprobante}
           </p>
-          <p className="font-body-sm text-body-sm text-secondary">Pase sincronizado</p>
+          {resultado.estadoSincronizacion === "sincronizado" ? (
+            <p className="font-body-sm text-body-sm text-secondary">Pase sincronizado</p>
+          ) : (
+            <div className="flex flex-col items-center gap-2 p-space-sm bg-tertiary-fixed text-on-tertiary-fixed rounded-lg">
+              <p className="font-body-sm text-body-sm font-semibold">Pase pendiente de sincronizar</p>
+              <p className="font-body-sm text-body-sm">
+                La compra quedó aprobada y no se perdió. Falta actualizar la tarjeta de Wallet del cliente.
+              </p>
+              {errorSincronizacion && <p role="alert" className={mensajeError}>{errorSincronizacion}</p>}
+              <button
+                type="button"
+                onClick={() => reintentarSincronizacion(resultado.id)}
+                disabled={sincronizando !== null}
+                className="font-label-md text-label-md underline disabled:opacity-60"
+              >
+                {sincronizando === resultado.id ? "Reintentando..." : "Reintentar sincronización"}
+              </button>
+            </div>
+          )}
           <button type="button" onClick={reiniciar} className={botonPrimario}>
             Registrar otra compra
           </button>

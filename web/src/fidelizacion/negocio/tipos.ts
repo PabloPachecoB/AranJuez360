@@ -3,7 +3,16 @@ export interface ClienteResuelto {
   nombreReducido: string;
 }
 
-export type EstadoSincronizacion = "sincronizado" | "error";
+/** "pendiente": la compra ya está aprobada y su pase de Wallet se actualizará en un reintento. */
+export type EstadoSincronizacion = "sincronizado" | "pendiente";
+
+/** Falló la conexión: la compra puede haberse guardado o no, así que se reintenta con la misma clave. */
+export class ErrorRed extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = "ErrorRed";
+  }
+}
 
 export interface CompraRegistrada {
   id: string;
