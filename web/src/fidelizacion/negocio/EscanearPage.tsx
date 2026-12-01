@@ -13,6 +13,23 @@ const botonPrimario =
 const botonSecundario =
   "h-12 px-space-lg rounded-lg border-2 border-outline-variant text-on-surface font-label-md text-label-md";
 
+const TIPOS_FOTO = ["image/jpeg", "image/png"];
+const MAX_FOTO_BYTES = 5 * 1024 * 1024;
+
+/** Acepta "150", "150.5" o "150,50" (hasta 2 decimales) y exige un monto mayor que cero. */
+function analizarMonto(texto: string): { valor: number | null; error: string | null } {
+  const limpio = texto.trim().replace(",", ".");
+  if (!limpio) return { valor: null, error: null };
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(limpio)) {
+    return { valor: null, error: "Escribe un monto válido en Bs, con hasta 2 decimales. Ej.: 150 o 150,50." };
+  }
+  const valor = Number(limpio);
+  if (valor <= 0) return { valor: null, error: "El monto debe ser mayor a Bs 0." };
+  return { valor, error: null };
+}
+
+const mensajeError = "font-body-sm text-body-sm text-error";
+
 /**
  * Escáner y aprobación de compras del Sorteo Paseo para NEGOCIO y CAJERO (issue
  * #45). Resolver código y registrar compra usan datos simulados (falta el
@@ -30,6 +47,7 @@ export function EscanearPage() {
   const [monto, setMonto] = useState("");
   const [foto, setFoto] = useState<File | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
+  const [errorFoto, setErrorFoto] = useState<string | null>(null);
 
   const [registrando, setRegistrando] = useState(false);
   const [errorRegistro, setErrorRegistro] = useState<string | null>(null);
@@ -84,12 +102,31 @@ export function EscanearPage() {
     setMonto("");
     setFoto(null);
     setFotoUrl(null);
+    setErrorFoto(null);
     setErrorRegistro(null);
     setResultado(null);
   }
 
+  // Elegir una foto: solo JPG o PNG de hasta 5 MB. Si no cumple, no se guarda y se avisa.
+  function elegirFoto(archivo: File | undefined) {
+    setErrorFoto(null);
+    if (!archivo) return; // Cancelar el selector no borra la foto ya elegida.
+    if (!TIPOS_FOTO.includes(archivo.type)) {
+      setErrorFoto("La foto debe ser JPG o PNG.");
+    } else if (archivo.size > MAX_FOTO_BYTES) {
+      setErrorFoto("La foto pesa más de 5 MB. Toma una más liviana.");
+    } else {
+      setFoto(archivo);
+      setFotoUrl(URL.createObjectURL(archivo));
+    }
+  }
+
+  const montoAnalizado = analizarMonto(monto);
+  const comprobanteValido = comprobante.trim().length > 0;
+  const formularioListo = comprobanteValido && montoAnalizado.valor !== null && foto !== null;
+
   async function confirmarAprobacion() {
-    if (!cliente) return;
+    if (!cliente || montoAnalizado.valor === null) return;
     setRegistrando(true);
     setErrorRegistro(null);
     try {
@@ -97,7 +134,7 @@ export function EscanearPage() {
         cliente.codigo,
         cliente.nombreReducido,
         comprobante.trim(),
-        Number(monto),
+        montoAnalizado.valor,
       );
       setResultado(compra);
       setHistorial(obtenerHistorialLocal());
@@ -226,8 +263,11 @@ export function EscanearPage() {
 
       {paso === "formulario" && cliente && (
         <form
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            if (!formularioListo) return;
+            setErrorRegistro(null);
             setPaso("confirmar");
           }}
           className="flex flex-col gap-space-md"
@@ -241,9 +281,6 @@ export function EscanearPage() {
             <input
               type="text"
               required
-              // Exige al menos un carácter que no sea espacio.
-              pattern=".*\S.*"
-              title="Escribe el número de la factura o del ticket."
               maxLength={30}
               autoComplete="off"
               placeholder="Ej.: F-0002"
@@ -255,34 +292,42 @@ export function EscanearPage() {
           <label className={labelClase}>
             Monto de la compra (Bs)
             <input
-              type="number"
-              min={1}
-              step="0.01"
+              type="text"
+              inputMode="decimal"
               required
+              autoComplete="off"
+              placeholder="Ej.: 150,50"
+              aria-invalid={montoAnalizado.error !== null}
               className={inputClase}
               value={monto}
               onChange={(e) => setMonto(e.target.value)}
             />
+            {montoAnalizado.error && <span role="alert" className={mensajeError}>{montoAnalizado.error}</span>}
           </label>
           <label className={labelClase}>
-            Foto del comprobante
+            {foto ? "Foto del comprobante (puedes cambiarla)" : "Foto del comprobante (JPG o PNG, máx. 5 MB)"}
             <input
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png"
               capture="environment"
-              required
               onChange={(e) => {
-                const archivo = e.target.files?.[0] ?? null;
-                setFoto(archivo);
-                setFotoUrl(archivo ? URL.createObjectURL(archivo) : null);
+                elegirFoto(e.target.files?.[0]);
+                e.target.value = ""; // Permite volver a elegir el mismo archivo.
               }}
             />
+            {errorFoto && <span role="alert" className={mensajeError}>{errorFoto}</span>}
           </label>
+          {foto && fotoUrl && (
+            <div className="flex items-center gap-space-sm">
+              <img src={fotoUrl} alt="Foto elegida" className="h-16 w-16 rounded-lg object-cover" />
+              <span className="font-body-sm text-body-sm text-on-surface-variant break-all">{foto.name}</span>
+            </div>
+          )}
           <div className="flex gap-space-sm">
             <button type="button" onClick={reiniciar} className={botonSecundario}>
               Cancelar
             </button>
-            <button type="submit" disabled={!foto} className={botonPrimario}>
+            <button type="submit" disabled={!formularioListo} className={botonPrimario}>
               Continuar
             </button>
           </div>
@@ -305,19 +350,35 @@ export function EscanearPage() {
             </div>
             <div className="flex justify-between">
               <span className="font-body-md text-body-md text-on-surface-variant">Monto</span>
-              <span className="font-body-md text-body-md text-on-surface font-semibold">Bs {monto}</span>
+              <span className="font-body-md text-body-md text-on-surface font-semibold">Bs {montoAnalizado.valor}</span>
             </div>
             {fotoUrl && <img src={fotoUrl} alt="Comprobante" className="rounded-lg max-h-48 object-cover self-center" />}
           </div>
-          {errorRegistro && <p className="font-body-sm text-body-sm text-error">{errorRegistro}</p>}
+          {errorRegistro && <p role="alert" className={mensajeError}>{errorRegistro}</p>}
           <div className="flex gap-space-sm">
-            <button type="button" onClick={reiniciar} className={botonSecundario}>
-              Cancelar
+            <button
+              type="button"
+              onClick={() => {
+                setErrorRegistro(null);
+                setPaso("formulario");
+              }}
+              disabled={registrando}
+              className={botonSecundario}
+            >
+              Volver a corregir
             </button>
             <button type="button" onClick={confirmarAprobacion} disabled={registrando} className={botonPrimario}>
               {registrando ? "Aprobando..." : "Confirmar aprobación"}
             </button>
           </div>
+          <button
+            type="button"
+            onClick={reiniciar}
+            disabled={registrando}
+            className="self-center font-label-md text-label-md text-on-surface-variant underline"
+          >
+            Cancelar y empezar de nuevo
+          </button>
         </div>
       )}
 
