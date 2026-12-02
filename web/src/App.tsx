@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { matchPath, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Sidebar } from "./empleado/components/Sidebar";
 import { Header } from "./empleado/components/Header";
 import { ProductosPage } from "./empleado/pages/ProductosPage";
@@ -17,11 +17,10 @@ import EmpresaApp from "./paseo360/empresa/EmpresaApp";
 import Activar from "./paseo360/pages/Activar";
 import CajeroApp from "./paseo360/empresa/CajeroApp";
 import { CajaNegocio, FichaNegocio, FotosNegocio, HorariosNegocio, OfertasNegocio, QRNegocio, RecompensasNegocio } from "./paseo360/empresa/ParaNegocio";
-import { RegistroPage } from "./fidelizacion/RegistroPage";
-import { MiTarjetaPage } from "./fidelizacion/MiTarjetaPage";
 import { EscanearPage } from "./fidelizacion/negocio/EscanearPage";
 
 const Recepcion = lazy(() => import("./recepcion/Recepcion"));
+const TarjetaApp = lazy(() => import("./fidelizacion/TarjetaApp"));
 
 function PanelAutenticado() {
   const [menuAbierto, setMenuAbierto] = useState(false);
@@ -69,17 +68,11 @@ function Contenido() {
   if (pathname.startsWith("/activar/")) {
     return <Paseo360><Routes><Route path="/activar/:token" element={<Activar />} /></Routes></Paseo360>;
   }
-  // Sorteo Paseo (Wallet): registro público y tarjeta de puntos, sin sesión.
-  if (
-    matchPath("/fidelizacion/registro", pathname) ||
-    matchPath("/fidelizacion/mi-tarjeta/:codigo", pathname)
-  ) {
-    return (
-      <Routes>
-        <Route path="/fidelizacion/registro" element={<RegistroPage />} />
-        <Route path="/fidelizacion/mi-tarjeta/:codigo" element={<MiTarjetaPage />} />
-      </Routes>
-    );
+  // Tarjeta del Sorteo Paseo: registro público y vista de progreso del cliente (sesión propia, sin login de paneles).
+  // Sin distinguir mayúsculas: quien teclea «/Tarjeta» a mano también llega (las rutas internas ya son así).
+  const ruta = pathname.toLowerCase();
+  if (ruta === "/tarjeta" || ruta.startsWith("/tarjeta/")) {
+    return <Suspense fallback={null}><TarjetaApp /></Suspense>;
   }
 
   if (cargando) {

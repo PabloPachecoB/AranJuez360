@@ -2,7 +2,6 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from . import views
-from . import wallet_android_views
 from . import wallet_banner_views
 
 router = DefaultRouter()
@@ -34,8 +33,6 @@ urlpatterns = [
     path("billetera/cotizaciones/", views.cotizaciones_dolar, name="billetera-cotizaciones"),
     path("canjes/validar/<str:codigo>/", views.validar_canje, name="validar-canje"),
     path("admin/configuracion-puntos/", views.configuracion_puntos, name="admin-configuracion-puntos"),
-    # Sorteo Paseo (Wallet Android, issue #42): puente mínimo hacia Google Wallet real.
-    path("sorteo-paseo/wallet/publicar/", wallet_android_views.publicar_tarjeta, name="sorteo-paseo-wallet-publicar"),
     path("sorteo-paseo/wallet/banner/<str:token>.png", wallet_banner_views.banner_pase,
          name="sorteo-paseo-wallet-banner"),
 ] + router.urls

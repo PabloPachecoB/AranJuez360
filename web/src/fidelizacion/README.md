@@ -1,53 +1,45 @@
-# Sorteo Paseo — Wallet Android
+# Sorteo Paseo — fidelización con Wallet
 
-Mi parte del módulo nuevo de fidelización (issue #42 "Completar Google Wallet en
-Android" del tablero del equipo): registro público y la tarjeta de puntos que se
-guarda en Google Wallet.
+Registro público, tarjeta del cliente (con Google Wallet), escáner del negocio y
+panel admin del módulo de fidelización. Guía del equipo: `docs/FIDELIZACION_EQUIPO.md`.
 
-## Estado actual
+## Tarjeta del cliente (cuenta real, issues #41 y #42)
 
-- `RegistroPage.tsx` muestra un código fijo de ejemplo al "crear" la cuenta —
-  todavía no existe el endpoint de registro real (es tarea de "Backend
-  compartido de fidelización", sin asignar). Ver `docs/FIDELIZACION_EQUIPO.md`.
-- `MiTarjetaPage.tsx` muestra **puntos y participaciones simulados**
-  (`datosSimulados.ts`) por la misma razón — falta el backend de compras.
-- El botón **"Agregar a Google Wallet" sí es real**: llama a
-  `POST /api/v1/sorteo-paseo/wallet/publicar/` (nuevo, en
-  `backend/fidelizacion/wallet_android_views.py`), que publica el pase en la
-  cuenta real de Google Wallet y devuelve el enlace de guardado. Ese endpoint
-  es un puente mínimo — no guarda nada en base de datos, solo conecta el botón
-  con la cuenta real (criterio de aceptación de la issue #42).
+`TarjetaApp.tsx` monta las rutas públicas (sesión propia, sin login de paneles):
 
-## Rutas públicas (sin sesión)
+- `/tarjeta` — registro, verificación por código, recuperación y mi tarjeta
+  (`pages/`), contra el backend real de `backend/sorteo/`.
+- «Agregar a Google Wallet» llama a `mi-tarjeta/google-wallet/`, que arma el pase
+  desde la cuenta en el servidor (`backend/sorteo/pase.py`); el navegador nunca
+  manda puntos ni montos.
+- Sin backend se puede desarrollar con `VITE_SORTEO_SIMULADO=1` (`simulacion.ts`).
 
-- `/fidelizacion/registro` — alta de la tarjeta.
-- `/fidelizacion/mi-tarjeta/:codigo` — puntos, participaciones y progreso.
+La primera versión simulada de #42 (`/fidelizacion/registro`, `/fidelizacion/mi-tarjeta`
+y el puente `POST /sorteo-paseo/wallet/publicar/`) se retiró al unir #41: la
+reemplaza la cuenta real.
 
-## Qué falta para conectar del todo con el backend real
+## Banner de progreso del pase
 
-1. Que exista un endpoint de registro y uno que resuelva un código a su
-   `EstadoTarjeta` real (mismos campos que el dataclass en `wallet_google.py`:
-   `codigo`, `puntos`, `participaciones`, `faltan_bs`, `pendientes`,
-   `fecha_sorteo`, `primer_nombre`) — tarea de "Backend compartido de
-   fidelización".
-2. Reemplazar `datosSimulados.ts` por esas llamadas reales (el publicado a
-   Wallet, en `api.ts`, ya es real).
-3. Probar todo en un Android físico — Wallet no se comporta bien en emulador.
-4. **Importante:** cuando el punto 1 exista, `wallet_android_views.py` debe
-   dejar de confiar en los puntos/participaciones que manda el cliente y leer
-   el estado real de la cuenta en el servidor (el cliente solo pasaría el
-   código). Ahora mismo el endpoint es público y confía en esos montos —
-   aceptable solo porque todavía no hay cuentas ni compras reales detrás; ver
-   la advertencia en el docstring de ese archivo.
+Cada pase lleva su banner (puntos acumulados y barra hacia el siguiente punto),
+servido en `GET /api/v1/sorteo-paseo/wallet/banner/<token>.png` con un token
+firmado sin datos del cliente. Google lo descarga desde internet, así que solo
+aparece con `GOOGLE_WALLET_BANNER_BASE_URL` apuntando a un dominio https público;
+sin esa variable se usa el banner fijo de `GOOGLE_WALLET_HERO_URL`.
 
-## Configuración local para probar el publicado real
+## Negocio y admin
 
-`backend/.env` necesita (clave JSON fuera del repo, nunca en git):
+- `negocio/` — escáner y aprobación de compras (`/fidelizacion/escanear`), aún
+  con datos simulados hasta que exista la API de compras (#44).
+- `administracion/` — participantes y compras en el panel admin.
+
+## Configuración local de Google Wallet
+
+`backend/.env` necesita (llave JSON fuera del repo, nunca en git):
 ```
 GOOGLE_WALLET_ISSUER_ID=...
-GOOGLE_WALLET_KEY_PATH=/ruta/a/upilot-wallet.json
+GOOGLE_WALLET_KEY_PATH=/ruta/a/llave-wallet.json
 GOOGLE_WALLET_LOGO_URL=https://.../logo-360-sello-wallet.png
 GOOGLE_WALLET_LOGO_ANCHO_URL=https://.../logo-360-ancho-wallet.png
 ```
-Mientras no haya VPS con dominio (tarea aparte), sirve una URL temporal de
-`raw.githubusercontent.com` para los logos.
+Mientras no haya VPS con dominio, sirve una URL de `raw.githubusercontent.com`
+para los logos. Probar siempre en un Android físico.
