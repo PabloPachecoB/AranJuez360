@@ -6,6 +6,8 @@ import secrets
 from django.conf import settings
 from django.db import models
 
+from paseo_erp.validadores import validar_imagen_subida
+
 
 class Pelicula(models.Model):
     class Clasificacion(models.TextChoices):
@@ -20,7 +22,7 @@ class Pelicula(models.Model):
     genero = models.CharField(max_length=60, blank=True)
     clasificacion = models.CharField(max_length=4, choices=Clasificacion.choices, default=Clasificacion.ATP)
     duracion_min = models.PositiveSmallIntegerField(default=90)
-    poster = models.ImageField(upload_to="cartelera/", blank=True)
+    poster = models.ImageField(upload_to="cartelera/", blank=True, validators=[validar_imagen_subida])
     trailer_url = models.URLField(blank=True)
     cine = models.ForeignKey(
         "empresas.Empresa", on_delete=models.SET_NULL, null=True, blank=True,
@@ -96,7 +98,7 @@ class Evento(models.Model):
     inicio = models.DateTimeField()
     fin = models.DateTimeField(null=True, blank=True)
     lugar = models.CharField(max_length=120, blank=True, help_text="Ej. Terraza, piso 4.")
-    imagen = models.ImageField(upload_to="eventos/", blank=True)
+    imagen = models.ImageField(upload_to="eventos/", blank=True, validators=[validar_imagen_subida])
     precio = models.DecimalField(
         max_digits=8, decimal_places=2, null=True, blank=True, help_text="Vacío o 0 = entrada libre.",
     )

@@ -1,13 +1,13 @@
 # --- Núcleo web/API ---
 Django==4.2.10
 djangorestframework==3.16.0
-djangorestframework-simplejwt==5.5.0
+djangorestframework-simplejwt==5.5.1
 django-cors-headers==4.7.0
 django-environ==0.12.0
 dj-database-url==3.0.0
 psycopg[binary]==3.2.9
 gunicorn==23.0.0
-Pillow==11.3.0
+Pillow==13.0.0
 
 # --- Agente / LangGraph ---
 langchain-core==1.4.9
@@ -21,5 +21,6 @@ edge-tts==7.2.8          # voz de Jarvis (voces neuronales, sin API key)
 
 # --- Utilidades ---
 python-dotenv==1.1.0
-requests==2.32.3
-cryptography==50.0.2       # firma RS256 de los pases de Google Wallet (PyJWT)
+requests==2.34.2
+cryptography==51.0.1       # firma RS256 de los pases de Google Wallet (PyJWT)
+PyJWT==2.15.1              # JWT de los pases de Google Wallet (firma RS256)

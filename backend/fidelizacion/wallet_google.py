@@ -260,6 +260,9 @@ class ClienteWallet:
     def __init__(self, cfg: ConfigWallet, sesion: requests.Session | None = None):
         self.cfg = cfg
         self.sesion = sesion or requests.Session()
+        # No usar .netrc ni proxies del entorno: solo hablamos con Google con nuestras
+        # credenciales (mitiga CVE-2024-47081, fuga de credenciales .netrc en requests).
+        self.sesion.trust_env = False
         self._token = ""
         self._vence = 0.0
 

@@ -207,4 +207,34 @@ El Wallet **cableado y probado por Alan** está en una **app aparte `backend/sor
 4. SMS sin proveedor real aún (`consola`/`ninguno`).
 5. El fix de reintentos de `wallet_google.py` beneficia a esta app al integrarse.
 
-**🟡 Integración:** la app `sorteo` + el cableado **no están mergeados** en `integracion-equipo`/`main`/`master`; al integrarla habrá que reconciliar con la edición de `wallet_google.py` hecha en `integracion-equipo`.
+**🟡 Integración:** ~~la app `sorteo` + el cableado **no están mergeados**~~ → **MERGEADO** el 2026-12-04 (merge `02cc876`, rama `issues-paseo-aranjuez` #41). Verificado: `check` limpio, sin migraciones pendientes, **466 tests + 28 e2e en verde**, aislamiento por usuario/empresa/titular probado por nombre.
+
+---
+
+## Auditoría de dependencias (fuentes de diciembre 2026)
+
+Barrido de código: **cero patrones peligrosos** (`eval/exec/pickle/subprocess/os.system/shell=True/yaml.load/mark_safe`). Superficie real = **subida de imágenes de usuario** (`ImageField` en empresas/entretenimiento/fidelizacion), que Django valida **con Pillow** → los CVE de Pillow pegan ahí. No hay límite explícito de tamaño/dimensión de subida.
+
+| Paquete | Instalado | Estado | Acción recomendada | Prioridad |
+|---|---|---|---|---|
+| **Django** | 4.2.10 | 🔴 4.2 LTS **EOL 7-abr-2026** (último 4.2.30); además ~20 parches atrás | Migrar a **5.2 LTS** (soporte ~abr-2028). CVE recientes 4.2.x: CVE-2026-33033/33034, 3902, 4277, 4292 | **P0** |
+| **Pillow** | 11.3.0 | 🔴 CVE 2026 de escritura fuera de límites (PSD/TIFF/img) | **≥12.3.0** (clave: procesa imágenes subidas por usuarios) + validar tamaño/dimensión | **P1** |
+| **djangorestframework** | 3.16.0 | 🟠 3 advisories alta sev. 22-oct-2026 (JSONParser, TokenProxy.delete, Accept) | **≥3.18.3** (atado a la versión de Django) | **P1** |
+| **requests** | 2.32.3 | 🟠 CVE-2024-47081 (fuga de credenciales .netrc) | **≥2.32.4**; además `trust_env=False` en la sesión del Wallet | **P2** |
+| **PyJWT** | 2.9.0 | 🟡 posible CVE-2026-114134 (verificar) | Verificar y bumpear a la última 2.x | **P2** |
+| **simplejwt** | 5.5.0 | 🟡 última 5.5.1 (sin CVE propia) | Bump menor | **P3** |
+| **urllib3** | 2.8.0 | 🟢 2.8.0 ya trae los fixes de CVE-2026-97687/97689 | Ninguna urgente | — |
+| **gunicorn** | 23.0.0 | 🟢 cubre smuggling (CVE-2024-1135/6827) | Opcional subir a 25.x | — |
+
+**Orden sugerido:** P2 (requests, fácil) → P1 (Pillow + validador de subida; DRF) → P0 (Django 5.2, migración mayor con pruebas). Las versiones exactas conviene confirmarlas en PyPI/GHSA antes de fijar.
+
+Fuentes: Django EOL y releases (djangoproject.com weblog feb/mar/abr 2026, 4.2.30 release notes); requests CVE-2024-47081 (NVD, osv.dev); Pillow CVE-2026-59197/54059/25990 (OX Security, Red Hat Bugzilla, Fedora); DRF advisories 22-oct-2026 (advisories.gitlab.com, Corgea); urllib3/gunicorn (Snyk, Debian tracker). Versiones confirmadas contra PyPI el 2026-12-04.
+
+### Aplicado — Grupo 1 (bumps seguros + validador), 2026-12-04
+- **Dependencias:** Pillow 11.3.0→**13.0.0**, requests 2.32.3→**2.34.2**, cryptography 50.0.2→**51.0.1**, PyJWT 2.9.0→**2.15.1** (ahora pineado), simplejwt 5.5.0→**5.5.1**. urllib3 ya estaba al día (2.8.0).
+- **Wallet:** `trust_env=False` en la sesión de `ClienteWallet` (mitiga CVE-2024-47081).
+- **Subida de imágenes:** `paseo_erp/validadores.py` (`validar_imagen_subida`: ≤5 MB, ≤6000×6000 px, ajustable por settings) aplicado a los 8 `ImageField` de empresas/entretenimiento/fidelizacion (+3 migraciones) + 3 tests unitarios del validador.
+- **Verificado:** suite completa **466 ✅** tras los bumps; **102 ✅** en los 3 módulos con el validador; **3 ✅** del validador.
+
+### Pendiente — Grupo 2 (migración mayor, rama aparte)
+- **Django 4.2.10 → 5.2.20** (4.2 EOL) y **DRF 3.16.0 → 3.18.3** (advisories oct-2026). Requiere pasar la guía de upgrade de Django y correr todo. gunicorn 23→27 y cryptography ya en 51 son opcionales.
