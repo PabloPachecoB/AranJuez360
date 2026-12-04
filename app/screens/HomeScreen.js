@@ -60,7 +60,7 @@ const TABS = [
   { icono: "film-outline", texto: "Diversión", ruta: "Diversion" },
   { icono: "jarvis", texto: "Jarvis" },
   { icono: "scan-outline", texto: "Mi QR", ruta: "Escanear" },
-  { icono: "star-outline", texto: "Beneficios", seccion: "monedas" },
+  { icono: "star-outline", texto: "Beneficios", ruta: "Beneficios" },
 ];
 
 const bs = (valor) => `Bs ${Number(valor).toLocaleString("es-BO", { maximumFractionDigits: 2 })}`;
@@ -151,9 +151,11 @@ export default function HomeScreen({ navigation }) {
     }
   }, []);
 
+  // Al volver al Inicio (p. ej. después de canjear) se actualiza el saldo.
+  useFocusEffect(useCallback(() => { cargarMonedero(); }, [cargarMonedero]));
+
   useEffect(() => {
     cargarRestaurantes();
-    cargarMonedero();
     cargarOfertas();
     cargarDiversion();
   }, [cargarMonedero, cargarOfertas, cargarDiversion]);
@@ -197,7 +199,6 @@ export default function HomeScreen({ navigation }) {
   const tocarTab = (tab) => {
     if (tab.icono === "jarvis") abrirModoVoz();
     else if (tab.ruta) navigation.navigate(tab.ruta);
-    else if (tab.seccion === "monedas") irAMonedas();
     else if (!tab.activo) Alert.alert(tab.texto, "Esta sección estará disponible pronto.");
   };
 
