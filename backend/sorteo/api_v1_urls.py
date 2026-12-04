@@ -12,6 +12,7 @@ urlpatterns = [
     path("mi-tarjeta/cerrar-sesion/", views.CerrarSesionView.as_view(), name="sorteo-cerrar-sesion"),
     path("mi-tarjeta/google-wallet/", views.GoogleWalletView.as_view(), name="sorteo-google-wallet"),
     path("mi-tarjeta/apple-wallet/", views.AppleWalletView.as_view(), name="sorteo-apple-wallet"),
+    path("pase-apple/<str:token>/", views.DescargaPaseAppleView.as_view(), name="sorteo-apple-wallet-descarga"),
     path("resolver/<str:codigo>/", views.ResolverView.as_view(), name="sorteo-resolver"),
     path("admin/cuentas/<int:pk>/revocar-codigo/", views.RevocarCodigoView.as_view(), name="sorteo-revocar-codigo"),
 ]

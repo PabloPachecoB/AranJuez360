@@ -1,4 +1,5 @@
 import contextlib
+import json
 from decimal import Decimal
 from unittest import mock
 
@@ -189,15 +190,97 @@ class PaseGoogleTests(SorteoBase):
         self.assertEqual((resp.status_code, resp.data["codigo"]), (503, "wallet_no_configurado"))
         self.assertNotIn("variables", str(resp.data))  # no se filtran detalles de la configuración
 
-    def test_apple_aun_no_esta_disponible(self):
-        resp = self.post("mi-tarjeta/apple-wallet/", **self.auth(self.sesion))
-        self.assertEqual((resp.status_code, resp.data["codigo"]), (501, "apple_pendiente"))
-        self.assertEqual(self.get("mi-tarjeta/", **self.auth(self.sesion)).data["pases"]["apple"], "NO_DISPONIBLE")
+    def test_apple_sin_certificados_aun_no_esta_disponible(self):
+        with mock.patch("sorteo.pase.apple_configurado", return_value=False):
+            resp = self.post("mi-tarjeta/apple-wallet/", **self.auth(self.sesion))
+            self.assertEqual((resp.status_code, resp.data["codigo"]), (501, "apple_pendiente"))
+            self.assertEqual(self.get("mi-tarjeta/", **self.auth(self.sesion)).data["pases"]["apple"],
+                             "NO_DISPONIBLE")
 
     def test_hay_que_tener_sesion(self):
         resp = self.post("mi-tarjeta/google-wallet/")
         self.assertEqual(resp.status_code, 401)
         self.assertEqual(_ClienteFalso.instancias, [])
+
+
+class PaseAppleTests(SorteoBase):
+    """Flujo del iPhone: preparar el pase (con sesión) y descargarlo con el enlace firmado."""
+
+    def setUp(self):
+        super().setUp()
+        from fidelizacion.test_wallet_apple import config_de_prueba
+
+        for destino, valor in (("sorteo.pase.apple_configurado", mock.Mock(return_value=True)),
+                               ("sorteo.pase.wallet_apple.cargar_config", mock.Mock(return_value=config_de_prueba()))):
+            parche = mock.patch(destino, valor)
+            parche.start()
+            self.addCleanup(parche.stop)
+        self.sesion = self.activar().data["sesion"]
+        self.cuenta = CuentaFidelizacion.objects.get()
+
+    def preparar(self):
+        return self.post("mi-tarjeta/apple-wallet/", **self.auth(self.sesion))
+
+    def descargar(self, ruta):
+        # Accept típico de Safari en iPhone al navegar
+        return self.client.get(ruta, HTTP_ACCEPT="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+
+    def test_prepara_y_descarga_el_pase(self):
+        self.assertEqual(self.get("mi-tarjeta/", **self.auth(self.sesion)).data["pases"]["apple"], "SIN_EMITIR")
+        resp = self.preparar()
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.data["estado"], "SINCRONIZADO")
+        self.assertTrue(resp.data["ruta"].startswith("/api/v1/sorteo/pase-apple/"))
+
+        archivo = self.descargar(resp.data["ruta"])
+        self.assertEqual(archivo.status_code, 200)
+        self.assertEqual(archivo["Content-Type"], "application/vnd.apple.pkpass")
+        self.assertEqual(archivo["Cache-Control"], "no-store")
+        import io
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(archivo.content)) as z:
+            datos = json.loads(z.read("pass.json"))
+        registro = PaseWallet.objects.get(plataforma="APPLE")
+        self.assertEqual(datos["serialNumber"], registro.pase_id)
+        self.assertEqual(datos["barcodes"][0]["message"], self.cuenta.codigos.get(activo=True).codigo)
+        self.assertEqual(self.get("mi-tarjeta/", **self.auth(self.sesion)).data["pases"]["apple"], "SINCRONIZADO")
+        self.assertTrue(EventoAuditoria.objects.filter(tipo="WALLET_PUBLICADO", detalle=registro.pase_id).exists())
+
+    def test_el_mismo_pase_si_se_prepara_dos_veces(self):
+        self.preparar()
+        self.preparar()
+        self.assertEqual(PaseWallet.objects.filter(plataforma="APPLE").count(), 1)
+
+    def test_preparar_exige_sesion(self):
+        self.assertEqual(self.post("mi-tarjeta/apple-wallet/").status_code, 401)
+
+    def test_enlace_alterado(self):
+        ruta = self.preparar().data["ruta"]
+        resp = self.descargar(ruta[:-3] + "xx/")
+        self.assertEqual((resp.status_code, resp.json()["codigo"]), (404, "enlace_invalido"))
+
+    def test_enlace_vencido(self):
+        ruta = self.preparar().data["ruta"]
+        with mock.patch("sorteo.pase.VIGENCIA_DESCARGA_APPLE_SEGUNDOS", -1):
+            resp = self.descargar(ruta)
+        self.assertEqual((resp.status_code, resp.json()["codigo"]), (410, "enlace_vencido"))
+
+    def test_cuenta_bloqueada_no_descarga(self):
+        ruta = self.preparar().data["ruta"]
+        CuentaFidelizacion.objects.update(estado=CuentaFidelizacion.Estado.BLOQUEADA)
+        self.assertEqual(self.descargar(ruta).status_code, 404)
+
+    def test_sin_campania_activa(self):
+        Campania.objects.update(estado=Campania.Estado.CERRADA)
+        resp = self.preparar()
+        self.assertEqual((resp.status_code, resp.data["codigo"]), (409, "campania_inactiva"))
+
+    def test_apple_mal_configurado_no_filtra_detalles(self):
+        with mock.patch("sorteo.pase.wallet_apple.cargar_config",
+                        side_effect=WalletNoConfigurado("No existe el archivo de la llave: C:/secreto/llave.pem")):
+            resp = self.preparar()
+        self.assertEqual((resp.status_code, resp.data["codigo"]), (503, "wallet_no_configurado"))
+        self.assertNotIn("llave", str(resp.data))
 
 
 class FechaYEstadoTests(SimpleTestCase):

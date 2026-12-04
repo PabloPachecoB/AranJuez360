@@ -1,12 +1,16 @@
 import logging
 
 from django.conf import settings
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from rest_framework import status
 from rest_framework.permissions import AllowAny
+from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
@@ -143,8 +147,27 @@ class GoogleWalletView(_Titular):
 
 
 class AppleWalletView(_Titular):
+    """Prepara el pase de Apple y devuelve la ruta (relativa al backend) para descargarlo en el iPhone."""
+
     def post(self, request):
-        raise SorteoError("apple_pendiente", "Apple Wallet estará disponible pronto.", status.HTTP_501_NOT_IMPLEMENTED)
+        if not pase.apple_configurado():
+            raise SorteoError("apple_pendiente", "Apple Wallet estará disponible pronto.",
+                              status.HTTP_501_NOT_IMPLEMENTED)
+        registro, token = pase.preparar_apple(request.user.cuenta)
+        return Response({"ruta": reverse("sorteo-apple-wallet-descarga", args=[token]),
+                         "estado": registro.estado_sync})
+
+
+class DescargaPaseAppleView(_Publica):
+    """El iPhone abre esta ruta y Safari ofrece «Agregar a Apple Wallet». El token vence en 5 minutos."""
+
+    throttle_scope = "sorteo_verificar"
+    renderer_classes = [JSONRenderer]  # errores en JSON, nunca la página navegable del API
+
+    def get(self, request, token):
+        respuesta = HttpResponse(pase.pkpass_por_token(token), content_type=TIPO_PKPASS)
+        respuesta["Content-Disposition"] = 'attachment; filename="sorteo-paseo.pkpass"'
+        return respuesta
 
 
 class ResolverView(_ConLimite):

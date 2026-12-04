@@ -70,8 +70,16 @@ como `web/src/fidelizacion/simulacion.ts`).
 
 ### [ ] T3 — Apple Wallet (iOS)
 
-Responsable: Pablo. Bloqueado por H6. Hoy: `sorteo/views.py` `AppleWalletView` → 501; el botón web dice
-"Apple Wallet · pronto" (`web/src/fidelizacion/components/BotonesWallet.tsx`).
+Responsable: Pablo. Rama: `feature/apple-wallet`.
+
+**Fase 1 — hecha (sin probar en iPhone real):** `fidelizacion/wallet_apple.py` genera y firma el `.pkpass`
+(firma verificada con OpenSSL); `POST mi-tarjeta/apple-wallet/` prepara el pase y da un enlace firmado de 5 min;
+`GET pase-apple/<token>/` lo descarga; botón "Agregar a Apple Wallet" en la web. Sin variables `APPLE_WALLET_*`
+el botón sigue en "pronto" (501).
+
+**Falta:** certificado real (bloqueado por H6) y prueba en iPhone; **fase 2** = servicio web de actualización +
+push APNs (sin esto los puntos del pase de iPhone no se actualizan solos: el cliente tendría que volver a
+agregarlo). Es requisito antes de lanzar junto con T1.
 
 - Generar `.pkpass` firmado (pass.json + imágenes + manifest + firma PKCS#7 con el certificado del Pass Type ID).
   Mismo contenido que el de Google: código opaco en QR, puntos, participaciones, cuánto falta, fecha del sorteo,
