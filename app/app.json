@@ -13,7 +13,8 @@
         "NSCameraUsageDescription": "La app usa la cámara para escanear el QR de los negocios y acumular Paseo Points.",
         "NSFaceIDUsageDescription": "Usamos Face ID para que entres a tu cuenta sin escribir tu contraseña.",
         "NSMicrophoneUsageDescription": "Permite usar el micrófono para enviarle notas de voz a Jarvis, el asistente del Paseo."
-      }
+      },
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.pablopacheco.paseoaranjuez360",
@@ -23,7 +24,12 @@
         "USE_BIOMETRIC",
         "USE_FINGERPRINT",
         "RECORD_AUDIO"
-      ]
+      ],
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#00324b"
+      }
     },
     "plugins": [
       "expo-font",
@@ -46,7 +52,17 @@
           "microphonePermission": "Permite usar el micrófono para enviarle notas de voz a Jarvis, el asistente del Paseo."
         }
       ],
-      "expo-asset"
-    ]
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#00324b"
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png"
   }
 }
