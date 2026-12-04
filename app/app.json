@@ -45,7 +45,8 @@
         {
           "microphonePermission": "Permite usar el micrófono para enviarle notas de voz a Jarvis, el asistente del Paseo."
         }
-      ]
+      ],
+      "expo-asset"
     ]
   }
 }
