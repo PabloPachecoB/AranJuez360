@@ -438,8 +438,8 @@ export function EscanearPage() {
             <div className="flex justify-between">
               <span className="font-body-md text-body-md text-on-surface-variant">Monto</span>
               <span className="font-body-md text-body-md text-on-surface font-semibold">
-                  {montoAnalizado.valor !== null && formatearMonto(montoAnalizado.valor)}
-                </span>
+                {montoAnalizado.valor !== null && formatearMonto(montoAnalizado.valor)}
+              </span>
             </div>
             {fotoUrl && <img src={fotoUrl} alt="Comprobante" className="rounded-lg max-h-48 object-cover self-center" />}
           </div>
