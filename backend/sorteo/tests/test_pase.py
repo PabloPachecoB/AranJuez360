@@ -1,3 +1,5 @@
+import contextlib
+from decimal import Decimal
 from unittest import mock
 
 from cryptography.hazmat.primitives import serialization
@@ -24,9 +26,14 @@ class _ClienteFalso:
 
     instancias = []
 
-    def __init__(self, cfg, sesion=None):
-        self.clase, self.pases = 0, []
+    def __init__(self, cfg, sesion=None, **opciones):
+        self.cfg, self.opciones = cfg, opciones
+        self.clase, self.pases, self.plazos = 0, [], []
         type(self).instancias.append(self)
+
+    def plazo(self, segundos):
+        self.plazos.append(segundos)
+        return contextlib.nullcontext(self)
 
     def publicar_clase(self):
         self.clase += 1
@@ -40,6 +47,7 @@ class _ClienteFalso:
 
 def _preparar():
     _ClienteFalso.instancias, _ClienteFalso.publicados, _ClienteFalso.fallar = [], [], False
+    pase.olvidar_estado_proceso()
 
 
 class PaseGoogleTests(SorteoBase):
@@ -79,11 +87,41 @@ class PaseGoogleTests(SorteoBase):
         for prohibido in ("@", "ejemplo.com", "71234567", "gómez"):
             self.assertNotIn(prohibido, cuerpo)
 
-    def test_la_clase_se_publica_solo_con_el_primer_pase(self):
+    def test_la_clase_se_publica_una_vez_por_proceso_no_una_por_usuario(self):
         self.google()
         self.google()
-        self.assertEqual([c.clase for c in _ClienteFalso.instancias], [1, 0])
         self.assertEqual(PaseWallet.objects.count(), 1)  # el mismo pase se actualiza, no se duplica
+        # Otro usuario nuevo (pase sin sincronizar): antes volvía a publicar la clase entera.
+        PaseWallet.objects.all().delete()
+        self.assertEqual(self.google().status_code, 200)
+        self.assertEqual(sum(c.clase for c in _ClienteFalso.instancias), 1)
+        self.assertEqual(len(_ClienteFalso.publicados), 3)
+
+    def test_si_cambia_la_configuracion_la_clase_se_vuelve_a_publicar(self):
+        self.google()
+        otra = ConfigWallet(**{**CFG.__dict__, "hero_url": "https://ejemplo.bo/nuevo-banner.png"})
+        with mock.patch("sorteo.pase.cargar_config", return_value=otra):
+            self.google()
+        self.assertEqual(sum(c.clase for c in _ClienteFalso.instancias), 2)
+
+    def test_reutiliza_el_cliente_y_limita_el_tiempo_de_la_peticion(self):
+        self.google()
+        self.google()
+        self.assertEqual(len(_ClienteFalso.instancias), 1)  # mismo cliente: mismo token de Google
+        cliente = _ClienteFalso.instancias[0]
+        self.assertEqual(cliente.plazos, [pase.PLAZO_PETICION_SEGUNDOS] * 2)
+        self.assertEqual(cliente.opciones, {"reintentos_max": pase.REINTENTOS_EN_PETICION,
+                                            "espera_max": pase.ESPERA_MAX_EN_PETICION,
+                                            "timeout": pase.TIMEOUT_EN_PETICION})
+
+    def test_el_texto_del_pase_usa_los_bs_por_punto_de_la_campania(self):
+        Campania.objects.update(bs_por_punto=Decimal("150.50"))
+        self.google()
+        estado = _ClienteFalso.publicados[-1]
+        self.assertEqual((estado.bs_por_punto, estado.faltan_bs), ("150,50", 151))
+        como = {m["id"]: m["body"] for m in objeto_lealtad(CFG, estado)["textModulesData"]}["como"]
+        self.assertIn("Cada Bs 150,50 en compras", como)
+        self.assertNotIn("200", como)
 
     def test_reintenta_la_clase_tras_un_corte_de_red_en_la_primera_emision(self):
         with mock.patch.object(_ClienteFalso, "publicar_clase", side_effect=Timeout):
@@ -168,6 +206,11 @@ class FechaYEstadoTests(SimpleTestCase):
         self.assertEqual(pase.fecha_corta(date(2026, 12, 20)), "20 dic")
         self.assertEqual(pase.fecha_corta(date(2026, 3, 1)), "1 mar")
         self.assertEqual(pase.fecha_corta(None), "Por anunciar")
+
+    def test_monto_corto(self):
+        self.assertEqual(pase.monto_corto(Decimal("200.00")), "200")
+        self.assertEqual(pase.monto_corto(Decimal("150.5")), "150,50")
+        self.assertEqual(pase.monto_corto(75), "75")
 
     def test_el_pase_id_separa_el_pase_del_qr(self):
         estado = EstadoTarjeta("PA-AAAAAA", 0, 0, 200, 0, "-", pase_id="pw-abc")

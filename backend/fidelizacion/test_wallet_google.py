@@ -214,6 +214,45 @@ class WalletGoogleTests(SimpleTestCase):
                 ClienteWallet(self.cfg(), sesion).publicar_pase(ESTADO)
 
 
+    def test_el_plazo_corta_los_reintentos_y_no_bloquea_la_peticion(self):
+        """Con Google pidiendo esperar 30 s, dentro de un plazo de 5 s no se espera: se falla rápido."""
+        sesion = _SesionFalsa()
+        sesion.get = lambda url, **k: _Resp(429, headers={"Retry-After": "30"})
+        cliente = ClienteWallet(self.cfg(), sesion, reintentos_max=4, espera_max=30)
+        with mock.patch("fidelizacion.wallet_google.time.sleep") as dormir:
+            with cliente.plazo(5), self.assertRaises(WalletErrorAPI):
+                cliente.publicar_pase(ESTADO)
+        dormir.assert_not_called()
+
+    def test_el_timeout_nunca_supera_lo_que_queda_del_plazo(self):
+        sesion, timeouts = _SesionFalsa(), []
+        get_real = sesion.get
+
+        def get_anotando(url, headers=None, timeout=None):
+            timeouts.append(timeout)
+            return get_real(url, headers=headers, timeout=timeout)
+
+        sesion.get = get_anotando
+        cliente = ClienteWallet(self.cfg(), sesion, timeout=8)
+        with cliente.plazo(3):
+            cliente.publicar_pase(ESTADO)
+        self.assertTrue(timeouts and all(t <= 3 for t in timeouts))
+        cliente.publicar_pase(ESTADO)  # fuera del plazo vuelve al timeout normal
+        self.assertEqual(timeouts[-1], 8)
+
+    def test_plazo_vencido_no_llama_a_google(self):
+        sesion = _SesionFalsa()
+        cliente = ClienteWallet(self.cfg(), sesion)
+        with cliente.plazo(0), self.assertRaisesMessage(WalletErrorAPI, "tardó demasiado"):
+            cliente.publicar_pase(ESTADO)
+        self.assertEqual(sesion.llamadas, [])
+
+    def test_texto_como_sumar_usa_el_monto_de_la_campania(self):
+        estado = EstadoTarjeta(**{**ESTADO.__dict__, "bs_por_punto": "150,50"})
+        como = {m["id"]: m["body"] for m in objeto_lealtad(self.cfg(), estado)["textModulesData"]}["como"]
+        self.assertIn("Cada Bs 150,50 en compras", como)
+
+
 class BannerProgresoTests(SimpleTestCase):
     def test_tamano_recomendado_por_google(self):
         from io import BytesIO

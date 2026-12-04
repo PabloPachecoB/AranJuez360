@@ -26,6 +26,7 @@ import os
 import random
 import re
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -92,6 +93,8 @@ class EstadoTarjeta:
     # Identificador estable del pase en Google. Si se deja vacío se usa el código del QR (pases de prueba).
     # Con `pase_id`, revocar el código del QR no obliga a volver a guardar la tarjeta.
     pase_id: str = ""
+    # Bs de compra por punto, ya formateado («200», «150,50»): sale de la campaña, nunca fijo.
+    bs_por_punto: str = "200"
 
     @property
     def id_pase(self) -> str:
@@ -210,8 +213,8 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
             {"id": "pendientes", "header": "Pendientes", "body": pendientes},
             {"id": "sorteo", "header": "Sorteo", "body": estado.fecha_sorteo},
             {"id": "como", "header": "Cómo sumar",
-             "body": "Muestra este QR en caja al pagar. Cada Bs 200 en compras validadas es 1 punto "
-                     "y 1 participación; lo que sobra se guarda para la siguiente compra."},
+             "body": f"Muestra este QR en caja al pagar. Cada Bs {estado.bs_por_punto} en compras validadas "
+                     "es 1 punto y 1 participación; lo que sobra se guarda para la siguiente compra."},
         ],
         "barcode": {"type": "QR_CODE", "value": estado.codigo, "alternateText": estado.codigo},
     }
@@ -257,44 +260,76 @@ def _firmar(cfg: ConfigWallet, carga: dict, origenes, ahora) -> str:
 class ClienteWallet:
     """Crea o actualiza la clase y los pases en Google Wallet."""
 
-    def __init__(self, cfg: ConfigWallet, sesion: requests.Session | None = None):
+    def __init__(self, cfg: ConfigWallet, sesion: requests.Session | None = None, *,
+                 reintentos_max: int = REINTENTOS_MAX, espera_max: float = ESPERA_MAX_SEGUNDOS,
+                 timeout: float = 20):
         self.cfg = cfg
         self.sesion = sesion or requests.Session()
         # No usar .netrc ni proxies del entorno: solo hablamos con Google con nuestras
         # credenciales (mitiga CVE-2024-47081, fuga de credenciales .netrc en requests).
         self.sesion.trust_env = False
+        self.reintentos_max = reintentos_max
+        self.espera_max = espera_max
+        self.timeout = timeout
+        self._fin: float | None = None  # plazo total de la operación en curso (monotonic)
         self._token = ""
         self._vence = 0.0
 
-    @staticmethod
-    def _espera_reintento(intento: int, respuesta) -> float:
+    @contextmanager
+    def plazo(self, segundos: float):
+        """Limita el tiempo total (todas las llamadas y reintentos) de lo que se haga dentro.
+
+        Dentro de una petición web no se puede esperar 30 s a Google: con muchos usuarios
+        los procesos del servidor quedarían bloqueados y se caería todo el sitio.
+        """
+        anterior, self._fin = self._fin, time.monotonic() + segundos
+        try:
+            yield self
+        finally:
+            self._fin = anterior
+
+    def _restante(self) -> float | None:
+        return None if self._fin is None else self._fin - time.monotonic()
+
+    def _espera_reintento(self, intento: int, respuesta) -> float:
         """Segundos a esperar: respeta Retry-After de Google; si no, backoff exponencial con jitter."""
         if respuesta is not None:
             retry_after = respuesta.headers.get("Retry-After")
             if retry_after:
                 try:
-                    return min(float(retry_after), ESPERA_MAX_SEGUNDOS)
+                    return min(float(retry_after), self.espera_max)
                 except ValueError:
                     pass  # también puede venir como fecha HTTP; caemos al backoff
-        base = min(ESPERA_BASE_SEGUNDOS * (2 ** intento), ESPERA_MAX_SEGUNDOS)
+        base = min(ESPERA_BASE_SEGUNDOS * (2 ** intento), self.espera_max)
         return base + random.uniform(0, base * 0.25)
 
+    def _puede_esperar(self, espera: float) -> bool:
+        restante = self._restante()
+        return restante is None or espera < restante
+
     def _solicitar(self, metodo: str, url: str, **kwargs):
-        """HTTP con reintentos ante 429/5xx y errores de red (clave a escala)."""
-        kwargs.setdefault("timeout", 20)
+        """HTTP con reintentos ante 429/5xx y errores de red, dentro del plazo si lo hay."""
         enviar = getattr(self.sesion, metodo.lower())  # .get / .post / .put
         respuesta = None
-        for intento in range(REINTENTOS_MAX + 1):
+        for intento in range(self.reintentos_max + 1):
+            restante = self._restante()
+            if restante is not None and restante <= 0:
+                raise WalletErrorAPI("Google Wallet tardó demasiado en responder.")
+            kwargs["timeout"] = self.timeout if restante is None else min(self.timeout, restante)
+            ultimo = intento == self.reintentos_max
             try:
                 respuesta = enviar(url, **kwargs)
             except requests.RequestException as exc:
-                if intento == REINTENTOS_MAX:
+                espera = self._espera_reintento(intento, None)
+                if ultimo or not self._puede_esperar(espera):
                     raise WalletErrorAPI(f"No se pudo contactar Google Wallet: {exc}") from exc
-                time.sleep(self._espera_reintento(intento, None))
+                time.sleep(espera)
                 continue
-            if respuesta.status_code in ESTADOS_REINTENTABLES and intento < REINTENTOS_MAX:
-                time.sleep(self._espera_reintento(intento, respuesta))
-                continue
+            if respuesta.status_code in ESTADOS_REINTENTABLES and not ultimo:
+                espera = self._espera_reintento(intento, respuesta)
+                if self._puede_esperar(espera):
+                    time.sleep(espera)
+                    continue
             return respuesta
         return respuesta
 
