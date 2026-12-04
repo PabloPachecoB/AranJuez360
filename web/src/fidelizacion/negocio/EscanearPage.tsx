@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { obtenerHistorialLocal, registrarCompra, resolverCodigo, sincronizarPase } from "./datosSimulados";
+import { resolverCodigo } from "./api";
+import { obtenerHistorialLocal, registrarCompra, sincronizarPase } from "./datosSimulados";
 import { ErrorRed, type ClienteResuelto, type CompraRegistrada } from "./tipos";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 
@@ -26,6 +27,11 @@ function analizarMonto(texto: string): { valor: number | null; error: string | n
   const valor = Number(limpio);
   if (valor <= 0) return { valor: null, error: "El monto debe ser mayor a Bs 0." };
   return { valor, error: null };
+}
+
+/** «150.5» → «Bs 150,50». */
+function formatearMonto(valor: number): string {
+  return `Bs ${valor.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 const mensajeError = "font-body-sm text-body-sm text-error";
@@ -64,8 +70,8 @@ function nuevaClave(): string {
 
 /**
  * Escáner y aprobación de compras del Sorteo Paseo para NEGOCIO y CAJERO (issue
- * #45). Resolver código y registrar compra usan datos simulados (falta el
- * "Backend compartido de fidelización", sin asignar) — ver datosSimulados.ts.
+ * #45). La consulta del código es real (api.ts); registrar la compra sigue simulado
+ * (falta el "Backend compartido de fidelización", sin asignar) — ver datosSimulados.ts.
  */
 export function EscanearPage() {
   const [paso, setPaso] = useState<Paso>("buscar");
@@ -318,7 +324,7 @@ export function EscanearPage() {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-label-md text-label-md text-on-surface">Bs {c.monto}</p>
+                    <p className="font-label-md text-label-md text-on-surface">{formatearMonto(c.monto)}</p>
                     {c.estadoSincronizacion === "sincronizado" ? (
                       <p className="font-body-sm text-body-sm text-secondary">Sincronizado</p>
                     ) : (
@@ -431,7 +437,9 @@ export function EscanearPage() {
             </div>
             <div className="flex justify-between">
               <span className="font-body-md text-body-md text-on-surface-variant">Monto</span>
-              <span className="font-body-md text-body-md text-on-surface font-semibold">Bs {montoAnalizado.valor}</span>
+              <span className="font-body-md text-body-md text-on-surface font-semibold">
+                  {montoAnalizado.valor !== null && formatearMonto(montoAnalizado.valor)}
+                </span>
             </div>
             {fotoUrl && <img src={fotoUrl} alt="Comprobante" className="rounded-lg max-h-48 object-cover self-center" />}
           </div>
@@ -478,7 +486,7 @@ export function EscanearPage() {
           </span>
           <p className="font-headline-sm text-headline-sm text-on-surface">Compra aprobada</p>
           <p className="font-body-md text-body-md text-on-surface-variant">
-            {resultado.nombreReducido} — Bs {resultado.monto}
+            {resultado.nombreReducido} — {formatearMonto(resultado.monto)}
           </p>
           <p className="font-body-sm text-body-sm text-on-surface-variant break-all">
             Comprobante: {resultado.comprobante}
