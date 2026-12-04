@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import re
 import time
 from dataclasses import dataclass
@@ -37,6 +38,14 @@ URL_TOKEN = "https://oauth2.googleapis.com/token"
 ALCANCE = "https://www.googleapis.com/auth/wallet_object.issuer"
 COLOR_FONDO = "#0B1F3A"  # azul marino de la paleta unificada
 _ID_VALIDO = re.compile(r"^[A-Za-z0-9._-]+$")
+
+# Reintentos ante rate-limit (429) o fallos transitorios de Google (5xx) o de red.
+# A escala (decenas de miles de pases) esto evita que un pico de 429 tumbe las
+# actualizaciones: respeta Retry-After y, si no viene, usa backoff exponencial.
+REINTENTOS_MAX = 4
+ESTADOS_REINTENTABLES = frozenset({429, 500, 502, 503, 504})
+ESPERA_BASE_SEGUNDOS = 1.0
+ESPERA_MAX_SEGUNDOS = 30.0
 
 
 class WalletNoConfigurado(RuntimeError):
@@ -244,13 +253,45 @@ class ClienteWallet:
         self._token = ""
         self._vence = 0.0
 
+    @staticmethod
+    def _espera_reintento(intento: int, respuesta) -> float:
+        """Segundos a esperar: respeta Retry-After de Google; si no, backoff exponencial con jitter."""
+        if respuesta is not None:
+            retry_after = respuesta.headers.get("Retry-After")
+            if retry_after:
+                try:
+                    return min(float(retry_after), ESPERA_MAX_SEGUNDOS)
+                except ValueError:
+                    pass  # también puede venir como fecha HTTP; caemos al backoff
+        base = min(ESPERA_BASE_SEGUNDOS * (2 ** intento), ESPERA_MAX_SEGUNDOS)
+        return base + random.uniform(0, base * 0.25)
+
+    def _solicitar(self, metodo: str, url: str, **kwargs):
+        """HTTP con reintentos ante 429/5xx y errores de red (clave a escala)."""
+        kwargs.setdefault("timeout", 20)
+        enviar = getattr(self.sesion, metodo.lower())  # .get / .post / .put
+        respuesta = None
+        for intento in range(REINTENTOS_MAX + 1):
+            try:
+                respuesta = enviar(url, **kwargs)
+            except requests.RequestException as exc:
+                if intento == REINTENTOS_MAX:
+                    raise WalletErrorAPI(f"No se pudo contactar Google Wallet: {exc}") from exc
+                time.sleep(self._espera_reintento(intento, None))
+                continue
+            if respuesta.status_code in ESTADOS_REINTENTABLES and intento < REINTENTOS_MAX:
+                time.sleep(self._espera_reintento(intento, respuesta))
+                continue
+            return respuesta
+        return respuesta
+
     def _cabeceras(self) -> dict:
         if time.time() > self._vence - 60:
             ahora = int(time.time())
             asercion = jwt.encode({"iss": self.cfg.email_cuenta, "scope": ALCANCE, "aud": URL_TOKEN,
                                    "iat": ahora, "exp": ahora + 3600},
                                   self.cfg.llave_privada, algorithm="RS256")
-            r = self.sesion.post(URL_TOKEN, timeout=20, data={
+            r = self._solicitar("POST", URL_TOKEN, data={
                 "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": asercion})
             if r.status_code != 200:
                 raise WalletErrorAPI(f"No se obtuvo el token de Google ({r.status_code}).")
@@ -262,11 +303,11 @@ class ClienteWallet:
     def _guardar(self, recurso: str, cuerpo: dict) -> dict:
         """Crea el recurso o, si ya existe, lo reemplaza con el contenido nuevo."""
         url = f"{URL_API}/{recurso}"
-        r = self.sesion.get(f"{url}/{cuerpo['id']}", headers=self._cabeceras(), timeout=20)
+        r = self._solicitar("GET", f"{url}/{cuerpo['id']}", headers=self._cabeceras())
         if r.status_code == 404:
-            r = self.sesion.post(url, json=cuerpo, headers=self._cabeceras(), timeout=20)
+            r = self._solicitar("POST", url, json=cuerpo, headers=self._cabeceras())
         elif r.status_code == 200:
-            r = self.sesion.put(f"{url}/{cuerpo['id']}", json=cuerpo, headers=self._cabeceras(), timeout=20)
+            r = self._solicitar("PUT", f"{url}/{cuerpo['id']}", json=cuerpo, headers=self._cabeceras())
         if r.status_code not in (200, 201):
             raise WalletErrorAPI(f"Google Wallet rechazó {recurso} ({r.status_code}): {r.text[:300]}")
         return r.json()

@@ -7,8 +7,9 @@ Todas las cuentas de demo usan la contraseña "Paseo2026!".
 from datetime import date, time, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.management import call_command
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
@@ -98,6 +99,13 @@ EVENTOS_FICTICIOS = [
 class Command(BaseCommand):
     help = "Carga datos de demostración para Paseo Aranjuez 360."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--forzar",
+            action="store_true",
+            help="Obligatorio para sembrar la demo con DEBUG=False (producción).",
+        )
+
     def _usuario(self, username, **campos):
         campos.setdefault("email_verificado", True)
         user, creado = Usuario.objects.get_or_create(username=username, defaults=campos)
@@ -107,7 +115,15 @@ class Command(BaseCommand):
         return user
 
     @transaction.atomic
-    def handle(self, *args, **options):
+    def handle(self, *args, forzar=False, **options):
+        # Las cuentas de demo (incluido un superusuario) usan la contraseña pública "Paseo2026!".
+        # En producción eso es una puerta trasera: no sembrar sin pedirlo explícitamente.
+        if not settings.DEBUG and not forzar:
+            raise CommandError(
+                "cargar_demo crea cuentas con la contraseña pública 'Paseo2026!', incluido el "
+                "superusuario 'admin@paseo.bo'. Con DEBUG=False usa --forzar y, enseguida, cambia "
+                "esa clave con: python manage.py crear_admin admin@paseo.bo"
+            )
         self._usuario("admin@paseo.bo", email="admin@paseo.bo", rol=Usuario.Rol.ADMIN,
                       is_staff=True, is_superuser=True)
         # Porteros por defecto: su app solo tiene escáner QR, eventos disponibles y cartelera.
@@ -196,6 +212,11 @@ class Command(BaseCommand):
         self._visita_demo()
 
         self.stdout.write(self.style.SUCCESS(f"Datos de demo listos. Contraseña de todas las cuentas: {PASSWORD}"))
+        if not settings.DEBUG:
+            self.stdout.write(self.style.WARNING(
+                "ATENCIÓN: 'admin@paseo.bo' quedó con la contraseña pública. Cámbiala YA con: "
+                "python manage.py crear_admin admin@paseo.bo"
+            ))
         self.stdout.write(f"Código QR/NFC de Café Aranjuez: {cafe.codigo_fidelizacion}")
         for punto in puntos:
             self.stdout.write(f"{punto.nombre} ({punto.monedas} monedas): paseo360://f/{punto.codigo}")

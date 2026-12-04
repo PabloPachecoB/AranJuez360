@@ -1,6 +1,7 @@
 import json
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 import jwt
 from cryptography.hazmat.primitives import serialization
@@ -25,8 +26,9 @@ ESTADO = EstadoTarjeta(codigo="PA-TEST01", puntos=6, participaciones=6, faltan_b
 
 
 class _Resp:
-    def __init__(self, status, datos=None):
+    def __init__(self, status, datos=None, headers=None):
         self.status_code, self._datos, self.text = status, datos or {}, json.dumps(datos or {})
+        self.headers = headers or {}
 
     def json(self):
         return self._datos
@@ -179,6 +181,37 @@ class WalletGoogleTests(SimpleTestCase):
             else _Resp(400, {"error": "mal"})
         with self.assertRaises(WalletErrorAPI):
             ClienteWallet(self.cfg(), sesion).publicar_pase(ESTADO)
+
+    def test_reintenta_ante_429(self):
+        """Un 429 transitorio (rate-limit) se reintenta con backoff y la operación igual sucede."""
+        sesion = _SesionFalsa()
+        get_real = sesion.get
+        fallos = {"restantes": 1}
+
+        def get_con_429(url, **k):
+            if url.endswith("/token"):
+                return get_real(url, **k)
+            if fallos["restantes"] > 0:
+                fallos["restantes"] -= 1
+                sesion.llamadas.append(("GET", url))
+                return _Resp(429, headers={"Retry-After": "0"})
+            return get_real(url, **k)
+
+        sesion.get = get_con_429
+        cliente = ClienteWallet(self.cfg(), sesion)
+        with mock.patch("fidelizacion.wallet_google.time.sleep") as dormir:
+            cliente.publicar_pase(ESTADO)
+        self.assertTrue(dormir.called)  # hubo espera de backoff
+        self.assertIn("3388000000000000000.PA-TEST01", sesion.recursos)  # el pase se creó pese al 429
+
+    def test_agota_reintentos_y_falla(self):
+        """Si Google insiste con 5xx, tras agotar los reintentos se levanta WalletErrorAPI."""
+        sesion = _SesionFalsa()
+        sesion.get = lambda url, **k: _Resp(200, {"access_token": "t"}) if url.endswith("/token") else _Resp(503)
+        sesion.post = lambda url, **k: _Resp(200, {"access_token": "t"})
+        with mock.patch("fidelizacion.wallet_google.time.sleep"):
+            with self.assertRaises(WalletErrorAPI):
+                ClienteWallet(self.cfg(), sesion).publicar_pase(ESTADO)
 
 
 class BannerProgresoTests(SimpleTestCase):
