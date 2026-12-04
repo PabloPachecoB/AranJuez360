@@ -513,6 +513,11 @@ export default function HomeScreen({ navigation }) {
         ) : (
           <View style={styles.monedero}>
             <Monedero datos={monedero ?? { saldo }} />
+            <TouchableOpacity style={styles.historial} onPress={() => navigation.navigate("Movimientos")}>
+              <Ionicons name="time-outline" size={18} color={STITCH.primary} />
+              <Text style={styles.historialTexto}>Ver mis movimientos</Text>
+              <Ionicons name="chevron-forward" size={16} color={STITCH.primary} />
+            </TouchableOpacity>
           </View>
         )}
       </ScrollView>
@@ -651,6 +656,8 @@ const styles = StyleSheet.create({
   explorarTextoActivo: { color: STITCH.white },
 
   monedero: { marginTop: 12 },
+  historial: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12 },
+  historialTexto: { color: STITCH.primary, fontFamily: FUENTES.textoFuerte, fontSize: 14 },
   procFondo: { flex: 1, backgroundColor: "rgba(0,20,35,0.55)", justifyContent: "center", padding: 20 },
   procTarjeta: { backgroundColor: STITCH.white, borderRadius: 20, padding: 20 },
   procTitulo: { color: STITCH.primary, fontFamily: FUENTES.titulo, fontSize: 20 },
