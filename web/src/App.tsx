@@ -17,6 +17,7 @@ import EmpresaApp from "./paseo360/empresa/EmpresaApp";
 import Activar from "./paseo360/pages/Activar";
 import CajeroApp from "./paseo360/empresa/CajeroApp";
 import { CajaNegocio, FichaNegocio, FotosNegocio, HorariosNegocio, OfertasNegocio, QRNegocio, RecompensasNegocio } from "./paseo360/empresa/ParaNegocio";
+import { PrivacidadPage } from "./legal/PrivacidadPage";
 
 const Recepcion = lazy(() => import("./recepcion/Recepcion"));
 const TarjetaApp = lazy(() => import("./fidelizacion/TarjetaApp"));
@@ -64,6 +65,9 @@ function Contenido() {
   }
   if (pathname.startsWith("/activar/")) {
     return <Paseo360><Routes><Route path="/activar/:token" element={<Activar />} /></Routes></Paseo360>;
+  }
+  if (pathname === "/privacidad") {
+    return <PrivacidadPage />;
   }
   // Tarjeta del Sorteo Paseo: registro público y vista de progreso del cliente (sesión propia, sin login de paneles).
   // Sin distinguir mayúsculas: quien teclea «/Tarjeta» a mano también llega (las rutas internas ya son así).
