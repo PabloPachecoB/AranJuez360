@@ -218,3 +218,80 @@ class FechaYEstadoTests(SimpleTestCase):
         self.assertEqual(objeto_lealtad(CFG, estado)["barcode"]["value"], "PA-AAAAAA")
         sin = EstadoTarjeta("PA-AAAAAA", 0, 0, 200, 0, "-")
         self.assertEqual(objeto_lealtad(CFG, sin)["id"], "3388000000000000000.PA-AAAAAA")  # pases de prueba intactos
+
+    def test_el_pase_es_activo_salvo_que_se_indique_lo_contrario(self):
+        self.assertEqual(objeto_lealtad(CFG, EstadoTarjeta("PA-AAAAAA", 0, 0, 200, 0, "-"))["state"], "ACTIVE")
+        inactivo = EstadoTarjeta("PA-AAAAAA", 0, 0, 200, 0, "-", activo=False)
+        self.assertEqual(objeto_lealtad(CFG, inactivo)["state"], "INACTIVE")
+
+
+class PaseCuentaBloqueadaTests(SorteoBase):
+    """T7: si la cuenta se bloquea, el pase se publica INACTIVE; al desbloquearla vuelve a ACTIVE."""
+
+    def setUp(self):
+        super().setUp()
+        _preparar()
+        for destino, valor in (("sorteo.pase.cargar_config", CFG), ("sorteo.pase.ClienteWallet", _ClienteFalso)):
+            parche = mock.patch(destino, **({"return_value": valor} if destino.endswith("config") else {"new": valor}))
+            parche.start()
+            self.addCleanup(parche.stop)
+        self.sesion = self.activar().data["sesion"]
+        self.assertEqual(self.post("mi-tarjeta/google-wallet/", **self.auth(self.sesion)).status_code, 200)
+        self.cuenta = CuentaFidelizacion.objects.get()
+        self.admin = Usuario.objects.create_superuser("admin", password="x", rol=Usuario.Rol.ADMIN)
+
+    def ultimo_state(self):
+        return objeto_lealtad(CFG, _ClienteFalso.publicados[-1])["state"]
+
+    def guardar_en_admin(self, estado):
+        """Cambia el estado como lo haría el admin de Django y ejecuta lo que corre al confirmar."""
+        from django.contrib.admin.sites import site
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.contrib.sessions.backends.db import SessionStore
+        from django.test import RequestFactory
+
+        modelo_admin = site._registry[CuentaFidelizacion]
+        request = RequestFactory().post("/admin/")
+        request.user, request.session = self.admin, SessionStore()
+        request._messages = FallbackStorage(request)
+        form = mock.Mock(changed_data=["estado"] if self.cuenta.estado != estado else [])
+        self.cuenta.estado = estado
+        with self.captureOnCommitCallbacks(execute=True):
+            modelo_admin.save_model(request, self.cuenta, form, change=True)
+        return [str(m) for m in request._messages]
+
+    def test_bloquear_la_cuenta_publica_el_pase_inactivo(self):
+        self.assertEqual(self.ultimo_state(), "ACTIVE")
+        self.cuenta.estado = CuentaFidelizacion.Estado.BLOQUEADA
+        self.cuenta.save(update_fields=["estado"])
+        pase.resincronizar_si_existe(self.cuenta)
+        self.assertEqual(self.ultimo_state(), "INACTIVE")
+        self.assertEqual(PaseWallet.objects.get().estado_sync, PaseWallet.Sync.SINCRONIZADO)
+
+    def test_bloquear_desde_el_admin_actualiza_el_pase_y_desbloquear_lo_reactiva(self):
+        mensajes = self.guardar_en_admin(CuentaFidelizacion.Estado.BLOQUEADA)
+        self.assertEqual(self.ultimo_state(), "INACTIVE")
+        self.assertTrue(any("INACTIVO" in m for m in mensajes), mensajes)
+        self.guardar_en_admin(CuentaFidelizacion.Estado.ACTIVA)
+        self.assertEqual(self.ultimo_state(), "ACTIVE")
+        self.assertEqual(PaseWallet.objects.count(), 1)  # el mismo pase, no uno nuevo
+
+    def test_guardar_sin_cambiar_el_estado_no_vuelve_a_publicar(self):
+        antes = len(_ClienteFalso.publicados)
+        self.guardar_en_admin(self.cuenta.estado)
+        self.assertEqual(len(_ClienteFalso.publicados), antes)
+
+    def test_si_google_falla_al_bloquear_la_cuenta_igual_queda_bloqueada(self):
+        _ClienteFalso.fallar = True
+        self.guardar_en_admin(CuentaFidelizacion.Estado.BLOQUEADA)
+        self.cuenta.refresh_from_db()
+        self.assertEqual(self.cuenta.estado, CuentaFidelizacion.Estado.BLOQUEADA)
+        self.assertEqual(PaseWallet.objects.get().estado_sync, PaseWallet.Sync.ERROR)
+
+    def test_la_cuenta_bloqueada_no_puede_volver_a_emitir_un_pase_activo(self):
+        self.guardar_en_admin(CuentaFidelizacion.Estado.BLOQUEADA)
+        antes = len(_ClienteFalso.publicados)
+        # Con su sesión vieja ya no puede pedir el pase (la sesión rechaza cuentas bloqueadas).
+        resp = self.post("mi-tarjeta/google-wallet/", **self.auth(self.sesion))
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(len(_ClienteFalso.publicados), antes)
