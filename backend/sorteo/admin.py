@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib import admin, messages
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Count, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -118,6 +118,17 @@ class CuentaAdmin(admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
+        if change and "estado" in form.changed_data and obj.pases.exists():
+            # Bloquear o desbloquear cambia el estado del pase (INACTIVE / ACTIVE). Se publica al confirmar el
+            # guardado, fuera de la transacción del admin; mientras tanto el pase queda PENDIENTE.
+            obj.pases.filter(estado_sync=PaseWallet.Sync.SINCRONIZADO).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+            transaction.on_commit(lambda: pase.resincronizar_si_existe(obj))
+            bloqueada = obj.estado == CuentaFidelizacion.Estado.BLOQUEADA
+            self.message_user(
+                request,
+                f"Se actualizará el pase de Wallet de {obj}: quedará {'INACTIVO' if bloqueada else 'ACTIVO'} en su teléfono.",
+                messages.INFO,
+            )
         quitados = getattr(obj, "contactos_desverificados", [])
         if quitados:
             self.message_user(
