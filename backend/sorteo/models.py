@@ -219,6 +219,8 @@ class PaseWallet(models.Model):
     sincronizado_en = models.DateTimeField(null=True, blank=True)
     intentos = models.PositiveIntegerField(default=0)
     ultimo_error = models.CharField(max_length=300, blank=True)
+    # Cuándo cambió por última vez lo que muestra el pase (Apple lo usa para saber qué pases bajar de nuevo).
+    actualizado_en = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -227,6 +229,30 @@ class PaseWallet(models.Model):
 
     def __str__(self):
         return f"{self.get_plataforma_display()} · {self.pase_id} · {self.estado_sync}"
+
+
+class DispositivoApple(models.Model):
+    """iPhone/Apple Watch que registró un pase para recibir avisos de actualización (servicio de PassKit)."""
+
+    identificador = models.CharField(max_length=128, unique=True)  # deviceLibraryIdentifier
+    push_token = models.CharField(max_length=200)
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Dispositivo {self.identificador[:8]}…"
+
+
+class RegistroPaseApple(models.Model):
+    """Qué pases de Apple tiene cada dispositivo (uno puede tener el pase en el iPhone y en el reloj)."""
+
+    dispositivo = models.ForeignKey(DispositivoApple, on_delete=models.CASCADE, related_name="registros")
+    pase = models.ForeignKey(PaseWallet, on_delete=models.CASCADE, related_name="registros_apple")
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["dispositivo", "pase"], name="sorteo_registro_apple_unico"),
+        ]
 
 
 class DesafioContacto(models.Model):

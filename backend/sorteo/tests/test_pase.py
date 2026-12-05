@@ -210,6 +210,9 @@ class PaseAppleTests(SorteoBase):
         super().setUp()
         from fidelizacion.test_wallet_apple import config_de_prueba
 
+        pase.olvidar_estado_proceso()  # la configuración de Apple se guarda por proceso
+        self.addCleanup(pase.olvidar_estado_proceso)
+
         for destino, valor in (("sorteo.pase.apple_configurado", mock.Mock(return_value=True)),
                                ("sorteo.pase.wallet_apple.cargar_config", mock.Mock(return_value=config_de_prueba()))):
             parche = mock.patch(destino, valor)

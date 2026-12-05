@@ -15,6 +15,7 @@ from django.test import SimpleTestCase
 
 from .wallet_apple import (
     TIPO_CONTENIDO,
+    ClienteAPNs,
     ConfigApple,
     cargar_config,
     contenido_pase,
@@ -165,3 +166,51 @@ class PaseAppleTests(SimpleTestCase):
 
     def test_tipo_de_contenido(self):
         self.assertEqual(TIPO_CONTENIDO, "application/vnd.apple.pkpass")
+
+
+class ClienteAPNsTests(SimpleTestCase):
+    def cliente(self, respuestas):
+        import httpx
+
+        llamadas = []
+
+        def responder(peticion):
+            llamadas.append(peticion)
+            token = peticion.url.path.rsplit("/", 1)[1]
+            codigo, motivo = respuestas[token]
+            return httpx.Response(codigo, json={"reason": motivo} if motivo else None)
+
+        return ClienteAPNs(config_de_prueba(), cliente_http=httpx.Client(transport=httpx.MockTransport(responder))), llamadas
+
+    def test_avisa_y_detecta_tokens_muertos(self):
+        cliente, llamadas = self.cliente({"aa": (200, ""), "bb": (410, "Unregistered"),
+                                          "cc": (400, "BadDeviceToken"), "dd": (400, "BadPriority")})
+        self.assertEqual(cliente.avisar(["aa", "bb", "cc", "dd"]), ["bb", "cc"])
+        primera = llamadas[0]
+        self.assertEqual(str(primera.url), "https://api.push.apple.com/3/device/aa")
+        self.assertEqual(primera.headers["apns-topic"], "pass.bo.prueba.sorteo")
+        self.assertEqual(primera.content, b"{}")  # Apple Wallet: aviso vacío
+
+    def test_un_fallo_de_red_no_frena_a_los_demas(self):
+        import httpx
+
+        def responder(peticion):
+            if peticion.url.path.endswith("/caido"):
+                raise httpx.ConnectError("sin red")
+            return httpx.Response(200)
+
+        cliente = ClienteAPNs(config_de_prueba(), cliente_http=httpx.Client(transport=httpx.MockTransport(responder)))
+        self.assertEqual(cliente.avisar(["caido", "bien"]), [])
+
+    def test_arma_la_conexion_tls_http2_con_el_certificado(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / "llave.pem"
+            ruta.write_bytes(_LLAVE.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                  serialization.NoEncryption()))
+            cliente = ClienteAPNs(config_de_prueba(ruta_llave=str(ruta)))
+        self.assertTrue(cliente._http._transport._pool._http2)  # APNs exige HTTP/2
+        cliente._http.close()
+
+    def test_sin_llave_no_crea_conexion(self):
+        with self.assertRaises(WalletNoConfigurado):
+            ClienteAPNs(config_de_prueba())  # sin ruta_llave

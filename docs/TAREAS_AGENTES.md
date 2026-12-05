@@ -77,9 +77,13 @@ Responsable: Pablo. Rama: `feature/apple-wallet`.
 `GET pase-apple/<token>/` lo descarga; botón "Agregar a Apple Wallet" en la web. Sin variables `APPLE_WALLET_*`
 el botón sigue en "pronto" (501).
 
-**Falta:** certificado real (bloqueado por H6) y prueba en iPhone; **fase 2** = servicio web de actualización +
-push APNs (sin esto los puntos del pase de iPhone no se actualizan solos: el cliente tendría que volver a
-agregarlo). Es requisito antes de lanzar junto con T1.
+**Fase 2 — hecha (sin probar en iPhone real):** servicio de PassKit en `sorteo/apple_servicio.py`
+(`/api/v1/sorteo/apple/v1/...`: registrar/olvidar dispositivo, pases cambiados, pase nuevo con 304, log) y avisos
+push por APNs con HTTP/2 (`ClienteAPNs`, httpx + h2). `pase.notificar_cambio_apple(cuenta)` marca el pase y avisa;
+ya se llama al revocar el código. **T1 debe llamarla al aprobar o devolver una compra** (idealmente desde la cola, T4).
+
+**Falta:** certificado real (bloqueado por H6), `APPLE_WALLET_WEB_SERVICE_URL=https://<dominio>/api/v1/sorteo/apple`
+con dominio propio, y prueba en iPhone (guardar, revocar el código y ver que el QR cambia solo).
 
 - Generar `.pkpass` firmado (pass.json + imágenes + manifest + firma PKCS#7 con el certificado del Pass Type ID).
   Mismo contenido que el de Google: código opaco en QR, puntos, participaciones, cuánto falta, fecha del sorteo,

@@ -31,6 +31,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
@@ -60,6 +61,8 @@ class ConfigApple:
     sitio_url: str = ""
     reglas_url: str = ""
     secreto_tokens: bytes = b""
+    ruta_llave: str = ""  # para la conexión TLS con APNs (el certificado se pasa en PEM)
+    clave_llave: bytes | None = None
 
 
 def _leer_certificado(ruta: Path, nombre: str) -> x509.Certificate:
@@ -145,6 +148,8 @@ def cargar_config(entorno=None, secreto: str = "") -> ConfigApple:
         sitio_url=_https_opcional(entorno.get("GOOGLE_WALLET_SITIO_URL", ""), "GOOGLE_WALLET_SITIO_URL"),
         reglas_url=_https_opcional(entorno.get("GOOGLE_WALLET_REGLAS_URL", ""), "GOOGLE_WALLET_REGLAS_URL"),
         secreto_tokens=secreto.encode(),
+        ruta_llave=str(ruta_llave),
+        clave_llave=clave,
     )
 
 
@@ -220,6 +225,59 @@ def firmar_manifiesto(cfg: ConfigApple, manifiesto: bytes) -> bytes:
         .add_certificate(cfg.wwdr)
         .sign(serialization.Encoding.DER, [pkcs7.PKCS7Options.DetachedSignature, pkcs7.PKCS7Options.Binary])
     )
+
+
+URL_APNS = "https://api.push.apple.com"
+# Respuestas de APNs que significan «este dispositivo ya no existe»: hay que borrar su registro.
+_APNS_TOKEN_MUERTO = frozenset({"BadDeviceToken", "Unregistered", "DeviceTokenNotForTopic"})
+
+
+class ClienteAPNs:
+    """Avisa a los iPhone que un pase cambió (push vacío). El iPhone luego pide el pase nuevo al servicio.
+
+    Usa el mismo certificado del Pass Type ID. APNs exige HTTP/2, por eso httpx y no requests.
+    """
+
+    def __init__(self, cfg: ConfigApple, cliente_http=None, timeout: float = 10.0):
+        self.cfg = cfg
+        self._http = cliente_http or self._cliente_tls(cfg, timeout)
+
+    @staticmethod
+    def _cliente_tls(cfg: ConfigApple, timeout: float):
+        import ssl
+        import tempfile
+
+        if not cfg.ruta_llave:
+            raise WalletNoConfigurado("Falta la llave del pase para los avisos de Apple.")
+        contexto = ssl.create_default_context()
+        # load_cert_chain solo lee archivos: el certificado (público) va a un temporal en PEM.
+        with tempfile.NamedTemporaryFile("wb", suffix=".pem", delete=False) as temporal:
+            temporal.write(cfg.certificado.public_bytes(serialization.Encoding.PEM))
+        try:
+            contexto.load_cert_chain(temporal.name, cfg.ruta_llave, password=cfg.clave_llave)
+        finally:
+            os.unlink(temporal.name)
+        return httpx.Client(http2=True, verify=contexto, timeout=timeout, trust_env=False)
+
+    def avisar(self, push_tokens) -> list[str]:
+        """Envía el aviso a cada token. Devuelve los tokens muertos (para borrar sus registros)."""
+        muertos = []
+        for token in push_tokens:
+            try:
+                respuesta = self._http.post(f"{URL_APNS}/3/device/{token}", json={},
+                                            headers={"apns-topic": self.cfg.pass_type_id, "apns-priority": "5"})
+            except httpx.HTTPError:  # un dispositivo o una conexión caída no debe frenar a los demás
+                continue
+            if respuesta.status_code == 410:
+                muertos.append(token)
+            elif respuesta.status_code == 400:
+                try:
+                    motivo = respuesta.json().get("reason", "")
+                except ValueError:
+                    motivo = ""
+                if motivo in _APNS_TOKEN_MUERTO:
+                    muertos.append(token)
+        return muertos
 
 
 def generar_pkpass(cfg: ConfigApple, estado: EstadoTarjeta) -> bytes:

@@ -1,8 +1,18 @@
 from django.urls import path
 
-from . import views
+from . import apple_servicio, views
+
+# Servicio de actualización de Apple Wallet: APPLE_WALLET_WEB_SERVICE_URL = https://<dominio>/api/v1/sorteo/apple
+_APPLE = "apple/v1/"
 
 urlpatterns = [
+    path(f"{_APPLE}devices/<str:dispositivo>/registrations/<str:pass_type>/<str:serial>",
+         apple_servicio.RegistroDispositivoView.as_view(), name="sorteo-apple-registro"),
+    path(f"{_APPLE}devices/<str:dispositivo>/registrations/<str:pass_type>",
+         apple_servicio.PasesCambiadosView.as_view(), name="sorteo-apple-cambiados"),
+    path(f"{_APPLE}passes/<str:pass_type>/<str:serial>",
+         apple_servicio.PaseActualizadoView.as_view(), name="sorteo-apple-pase"),
+    path(f"{_APPLE}log", apple_servicio.LogAppleView.as_view(), name="sorteo-apple-log"),
     path("campania/", views.CampaniaView.as_view(), name="sorteo-campania"),
     path("registro/", views.RegistroView.as_view(), name="sorteo-registro"),
     path("verificar/", views.VerificarView.as_view(), name="sorteo-verificar"),

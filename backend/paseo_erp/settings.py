@@ -165,6 +165,7 @@ REST_FRAMEWORK = {
         "sorteo_envio": env("SORTEO_ENVIO_THROTTLE", default="60/min"),
         "sorteo_verificar": env("SORTEO_VERIFICAR_THROTTLE", default="120/min"),
         "sorteo_resolver": env("SORTEO_RESOLVER_THROTTLE", default="60/min"),  # por usuario de caja
+        "sorteo_apple": env("SORTEO_APPLE_THROTTLE", default="300/min"),  # servicio de PassKit (iPhones)
     },
 }
 
