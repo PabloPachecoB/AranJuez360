@@ -94,3 +94,25 @@ def generar_banner(puntos: int, faltan_bs: int, monto_por_punto: int = 200, part
     salida = BytesIO()
     img.save(salida, format="PNG", optimize=True)
     return salida.getvalue()
+
+
+# --- URL pública del banner -------------------------------------------------
+# Google Wallet descarga el banner desde una URL https pública. La URL lleva el
+# estado firmado (solo números y la fecha del sorteo, nunca el código ni datos
+# del cliente): no se puede adivinar ni forjar otro banner, y como cambia en
+# cada compra validada, Google baja la imagen nueva sin problemas de caché.
+from django.core import signing  # noqa: E402
+
+_SAL_BANNER = "fidelizacion.wallet-banner"
+
+
+def firmar_banner(puntos: int, faltan_bs: int, participaciones: int, fecha_sorteo: str = "") -> str:
+    datos = {"p": int(puntos), "f": int(faltan_bs), "pa": int(participaciones), "s": fecha_sorteo}
+    return signing.dumps(datos, salt=_SAL_BANNER, compress=True)
+
+
+def leer_banner(token: str) -> dict:
+    """Devuelve los argumentos de generar_banner; lanza signing.BadSignature si fue alterado."""
+    d = signing.loads(token, salt=_SAL_BANNER)
+    return {"puntos": int(d["p"]), "faltan_bs": int(d["f"]), "participaciones": int(d["pa"]),
+            "fecha_sorteo": str(d.get("s", ""))}

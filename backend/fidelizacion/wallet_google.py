@@ -13,6 +13,9 @@ Configuración por variables de entorno (nunca en git):
 - GOOGLE_WALLET_HERO_URL: banner público por HTTPS (opcional, ideal 1032×336).
 - GOOGLE_WALLET_SITIO_URL: web del Paseo (opcional).
 - GOOGLE_WALLET_REGLAS_URL: página con las reglas del sorteo (opcional).
+- GOOGLE_WALLET_BANNER_BASE_URL: URL https pública de este backend hasta
+  «/api/v1/sorteo-paseo/wallet/banner» (opcional). Si está, cada pase lleva su
+  banner de progreso; si no, se usa el banner fijo de GOOGLE_WALLET_HERO_URL.
 - GOOGLE_WALLET_CLASE: sufijo de la clase (por defecto «paseo_sorteo»).
 
 El pase solo lleva el código opaco del cliente, montos, puntos y, si se pasa,
@@ -32,6 +35,8 @@ from pathlib import Path
 
 import jwt
 import requests
+
+from .wallet_banner import firmar_banner
 
 URL_GUARDAR = "https://pay.google.com/gp/v/save/"
 URL_API = "https://walletobjects.googleapis.com/walletobjects/v1"
@@ -68,6 +73,7 @@ class ConfigWallet:
     logo_ancho_url: str = ""
     sitio_url: str = ""
     reglas_url: str = ""
+    banner_base_url: str = ""
 
     @property
     def clase_id(self) -> str:
@@ -137,6 +143,8 @@ def cargar_config(entorno=None) -> ConfigWallet:
         hero_url=_https_opcional(entorno.get("GOOGLE_WALLET_HERO_URL", ""), "GOOGLE_WALLET_HERO_URL"),
         sitio_url=_https_opcional(entorno.get("GOOGLE_WALLET_SITIO_URL", ""), "GOOGLE_WALLET_SITIO_URL"),
         reglas_url=_https_opcional(entorno.get("GOOGLE_WALLET_REGLAS_URL", ""), "GOOGLE_WALLET_REGLAS_URL"),
+        banner_base_url=_https_opcional(entorno.get("GOOGLE_WALLET_BANNER_BASE_URL", ""),
+                                        "GOOGLE_WALLET_BANNER_BASE_URL").rstrip("/"),
     )
 
 
@@ -221,6 +229,11 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
     nombre = (estado.primer_nombre or "").strip().split(" ")[0]
     if nombre:
         objeto["accountName"] = nombre
+    if cfg.banner_base_url:
+        # Banner de progreso propio de este cliente; reemplaza al banner fijo de la clase.
+        token = firmar_banner(estado.puntos, estado.faltan_bs, estado.participaciones, estado.fecha_sorteo)
+        objeto["heroImage"] = _imagen(f"{cfg.banner_base_url}/{token}.png",
+                                      f"{estado.puntos} puntos acumulados, te faltan Bs {estado.faltan_bs}")
     return objeto
 
 
