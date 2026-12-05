@@ -21,6 +21,15 @@ environ.Env.read_env(BASE_DIR / ".env")
 SECRET_KEY = env("SECRET_KEY", default="dev-insecure-change-me")
 DEBUG = env("DEBUG")
 
+# En producción (sin DEBUG) la SECRET_KEY por defecto es un riesgo: aborta el arranque
+# para que nadie despliegue con la clave de ejemplo (firmaría JWT y QR con un secreto público).
+if not DEBUG and SECRET_KEY == "dev-insecure-change-me":
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        "SECRET_KEY no configurada: define una clave propia en el entorno antes de desplegar."
+    )
+
 ALLOWED_HOSTS = [
     h for h in env("ALLOWED_HOSTS", default="localhost,127.0.0.1").split(",") if h
 ]
@@ -39,6 +48,8 @@ THIRD_PARTY_APPS = [
     "corsheaders",
     "rest_framework",
     "rest_framework_simplejwt",
+    # Permite invalidar refresh tokens (logout real y rotación de sesiones).
+    "rest_framework_simplejwt.token_blacklist",
 ]
 
 LOCAL_APPS = [
@@ -93,7 +104,8 @@ if USE_LOCAL_DB:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            # SQLITE_PATH permite a las pruebas e2e usar su propia base sin tocar la de desarrollo.
+            "NAME": env("SQLITE_PATH", default=str(BASE_DIR / "db.sqlite3")),
         }
     }
 else:
@@ -162,6 +174,10 @@ SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
     # Sesión larga en el celular: el "acceso directo" con huella reutiliza el refresh.
     "REFRESH_TOKEN_LIFETIME": timedelta(days=30),
+    # Al refrescar se emite un refresh nuevo y el anterior queda en la lista negra:
+    # si roban un refresh, deja de servir en cuanto el dueño vuelve a refrescar.
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
 
 # --- CORS -------------------------------------------------------------------
@@ -184,6 +200,14 @@ if USAR_HTTPS:
     USE_X_FORWARDED_HOST = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # Redirige http:// a https:// y obliga a los navegadores a usar siempre HTTPS (HSTS).
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=31536000)  # 1 año
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+
+# Evita que el navegador "adivine" el tipo de un archivo subido y lo ejecute (defensa XSS en MEDIA).
+SECURE_CONTENT_TYPE_NOSNIFF = True
 
 # --- Correo (credenciales de empresas) ----------------------------------------
 # En desarrollo los correos se imprimen en la consola; en producción usar SMTP.
@@ -193,6 +217,7 @@ EMAIL_BACKEND = env(
     if DEBUG
     else "django.core.mail.backends.smtp.EmailBackend",
 )
+EMAIL_FILE_PATH = env("EMAIL_FILE_PATH", default=str(BASE_DIR / "tmp" / "correos"))  # backend filebased (e2e)
 EMAIL_HOST = env("EMAIL_HOST", default="smtp.gmail.com")
 EMAIL_PORT = env.int("EMAIL_PORT", default=587)
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)

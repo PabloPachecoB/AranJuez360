@@ -2,6 +2,8 @@ import secrets
 
 from django.db import models
 
+from paseo_erp.validadores import validar_imagen_subida
+
 
 def _nuevo_codigo_fidelizacion():
     return secrets.token_urlsafe(12)
@@ -42,10 +44,10 @@ class Empresa(models.Model):
     piso = models.CharField(max_length=20, blank=True)
     local = models.CharField(max_length=20, blank=True, help_text="Número de local u oficina.")
     referencia = models.CharField(max_length=200, blank=True, help_text="Cómo llegar.")
-    logo = models.ImageField(upload_to="empresas/logos/", blank=True)
+    logo = models.ImageField(upload_to="empresas/logos/", blank=True, validators=[validar_imagen_subida])
     # Mini-sitio de la empresa (idea tomada del panel "Mi local" de la rama brenda-explorar).
     lema = models.CharField(max_length=120, blank=True, help_text="Frase corta bajo el nombre.")
-    portada = models.ImageField(upload_to="empresas/portadas/", blank=True)
+    portada = models.ImageField(upload_to="empresas/portadas/", blank=True, validators=[validar_imagen_subida])
     whatsapp = models.CharField(max_length=20, blank=True)
     facebook = models.URLField(blank=True)
     instagram = models.URLField(blank=True)
@@ -95,7 +97,7 @@ class Producto(models.Model):
     nombre = models.CharField(max_length=120)
     descripcion = models.TextField(blank=True)
     precio = models.DecimalField(max_digits=10, decimal_places=2, help_text="En bolivianos.")
-    foto = models.ImageField(upload_to="empresas/productos/", blank=True)
+    foto = models.ImageField(upload_to="empresas/productos/", blank=True, validators=[validar_imagen_subida])
     seccion = models.CharField(
         max_length=60, blank=True, help_text="Sección del menú o catálogo (ej. Bebidas). En oficinas: servicios.",
     )
@@ -125,7 +127,7 @@ class Oferta(models.Model):
     titulo = models.CharField(max_length=120)
     descripcion = models.TextField(blank=True)
     precio_oferta = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
-    imagen = models.ImageField(upload_to="empresas/ofertas/", blank=True)
+    imagen = models.ImageField(upload_to="empresas/ofertas/", blank=True, validators=[validar_imagen_subida])
     inicio = models.DateField()
     fin = models.DateField()
     activo = models.BooleanField(default=True)
@@ -143,7 +145,7 @@ class FotoEmpresa(models.Model):
     """Galería del mini-sitio: fotos del local, la oficina o los productos."""
 
     empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, related_name="fotos")
-    imagen = models.ImageField(upload_to="empresas/fotos/")
+    imagen = models.ImageField(upload_to="empresas/fotos/", validators=[validar_imagen_subida])
     titulo = models.CharField(max_length=80, blank=True)
     orden = models.PositiveSmallIntegerField(default=0)
     creado_en = models.DateTimeField(auto_now_add=True)

@@ -4,6 +4,8 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 
+from paseo_erp.validadores import validar_imagen_subida
+
 # Monedas de Paseo: 1000 monedas = Bs 30 (1 moneda = Bs 0,03) por defecto. El cliente nunca ve
 # la equivalencia en Bs; solo la ven el admin del Paseo y los negocios (para fijar sus recompensas).
 MONEDA_CERO = Decimal("0")
@@ -223,7 +225,7 @@ class Recompensa(models.Model):
         "empresas.Empresa", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="recompensas", help_text="Vacío si aplica en todo el Paseo.",
     )
-    imagen = models.ImageField(upload_to="recompensas/", blank=True)
+    imagen = models.ImageField(upload_to="recompensas/", blank=True, validators=[validar_imagen_subida])
     activo = models.BooleanField(default=True)
     creado_en = models.DateTimeField(auto_now_add=True)
 
