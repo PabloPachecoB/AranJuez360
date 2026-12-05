@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.core import mail
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -51,6 +51,7 @@ class AltaEmpresaTests(APITestCase):
 
     def test_empresa_inicia_sesion_con_credenciales_del_correo(self):
         cache.clear()
+        caches["sorteo_throttle"].clear()
         self._crear()
         password = mail.outbox[0].body.split("Contraseña temporal: ")[1].split("\n")[0]
         self.client.force_authenticate(None)

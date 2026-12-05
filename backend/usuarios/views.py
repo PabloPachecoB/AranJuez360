@@ -8,9 +8,11 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.decorators import action, api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
+
+# Límite compartido por los workers e IP solo de SORTEO_IP_HEADER (nunca X-Forwarded-For).
+from sorteo.red import LimiteSorteo
 
 from . import services, verificacion
 from .models import CodigoVerificacion, Usuario
@@ -46,7 +48,7 @@ def _codigo_error(fn, *args):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([ScopedRateThrottle])
+@throttle_classes([LimiteSorteo])
 def registro(request):
     """Alta de clientes desde la app. Envía un código al correo para verificarlo;
     la sesión se entrega recién al validar el código (verificar-codigo)."""
@@ -60,7 +62,7 @@ def registro(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([ScopedRateThrottle])
+@throttle_classes([LimiteSorteo])
 def login(request):
     """Paso 1: correo + contraseña. Si son correctos, envía un código al correo
     (doble autenticación). No revela si el correo existe."""
@@ -82,7 +84,7 @@ def login(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([ScopedRateThrottle])
+@throttle_classes([LimiteSorteo])
 def verificar_codigo(request):
     """Paso 2: valida el código del correo y entrega los tokens de sesión."""
     entrada = VerificarCodigoSerializer(data=request.data)
@@ -102,7 +104,7 @@ def verificar_codigo(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([ScopedRateThrottle])
+@throttle_classes([LimiteSorteo])
 def reenviar_codigo(request):
     entrada = DesafioSerializer(data=request.data)
     entrada.is_valid(raise_exception=True)

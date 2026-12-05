@@ -8,6 +8,8 @@ de pruebas declara su propia clase de caso.
 from decimal import Decimal
 from unittest import mock
 
+from django.core.cache import caches
+
 from empresas.models import Empresa, Producto
 from fidelizacion.models import Recompensa
 from usuarios.models import Usuario
@@ -46,6 +48,8 @@ class AgentApiTestMixin:
 
     def setUp(self):
         super().setUp()
+        # Cada prueba con el límite de Jarvis en cero (el contador vive en una caché compartida).
+        caches["sorteo_throttle"].clear()
         self.cliente = Usuario.objects.create_user(
             "cli", password="x", first_name="Ana", rol=Usuario.Rol.CLIENTE, puntos_saldo=420
         )

@@ -1,6 +1,12 @@
 # Tareas pendientes — para el equipo y sus agentes de IA
 
-Actualizado: 2026-12-04. Base: rama `integracion-equipo` (commit `fae1d2d`).
+Actualizado: 2026-12-05 (revisión antes de subir a la nube). Base: rama `feature/apple-wallet`.
+
+**Revisión 2026-12-05:** `check --deploy` sin avisos; pip-audit y npm audit (web, e2e) sin vulnerabilidades tras
+subir `langgraph-checkpoint-sqlite` 3.1.3, `python-dotenv` 1.2.4 y `react-router-dom` 7.18.7. Login/registro
+ahora usan el límite compartido entre workers con la IP de `SORTEO_IP_HEADER` (antes DRF leía `X-Forwarded-For`);
+Jarvis tiene límite por usuario (minuto y día); `createsuperuser` crea rol ADMIN; llaves del Wallet montadas desde
+`deploy/secretos/`. La app Expo (`app/`) tiene avisos de npm en herramientas de compilación de Expo 57 → tarea T10.
 Antes de empezar, el agente debe leer [`AGENTS.md`](../AGENTS.md) (reglas de seguridad) y la sección de su tarea.
 
 Cómo usar este archivo con tu agente:
@@ -134,5 +140,9 @@ se publica después y que un fallo se reintenta.
 ## P3 — Calidad
 
 - [ ] T8 — Estabilizar la e2e "1.4 cerrar sesión" (falla a veces por tiempo; esperar al estado, no a un timeout fijo).
+- [ ] T10 — App Expo: `npm audit` marca 14 avisos (node-forge, cross-spawn, ws, zod…) dentro de las herramientas
+  de Expo 57 (`@expo/cli`), no en el código que corre en el celular. Subir Expo a su último parche 57.x con
+  `npx expo install --fix` y probar en Android/iOS antes de publicar en tiendas. No usar `npm audit fix --force`
+  (bajaría Expo a 52).
 - [ ] T9 — Revisar mensualmente dependencias (Django, DRF, Pillow, requests, cryptography, PyJWT) contra avisos de
   seguridad y anotar el resultado en `docs/Revision_seguridad_*.md`.
