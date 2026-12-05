@@ -1,24 +1,12 @@
-// Datos de mentira: todavía no existe el endpoint que resuelva un código a su
-// cliente real ni el que registre una compra (es tarea de "Backend compartido
-// de fidelización", sin asignar — ver docs/FIDELIZACION_EQUIPO.md). Esto
-// simula los casos que pide la issue #45: código válido, código revocado,
-// compra duplicada, Wallet pendiente de sincronizar y corte de red.
+// Datos de mentira: todavía no existe el endpoint que registre una compra (es tarea de
+// "Backend compartido de fidelización", sin asignar — ver docs/FIDELIZACION_EQUIPO.md).
+// La consulta del código del cliente ya es real (ver api.ts). Aquí se simulan los casos
+// de la issue #45 que dependen de la compra: duplicada, Wallet pendiente y corte de red.
 //
-// Códigos de prueba:
-//   PA-TEST01, PA-7K3M9X  clientes normales
-//   PA-WALLET             la compra se aprueba, pero Wallet queda pendiente de sincronizar
-//   PA-SINRED             la primera confirmación pierde la respuesta por un corte de red
-//   PA-REVOCADO           tarjeta revocada
-import { ErrorRed, type ClienteResuelto, type CompraRegistrada } from "./tipos";
-
-const CLIENTES_DEMO: Record<string, ClienteResuelto> = {
-  "PA-TEST01": { codigo: "PA-TEST01", nombreReducido: "María G." },
-  "PA-7K3M9X": { codigo: "PA-7K3M9X", nombreReducido: "Alan M." },
-  "PA-WALLET": { codigo: "PA-WALLET", nombreReducido: "Jhojan M." },
-  "PA-SINRED": { codigo: "PA-SINRED", nombreReducido: "Carlos L." },
-};
-
-const CODIGOS_REVOCADOS = new Set(["PA-REVOCADO"]);
+// Para probarlos con cualquier tarjeta, usa estos comprobantes:
+//   SIM-WALLET...  la compra se aprueba, pero Wallet queda pendiente de sincronizar
+//   SIM-SINRED...  la primera confirmación pierde la respuesta por un corte de red
+import { ErrorRed, type CompraRegistrada } from "./tipos";
 
 const MENSAJE_SIN_INTERNET = "No hay conexión a internet. Revisa tu red e inténtalo de nuevo.";
 
@@ -34,7 +22,7 @@ function claveComprobante(comprobante: string): string {
 // Compras ya procesadas, por clave de idempotencia: reenviar la misma compra devuelve el
 // resultado anterior en vez de registrarla otra vez (doble clic, reintento tras un corte).
 const comprasPorClave = new Map<string, CompraRegistrada>();
-// Claves de PA-SINRED a las que ya se les "perdió" la respuesta una vez.
+// Claves de compras SIM-SINRED a las que ya se les "perdió" la respuesta una vez.
 const clavesConRespuestaPerdida = new Set<string>();
 let contadorCompras = 1;
 
@@ -49,28 +37,6 @@ let historial: CompraRegistrada[] = [
     estadoSincronizacion: "sincronizado",
   },
 ];
-
-/** Simula GET /sorteo-paseo/negocio/resolver/<codigo>/ — cliente real, revocado o inexistente. */
-export function resolverCodigo(codigo: string): Promise<ClienteResuelto> {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      if (sinInternet()) {
-        reject(new ErrorRed(MENSAJE_SIN_INTERNET));
-        return;
-      }
-      if (CODIGOS_REVOCADOS.has(codigo)) {
-        reject(new Error("Este código fue revocado. No se puede registrar la compra."));
-        return;
-      }
-      const cliente = CLIENTES_DEMO[codigo];
-      if (!cliente) {
-        reject(new Error("Código no encontrado. Verifica que esté bien escrito o pide que lo vuelvan a mostrar."));
-        return;
-      }
-      resolve(cliente);
-    }, 500);
-  });
-}
 
 /** Simula POST /sorteo-paseo/negocio/compras/ — detecta si ya se registró la misma compra. */
 export function registrarCompra(
@@ -108,14 +74,14 @@ export function registrarCompra(
         monto,
         fecha: new Date().toISOString(),
         // Si Wallet falla, la compra queda aprobada igual y la sincronización se reintenta aparte.
-        estadoSincronizacion: codigo === "PA-WALLET" ? "pendiente" : "sincronizado",
+        estadoSincronizacion: clave.startsWith("SIM-WALLET") ? "pendiente" : "sincronizado",
       };
       historial = [compra, ...historial];
       comprasPorClave.set(claveIdempotencia, compra);
 
       // Corte de red típico: el servidor ya guardó la compra, pero la respuesta no llega.
       // Reintentar con la misma clave devuelve esa compra sin duplicarla.
-      if (codigo === "PA-SINRED" && !clavesConRespuestaPerdida.has(claveIdempotencia)) {
+      if (clave.startsWith("SIM-SINRED") && !clavesConRespuestaPerdida.has(claveIdempotencia)) {
         clavesConRespuestaPerdida.add(claveIdempotencia);
         reject(new ErrorRed("Se perdió la conexión antes de recibir la respuesta."));
         return;
