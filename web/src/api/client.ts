@@ -78,6 +78,12 @@ async function refrescarAccessToken(): Promise<boolean> {
   const data = await res.json();
   accessToken = data.access;
   localStorage.setItem(CLAVE_ACCESS, data.access);
+  // El backend rota el refresh (ROTATE_REFRESH_TOKENS): el anterior queda invalidado,
+  // así que hay que quedarse con el nuevo o la próxima renovación fallaría.
+  if (data.refresh) {
+    refreshToken = data.refresh;
+    localStorage.setItem(CLAVE_REFRESH, data.refresh);
+  }
   return true;
 }
 

@@ -1,6 +1,6 @@
 import axios from "axios";
 import { API_V1_URL, REFRESH_URL } from "../constants/config";
-import { clearTokens, getAccessToken, getRefreshToken, setAccessToken } from "./tokenStorage";
+import { clearTokens, getAccessToken, getRefreshToken, setTokens } from "./tokenStorage";
 
 export const api = axios.create({
   baseURL: API_V1_URL,
@@ -56,7 +56,9 @@ api.interceptors.response.use(
     try {
       const { data } = await axios.post(REFRESH_URL, { refresh }, { timeout: 15000 });
       if (!data?.access) return expireSession(error);
-      await setAccessToken(data.access);
+      // El backend rota el refresh (ROTATE_REFRESH_TOKENS) e invalida el anterior:
+      // hay que guardar el nuevo, no solo el access, o la próxima renovación fallaría.
+      await setTokens({ access: data.access, refresh: data.refresh });
       originalRequest.headers = { ...originalRequest.headers, Authorization: `Bearer ${data.access}` };
       return api(originalRequest);
     } catch (refreshError) {

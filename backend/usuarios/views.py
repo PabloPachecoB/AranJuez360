@@ -9,6 +9,7 @@ from rest_framework.decorators import action, api_view, permission_classes, thro
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import services, verificacion
@@ -112,6 +113,22 @@ def reenviar_codigo(request):
 
 for _vista in (registro, login, verificar_codigo, reenviar_codigo):
     _vista.cls.throttle_scope = "auth"
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def salir(request):
+    """Cierra la sesión: invalida el refresh token para que no sirva aunque lo copien.
+    El cliente igual debe borrar sus tokens locales."""
+    token = (request.data or {}).get("refresh")
+    if not token:
+        raise ValidationError({"refresh": "Falta el token de sesión a cerrar."})
+    try:
+        RefreshToken(token).blacklist()
+    except TokenError:
+        # Token ya vencido o inválido: la sesión ya no existe, no es un error para el usuario.
+        pass
+    return Response({"status": "sesion cerrada"})
 
 
 @api_view(["GET", "PATCH"])

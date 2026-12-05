@@ -20,6 +20,7 @@ import { CajaNegocio, FichaNegocio, FotosNegocio, HorariosNegocio, OfertasNegoci
 import { PrivacidadPage } from "./legal/PrivacidadPage";
 
 const Recepcion = lazy(() => import("./recepcion/Recepcion"));
+const TarjetaApp = lazy(() => import("./fidelizacion/TarjetaApp"));
 
 function PanelAutenticado() {
   const [menuAbierto, setMenuAbierto] = useState(false);
@@ -67,6 +68,12 @@ function Contenido() {
   }
   if (pathname === "/privacidad") {
     return <PrivacidadPage />;
+  }
+  // Tarjeta del Sorteo Paseo: registro público y vista de progreso del cliente (sesión propia, sin login de paneles).
+  // Sin distinguir mayúsculas: quien teclea «/Tarjeta» a mano también llega (las rutas internas ya son así).
+  const ruta = pathname.toLowerCase();
+  if (ruta === "/tarjeta" || ruta.startsWith("/tarjeta/")) {
+    return <Suspense fallback={null}><TarjetaApp /></Suspense>;
   }
 
   if (cargando) {

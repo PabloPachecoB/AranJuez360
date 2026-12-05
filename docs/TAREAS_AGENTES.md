@@ -1,0 +1,126 @@
+# Tareas pendientes — para el equipo y sus agentes de IA
+
+Actualizado: 2026-12-04. Base: rama `integracion-equipo` (commit `fae1d2d`).
+Antes de empezar, el agente debe leer [`AGENTS.md`](../AGENTS.md) (reglas de seguridad) y la sección de su tarea.
+
+Cómo usar este archivo con tu agente:
+
+> «Lee `AGENTS.md` y `docs/TAREAS_AGENTES.md`. Haz la tarea **T2** en una rama `feature/...`, con pruebas,
+> y no la des por terminada hasta cumplir su criterio de terminado.»
+
+Cuando termines una tarea, marca `[x]`, agrega la rama/PR y actualiza este archivo en el mismo PR.
+
+## Estado verificado hoy
+
+- 477 pruebas del backend OK; 28 e2e OK (antes de los últimos arreglos del Wallet).
+- Django 5.2.20 LTS, DRF 3.18.3 y dependencias sin CVE conocidos a diciembre 2026.
+- Google Wallet (Android): implementado, con tope de tiempo y clase publicada una vez.
+- **Apple Wallet (iOS): no existe** (`AppleWalletView` responde 501).
+- **Puntos: siempre 0** — `sorteo/services.py` → `total_aprobado()` devuelve `Decimal("0")` porque no existe el
+  registro de compras (entrega 2). Todas las tarjetas, web y Wallet, muestran 0 puntos y "0 compras" pendientes.
+
+---
+
+## P0 — Solo personas (un agente NO hace esto)
+
+| | Tarea | Por qué |
+|---|---|---|
+| [ ] H1 | Revocar la contraseña de aplicación de Gmail expuesta y crear una nueva en el `.env` del servidor | Quedó expuesta durante las pruebas |
+| [ ] H2 | Cambiar la contraseña del superadmin del VPS | La actual es una clave de demo conocida |
+| [ ] H3 | En el `.env` de producción, `EMAIL_BACKEND` debe ser SMTP real (no consola) | En local se puso consola porque el firewall bloquea SMTP |
+| [ ] H4 | Publicar el logo del pase en una URL **https** pública, cuadrado 660×660 PNG, y ponerlo en `GOOGLE_WALLET_LOGO_URL` | Sin logo, "Agregar a Google Wallet" responde 503 |
+| [ ] H5 | Cada integrante, tras `git pull`: `pip install -r backend/requirements.txt` y `python backend/manage.py migrate` | Django 5.2 y 3 migraciones nuevas |
+| [ ] H6 | Cuenta de Apple Developer + Pass Type ID + certificado del pase (responsable: Pablo) | Bloquea T3 |
+
+---
+
+## P1 — Funcionalidad que falta para lanzar
+
+### [ ] T1 — Registro y aprobación de compras (entrega 2)
+
+Responsable: backend de fidelización. Rama: `feature/fidelizacion-backend`.
+Contrato y reglas: [`FIDELIZACION_EQUIPO.md`](FIDELIZACION_EQUIPO.md) (fila "2. Compra en el negocio").
+
+- Modelo de compra en la app `sorteo` (cuenta, campaña, empresa, monto `Decimal`, comprobante, foto, estado,
+  quién aprobó, cuándo). Foto con `validar_imagen_subida` y acceso protegido (no URL pública adivinable).
+- El negocio escanea el QR → `ResolverView` (ya existe) → registra la compra → la aprueba. Solo puede aprobar compras
+  **de su propia empresa**.
+- `total_aprobado()` suma compras aprobadas menos devoluciones; `calcular_progreso(..., pendientes=N)` recibe las
+  pendientes reales (hoy siempre 0).
+- Idempotencia: la misma compra (mismo comprobante + empresa) no se cuenta dos veces, ni con dos clics simultáneos
+  (`transaction.atomic` + `select_for_update` o restricción única).
+- Tras aprobar, actualizar el pase de Google **fuera de la petición** (ver T4); si falla, el pase queda en `ERROR`
+  y se reintenta — la compra no se pierde.
+- Auditoría: cada aprobación/rechazo/devolución crea un `EventoAuditoria`.
+
+**Terminado cuando:** Bs 150 + Bs 80 aprobados dan 1 punto, 1 participación y Bs 30 de sobrante (prueba automática);
+existen pruebas de: otra empresa recibe 403, compra duplicada concurrente cuenta una vez, devolución resta, y el pase
+recibe el estado nuevo.
+
+### [ ] T2 — Web del negocio: escanear y aprobar compras
+
+Rama: `feature/fidelizacion-frontend`. Depende del contrato de T1 (pueden avanzar en paralelo con datos simulados,
+como `web/src/fidelizacion/simulacion.ts`).
+
+- Escáner de QR + código manual, formulario (comprobante, monto, foto), resumen y botón aprobar/rechazar, historial
+  del local.
+- Mensajes de error sin detalles internos; el negocio nunca ve correo ni celular completos del cliente.
+
+**Terminado cuando:** e2e de Playwright cubre escanear → registrar → aprobar → el cliente ve el punto en su tarjeta.
+
+### [ ] T3 — Apple Wallet (iOS)
+
+Responsable: Pablo. Bloqueado por H6. Hoy: `sorteo/views.py` `AppleWalletView` → 501; el botón web dice
+"Apple Wallet · pronto" (`web/src/fidelizacion/components/BotonesWallet.tsx`).
+
+- Generar `.pkpass` firmado (pass.json + imágenes + manifest + firma PKCS#7 con el certificado del Pass Type ID).
+  Mismo contenido que el de Google: código opaco en QR, puntos, participaciones, cuánto falta, fecha del sorteo,
+  **solo primer nombre**, sin contacto.
+- Servicio web de PassKit para actualizar el pase (registrar dispositivo, lista de pases actualizados, último pase,
+  log) con `authenticationToken` por pase, y push por APNs cuando cambian los puntos.
+- Certificados y llaves **fuera del repo**, ruta por variable de entorno (mismo patrón que `GOOGLE_WALLET_KEY_PATH`).
+- `estado_pases()` deja de devolver `apple: "NO_DISPONIBLE"`; habilitar el botón web.
+
+**Terminado cuando:** un iPhone real guarda el pase, el QR se escanea en caja, y al aprobar una compra el pase se
+actualiza solo. Pruebas automáticas del contenido del pase y de que no lleva datos de contacto.
+
+---
+
+## P2 — Escala para 1M de usuarios
+
+### [ ] T4 — Cola en segundo plano para actualizar pases
+
+- Hoy el pase se publica dentro de la petición (con tope de 12 s). Con compras (T1) habrá miles de actualizaciones:
+  deben ir a una cola (Celery/RQ con Redis, o tabla de pendientes + comando periódico) con reintentos y respeto de
+  los 429 de Google. `PaseWallet.estado_sync` ya tiene `PENDIENTE`/`ERROR` para esto.
+- Comando de gestión para reintentar pases en `ERROR`.
+
+**Terminado cuando:** aprobar una compra responde sin llamar a Google, y una prueba demuestra que el pase pendiente
+se publica después y que un fallo se reintenta.
+
+### [ ] T5 — Caché compartida (Redis)
+
+- `CACHES["sorteo_throttle"]` usa archivos en disco y `default` es memoria local: con varios servidores los límites
+  de intentos no se comparten. Pasar a Redis por variable de entorno (sin romper el modo local de desarrollo).
+
+**Terminado cuando:** con `REDIS_URL` definida se usa Redis; sin ella sigue funcionando como hoy; pruebas OK.
+
+### [ ] T6 — Publicar la clase de Wallet al desplegar
+
+- Comando `manage.py publicar_clase_wallet` que se corre en cada deploy (hoy la publica la primera emisión de cada
+  proceso). Documentarlo en `deploy/`.
+
+### [ ] T7 — Pase inactivo si la cuenta se bloquea
+
+- Hoy el pase siempre se publica `state: "ACTIVE"`. Si la cuenta se bloquea o se da de baja, publicar el pase como
+  `INACTIVE` para que el cliente no vea una tarjeta "válida" (el QR ya se rechaza en caja).
+
+**Terminado cuando:** prueba: bloquear cuenta → el pase publicado tiene `state` `INACTIVE`.
+
+---
+
+## P3 — Calidad
+
+- [ ] T8 — Estabilizar la e2e "1.4 cerrar sesión" (falla a veces por tiempo; esperar al estado, no a un timeout fijo).
+- [ ] T9 — Revisar mensualmente dependencias (Django, DRF, Pillow, requests, cryptography, PyJWT) contra avisos de
+  seguridad y anotar el resultado en `docs/Revision_seguridad_*.md`.
