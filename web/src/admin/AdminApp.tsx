@@ -23,6 +23,7 @@ import Representantes from "../paseo360/pages/Representantes";
 import ParticipantesPage from "../fidelizacion/administracion/pages/ParticipantesPage";
 import ParticipanteDetallePage from "../fidelizacion/administracion/pages/ParticipanteDetallePage";
 import ComprobantePage from "../fidelizacion/administracion/pages/ComprobantePage";
+import CampaniasPage from "../fidelizacion/administracion/pages/CampaniasPage";
 
 function Layout() {
   return (
@@ -61,6 +62,7 @@ export default function AdminApp() {
         <Route path="auditoria" element={<Paseo360><Auditoria /></Paseo360>} />
         <Route path="configuracion" element={<Paseo360><Configuracion /></Paseo360>} />
         <Route path="fidelizacion" element={<ParticipantesPage />} />
+        <Route path="fidelizacion/campanias" element={<CampaniasPage />} />
         <Route path="fidelizacion/participantes/:id" element={<ParticipanteDetallePage />} />
         <Route path="fidelizacion/participantes/:id/compras/:compraId" element={<ComprobantePage />} />
         <Route path="clientes/:id" element={<ClienteHistorial />} />

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from . import services
@@ -76,6 +78,30 @@ class RecuperarSerializer(serializers.Serializer):
         max_length=254,
         error_messages={"blank": "Escribe tu correo o tu celular.", "required": "Escribe tu correo o tu celular."},
     )
+
+
+class CampaniaSerializer(serializers.Serializer):
+    """Datos de una campaña al crearla o editarla desde el panel del admin."""
+
+    nombre = serializers.CharField(
+        min_length=3, max_length=80, trim_whitespace=True,
+        error_messages={"blank": "Ponle un nombre.", "required": "Ponle un nombre.",
+                        "min_length": "El nombre es muy corto."},
+    )
+    bs_por_punto = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("1"), max_value=Decimal("100000"),
+        error_messages={"min_value": "Debe ser al menos Bs 1.", "max_value": "Es demasiado alto.",
+                        "invalid": "Escribe un monto, por ejemplo 200."},
+    )
+    inicio = serializers.DateField(required=False, allow_null=True)
+    cierre = serializers.DateField(required=False, allow_null=True)
+    fecha_sorteo = serializers.DateField(required=False, allow_null=True)
+
+
+class AccionCampaniaSerializer(serializers.Serializer):
+    motivo = serializers.CharField(required=False, allow_blank=True, max_length=250)
+    cierre = serializers.DateField(required=False, allow_null=True)
+    fecha_sorteo = serializers.DateField(required=False, allow_null=True)
 
 
 class RevocarSerializer(serializers.Serializer):

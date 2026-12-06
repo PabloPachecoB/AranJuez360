@@ -25,4 +25,9 @@ urlpatterns = [
     path("pase-apple/<str:token>/", views.DescargaPaseAppleView.as_view(), name="sorteo-apple-wallet-descarga"),
     path("resolver/<str:codigo>/", views.ResolverView.as_view(), name="sorteo-resolver"),
     path("admin/cuentas/<int:pk>/revocar-codigo/", views.RevocarCodigoView.as_view(), name="sorteo-revocar-codigo"),
+    path("admin/campanias/", views.CampaniasAdminView.as_view(), name="sorteo-admin-campanias"),
+    path("admin/campanias/<int:pk>/", views.CampaniaAdminView.as_view(), name="sorteo-admin-campania"),
+    path("admin/campanias/<int:pk>/<str:accion>/", views.CampaniaAccionView.as_view(),
+         name="sorteo-admin-campania-accion"),
+    path("admin/pases/reintentar/", views.PasesReintentarView.as_view(), name="sorteo-admin-pases-reintentar"),
 ]

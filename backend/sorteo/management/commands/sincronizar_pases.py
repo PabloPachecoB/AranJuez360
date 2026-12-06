@@ -1,5 +1,7 @@
 """Actualiza en segundo plano los pases de Wallet marcados como pendientes (p. ej. tras cambiar de sorteo).
 
+En cada vuelta cierra también los sorteos cuya fecha de cierre ya pasó.
+
 Uso:
     python manage.py sincronizar_pases               # una pasada (cron)
     python manage.py sincronizar_pases --continuo    # servicio «wallet» del docker-compose
@@ -12,7 +14,7 @@ import time
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
-from sorteo import pase
+from sorteo import campanias, pase
 from sorteo.models import PaseWallet
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,14 @@ class Command(BaseCommand):
             time.sleep(pausa)
 
     def _vaciar_cola(self, lote: int) -> int:
+        # Primero cierra los sorteos vencidos: así sus pases entran en esta misma vuelta.
+        try:
+            cerradas = campanias.cerrar_vencidas()
+        except Exception:  # noqa: BLE001
+            logger.exception("No se pudieron cerrar los sorteos vencidos")
+        else:
+            if cerradas:
+                self.stdout.write(f"{cerradas} sorteo(s) cerrado(s) al vencer su fecha de cierre.")
         total = 0
         while True:
             try:

@@ -1,52 +1,73 @@
 from django import forms
 from django.contrib import admin, messages
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import Count, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
-from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 
-from . import pase, services
-from .models import Campania, CodigoTarjeta, CuentaFidelizacion, EventoAuditoria, PaseWallet
+from . import campanias, pase, services
+from .errores import SorteoError
+from .models import Campania, CodigoTarjeta, CuentaFidelizacion, EventoAuditoria, EventoCampania, PaseWallet
 from .texto import limpiar_nombre
+
+
+class EventoCampaniaInline(admin.TabularInline):
+    model = EventoCampania
+    extra = 0
+    can_delete = False
+    readonly_fields = ("tipo", "actor", "detalle", "creado_en")
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Campania)
 class CampaniaAdmin(admin.ModelAdmin):
+    """Admin técnico. El personal usa el panel web (Fidelización › Campañas); ambos pasan por `campanias.py`."""
+
     list_display = ("nombre", "estado", "bs_por_punto", "inicio", "cierre", "fecha_sorteo", "lanzada_en")
     list_filter = ("estado",)
-    readonly_fields = ("lanzada_por", "lanzada_en")
-    actions = ["lanzar", "pausar", "cerrar"]
+    readonly_fields = ("estado", "lanzada_por", "lanzada_en")
+    inlines = [EventoCampaniaInline]
+    actions = ["lanzar", "pausar", "reanudar", "cerrar"]
+    MOTIVO = "Desde el admin técnico de Django"
+
+    def get_inline_instances(self, request, obj=None):
+        return super().get_inline_instances(request, obj) if obj else []  # una campaña nueva no tiene historial
+
+    def _aplicar(self, request, queryset, accion, mensaje):
+        hechas = 0
+        for pk in queryset.values_list("pk", flat=True):
+            try:
+                accion(pk)
+                hechas += 1
+            except (SorteoError, ValidationError) as exc:
+                self.message_user(request, getattr(exc, "mensaje", None) or str(exc.detail), messages.ERROR)
+        if hechas:
+            self.message_user(
+                request,
+                f"{mensaje} {campanias.pases_emitidos()} pase(s) de Wallet se actualizarán en los próximos minutos.",
+                messages.SUCCESS,
+            )
 
     @admin.action(description="Lanzar campaña (las reglas quedan fijas)")
     def lanzar(self, request, queryset):
-        for campania in queryset.filter(estado__in=[Campania.Estado.BORRADOR, Campania.Estado.PAUSADA]):
-            primera = campania.estado == Campania.Estado.BORRADOR
-            campania.estado = Campania.Estado.ACTIVA
-            if primera:
-                campania.lanzada_por, campania.lanzada_en = request.user, timezone.now()
-            try:
-                campania.save()
-            except IntegrityError:
-                self.message_user(request, "Ya hay otra campaña activa: páusala o ciérrala primero.", messages.ERROR)
-                return
-        self._actualizar_pases(request, "Campaña lanzada.")
+        self._aplicar(request, queryset, lambda pk: campanias.lanzar(pk, request.user), "Campaña lanzada.")
 
     @admin.action(description="Pausar (deja de registrar compras nuevas)")
     def pausar(self, request, queryset):
-        if queryset.filter(estado=Campania.Estado.ACTIVA).update(estado=Campania.Estado.PAUSADA):
-            self._actualizar_pases(request, "Campaña en pausa.")
+        self._aplicar(request, queryset.filter(estado=Campania.Estado.ACTIVA),
+                      lambda pk: campanias.pausar(pk, request.user, self.MOTIVO), "Campaña en pausa.")
+
+    @admin.action(description="Reanudar una campaña en pausa")
+    def reanudar(self, request, queryset):
+        self._aplicar(request, queryset.filter(estado=Campania.Estado.PAUSADA),
+                      lambda pk: campanias.reanudar(pk, request.user), "Campaña reanudada.")
 
     @admin.action(description="Cerrar campaña")
     def cerrar(self, request, queryset):
-        if queryset.exclude(estado=Campania.Estado.CERRADA).update(estado=Campania.Estado.CERRADA):
-            self._actualizar_pases(request, "Campaña cerrada.")
-
-    def _actualizar_pases(self, request, mensaje):
-        """El cambio de sorteo se ve en todos los pases: se marcan y el trabajador los actualiza por lotes."""
-        total = pase.marcar_pases_pendientes()
-        self.message_user(
-            request, f"{mensaje} {total} pase(s) de Wallet se actualizarán en los próximos minutos.", messages.SUCCESS,
-        )
+        self._aplicar(request, queryset.exclude(estado__in=[Campania.Estado.CERRADA, Campania.Estado.BORRADOR]),
+                      lambda pk: campanias.cerrar(pk, request.user, self.MOTIVO), "Campaña cerrada.")
 
 
 class CodigoInline(admin.TabularInline):

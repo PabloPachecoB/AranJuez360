@@ -31,10 +31,13 @@ export function Encabezado({
   titulo,
   descripcion,
   regreso,
+  ejemplo = true,
 }: {
   titulo: string
   descripcion: string
   regreso?: { to: string; texto: string }
+  /** Muestra el aviso «Datos de ejemplo» (pantallas que aún no tienen API real). */
+  ejemplo?: boolean
 }) {
   return (
     <header className="mb-4.5">
@@ -60,14 +63,16 @@ export function Encabezado({
             {descripcion}
           </p>
         </div>
-        <span
-          role="note"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-container px-3 py-1 font-label-sm text-label-sm text-on-surface-variant"
-          title="Datos y comprobantes ficticios para revisar el módulo"
-        >
-          <Icono nombre="science" />
-          Datos de ejemplo
-        </span>
+        {ejemplo && (
+          <span
+            role="note"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-container px-3 py-1 font-label-sm text-label-sm text-on-surface-variant"
+            title="Datos y comprobantes ficticios para revisar el módulo"
+          >
+            <Icono nombre="science" />
+            Datos de ejemplo
+          </span>
+        )}
       </div>
     </header>
   )

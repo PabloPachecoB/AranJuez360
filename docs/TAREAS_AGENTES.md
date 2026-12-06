@@ -55,7 +55,9 @@ Contrato y reglas: [`FIDELIZACION_EQUIPO.md`](FIDELIZACION_EQUIPO.md) (fila "2. 
   pendientes reales (hoy siempre 0).
 - **Cada compra queda ligada a su campaña** (la activa al registrarla) y `total_aprobado(cuenta, campania)` filtra
   por esa campaña. Así, al lanzar el sorteo siguiente (p. ej. Bs 500 = 1 punto) todos empiezan en 0 y el sobrante no
-  pasa de un sorteo a otro; las compras viejas quedan para la auditoría. Sin campaña activa no se registran compras.
+  pasa de un sorteo a otro; las compras viejas quedan para la auditoría. Sin campaña activa no se registran compras:
+  **en pausa no suman** y solo cuentan las de fecha entre `inicio` y `cierre` (el panel de Campañas ya se lo promete
+  al admin y al cliente).
 - Idempotencia: la misma compra (mismo comprobante + empresa) no se cuenta dos veces, ni con dos clics simultáneos
   (`transaction.atomic` + `select_for_update` o restricción única).
 - Tras aprobar, actualizar el pase **fuera de la petición**: marcar el pase de la cuenta como `PENDIENTE` y dejar que
@@ -113,7 +115,14 @@ Responsable: frontend admin + backend de fidelización. El menú ya está ordena
 
 **Ya hecho con datos de demostración** (`web/src/fidelizacion/administracion/`): lista de participantes, ficha con
 historial y visor del comprobante. En producción muestran «no disponible» hasta que exista la API.
-**Falta:** conectar esas pantallas a la API real (depende de T1), y crear Campañas y Pases Wallet.
+**Campañas — hecho (2026-12-06), con API real:** `/fidelizacion/campanias` (`CampaniasPage.tsx`) sobre
+`/api/v1/sorteo/admin/campanias/` (solo `EsAdmin`). Reglas en `backend/sorteo/campanias.py`, las mismas para el admin
+de Django: borrador editable → lanzar (pide cierre y fecha del sorteo; solo un sorteo en curso) → pausar/reanudar →
+extender fechas (solo alargar, con motivo) → cerrar (con motivo si es antes de tiempo; no se reabre). Al vencer el
+cierre se cierra solo (trabajador `sincronizar_pases`). Cada paso queda en `EventoCampania` y actualiza los pases.
+La pantalla muestra también el estado de las tarjetas Wallet (al día / en cola / con error, con «Reintentar»).
+Pruebas: `sorteo/tests/test_campanias_admin.py` y e2e `e2e/tests/campanias.spec.ts`.
+**Falta:** conectar Participantes a la API real (depende de T1) y la pantalla de Pases Wallet por cliente.
 Reglas: [`FIDELIZACION_EQUIPO.md`](FIDELIZACION_EQUIPO.md), sección «Admin del Paseo: participantes, ranking y
 comprobantes».
 
@@ -126,7 +135,7 @@ Menú (grupo «Fidelización», en este orden):
 | Opción | Ruta | Qué muestra / hace |
 |---|---|---|
 | Participantes y compras | `/fidelizacion` (existe, demo) | Arriba, resumen de la campaña (días para el sorteo, participantes, compras aprobadas/pendientes/rechazadas, Bs aprobados, top locales). Ranking por compras aprobadas **netas de devoluciones**. Ficha `/fidelizacion/participantes/:id`: primer nombre + contacto enmascarado, puntos, participaciones, historial, bloquear/desbloquear, revocar código. Comprobante `.../compras/:compraId`: foto ampliable, monto, número, quién y cuándo aprobó, auditoría; anular/devolver con motivo obligatorio |
-| Campañas | `/fidelizacion/campanias` | Crear/editar campaña: nombre, fechas, fecha del sorteo, Bs por punto, términos; solo una activa a la vez |
+| Campañas del sorteo | `/fidelizacion/campanias` (hecho) | Ciclo completo del sorteo, historial de cambios y estado de las tarjetas Wallet; solo uno en curso |
 | Pases Wallet | `/fidelizacion/pases` | Estado de cada pase (Google/Apple): emitido, pendiente, error; reintentar pases en `ERROR` (usa la cola de T4) |
 | Paseo Points | `/monedas` | Lo actual, sin cambios |
 

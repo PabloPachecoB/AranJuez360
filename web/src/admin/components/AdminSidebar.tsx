@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { ROLES } from "../format";
 import { useSidebar } from "./SidebarContext";
@@ -7,6 +7,8 @@ interface OpcionNavegacion {
   label: string;
   icono: string;
   to?: string;
+  /** Rutas hijas que tienen su propia opción en el menú (no marcan esta como activa). */
+  salvo?: string;
 }
 
 interface GrupoNavegacion {
@@ -39,8 +41,8 @@ const GRUPOS: GrupoNavegacion[] = [
     // (docs/TAREAS_AGENTES.md, T11).
     titulo: "Fidelización",
     opciones: [
-      { label: "Participantes y compras", icono: "card_giftcard", to: "/fidelizacion" },
-      { label: "Campañas", icono: "event_available" },
+      { label: "Participantes y compras", icono: "card_giftcard", to: "/fidelizacion", salvo: "/fidelizacion/campanias" },
+      { label: "Campañas del sorteo", icono: "event_available", to: "/fidelizacion/campanias" },
       { label: "Pases Wallet", icono: "wallet" },
       { label: "Paseo Points", icono: "stars", to: "/monedas" },
     ],
@@ -75,6 +77,8 @@ function Icono({ nombre }: { nombre: string }) {
 
 function Opcion({ opcion }: { opcion: OpcionNavegacion }) {
   const { cerrar } = useSidebar();
+  const { pathname } = useLocation();
+  const excluida = Boolean(opcion.salvo && pathname.startsWith(opcion.salvo));
   const clases = "group relative flex min-h-11 items-center gap-space-sm rounded-lg px-space-sm font-body-md text-body-md transition-colors";
 
   if (!opcion.to) {
@@ -97,14 +101,14 @@ function Opcion({ opcion }: { opcion: OpcionNavegacion }) {
       onClick={cerrar}
       className={({ isActive }) => [
         clases,
-        isActive
+        isActive && !excluida
           ? "bg-admin-sidebar-active font-semibold text-admin-sidebar-fg"
           : "text-admin-sidebar-muted hover:bg-white/10 hover:text-admin-sidebar-fg",
       ].join(" ")}
     >
       {({ isActive }) => (
         <>
-          {isActive && <span className="absolute inset-y-2 left-0 w-0.5 rounded-r bg-admin-sidebar-accent" aria-hidden="true" />}
+          {isActive && !excluida && <span className="absolute inset-y-2 left-0 w-0.5 rounded-r bg-admin-sidebar-accent" aria-hidden="true" />}
           <Icono nombre={opcion.icono} />
           <span className="truncate">{opcion.label}</span>
         </>

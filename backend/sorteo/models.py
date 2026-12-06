@@ -291,6 +291,36 @@ class DesafioContacto(models.Model):
         return f"{self.canal} {self.destino} ({self.proposito})"
 
 
+class EventoCampania(models.Model):
+    """Quién hizo qué con una campaña y por qué (crear, lanzar, pausar, extender, cerrar…). Se conserva siempre."""
+
+    class Tipo(models.TextChoices):
+        CREADA = "CREADA", "Creada como borrador"
+        EDITADA = "EDITADA", "Editada"
+        LANZADA = "LANZADA", "Lanzada"
+        PAUSADA = "PAUSADA", "Puesta en pausa"
+        REANUDADA = "REANUDADA", "Reanudada"
+        EXTENDIDA = "EXTENDIDA", "Fechas extendidas"
+        CERRADA = "CERRADA", "Cerrada"
+        CERRADA_AUTO = "CERRADA_AUTO", "Cerrada automáticamente al vencer"
+
+    campania = models.ForeignKey(Campania, on_delete=models.CASCADE, related_name="eventos")
+    tipo = models.CharField(max_length=15, choices=Tipo.choices)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    detalle = models.CharField(max_length=300, blank=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-creado_en", "-pk"]
+        verbose_name = "evento de campaña"
+        verbose_name_plural = "eventos de campaña"
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} · {self.campania_id}"
+
+
 class EventoAuditoria(models.Model):
     class Tipo(models.TextChoices):
         REGISTRO = "REGISTRO", "Registro"

@@ -14,12 +14,14 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import canales, pase, services
+from . import campanias, canales, pase, services
 from .errores import SorteoError
-from .models import CuentaFidelizacion
+from .models import Campania, CuentaFidelizacion
 from .permissions import EsTitular, PuedeResolverTarjeta
 from .red import LimiteSorteo, ip_cliente
 from .serializers import (
+    AccionCampaniaSerializer,
+    CampaniaSerializer,
     DesafioSerializer,
     RecuperarSerializer,
     RegistroSerializer,
@@ -205,6 +207,78 @@ class ResolverView(_ConLimite):
                 "posibles_duplicados": services.posibles_duplicados(cuenta),
             })
         return Response(datos)
+
+
+# --- Panel del admin: campañas del sorteo y pases de Wallet ---------------------------------------------
+
+def _panel_campanias() -> dict:
+    lista = Campania.objects.select_related("lanzada_por").order_by("-creada_en", "-pk")
+    return {
+        "hoy": campanias.hoy().isoformat(),
+        "campanias": [campanias.datos_admin(c) for c in lista],
+        "pases": campanias.resumen_pases(),
+        "pases_emitidos": campanias.pases_emitidos(),
+    }
+
+
+class CampaniasAdminView(_SinCache):
+    """Lista de campañas con lo que se puede hacer con cada una, y alta de borradores. Solo admin del Paseo."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        return Response(_panel_campanias())
+
+    def post(self, request):
+        entrada = CampaniaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        campania = campanias.crear(entrada.validated_data, request.user)
+        return Response(campanias.datos_admin(campania), status=status.HTTP_201_CREATED)
+
+
+class CampaniaAdminView(_SinCache):
+    permission_classes = [EsAdmin]
+
+    def patch(self, request, pk):
+        entrada = CampaniaSerializer(data=request.data, partial=True)
+        entrada.is_valid(raise_exception=True)
+        return Response(campanias.datos_admin(campanias.editar(pk, entrada.validated_data, request.user)))
+
+    def delete(self, request, pk):
+        campanias.eliminar(pk, request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CampaniaAccionView(_SinCache):
+    """lanzar · pausar · reanudar · extender · cerrar. Devuelve el panel completo (cambian varias campañas)."""
+
+    permission_classes = [EsAdmin]
+    ACCIONES = ("lanzar", "pausar", "reanudar", "extender", "cerrar")
+
+    def post(self, request, pk, accion):
+        if accion not in self.ACCIONES:
+            raise SorteoError("accion_desconocida", "Acción no válida.", 404)
+        entrada = AccionCampaniaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        d = entrada.validated_data
+        if accion == "lanzar":
+            campanias.lanzar(pk, request.user)
+        elif accion == "pausar":
+            campanias.pausar(pk, request.user, d.get("motivo"))
+        elif accion == "reanudar":
+            campanias.reanudar(pk, request.user)
+        elif accion == "extender":
+            campanias.extender(pk, request.user, d.get("motivo"), d.get("cierre"), d.get("fecha_sorteo"))
+        else:
+            campanias.cerrar(pk, request.user, d.get("motivo"))
+        return Response(_panel_campanias())
+
+
+class PasesReintentarView(_SinCache):
+    permission_classes = [EsAdmin]
+
+    def post(self, request):
+        return Response({"reintentados": campanias.reintentar_pases_con_error(), "pases": campanias.resumen_pases()})
 
 
 class RevocarCodigoView(_SinCache):

@@ -33,8 +33,10 @@ class CambioDeSorteoTests(SorteoBase):
 
     def accion(self, nombre, campania):
         self.client.force_login(self.admin)
-        return self.client.post(reverse("admin:sorteo_campania_changelist"),
-                                {"action": nombre, "_selected_action": [campania.pk]}, follow=True)
+        # Los pases se marcan al confirmarse la transacción (on_commit), como en producción.
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("admin:sorteo_campania_changelist"),
+                                    {"action": nombre, "_selected_action": [campania.pk]}, follow=True)
 
     def ultimo(self):
         return _ClienteFalso.publicados[-1]
@@ -68,7 +70,7 @@ class CambioDeSorteoTests(SorteoBase):
         self.accion("cerrar", self.campania)
         pase.procesar_pendientes()
         nueva = Campania.objects.create(nombre="Sorteo de verano", bs_por_punto=Decimal("500"),
-                                        fecha_sorteo=date(2027, 3, 15))
+                                        cierre=date(2027, 3, 1), fecha_sorteo=date(2027, 3, 15))
         self.accion("lanzar", nueva)
         self.assertEqual(Campania.objects.get(pk=nueva.pk).estado, Campania.Estado.ACTIVA)
         pase.procesar_pendientes()

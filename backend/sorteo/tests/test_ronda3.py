@@ -164,9 +164,14 @@ class AdminCampaniaTests(TestCase):
         return self.client.post("/admin/sorteo/campania/add/", {**base, **datos})
 
     def test_segunda_campania_activa_muestra_un_mensaje_claro(self):
-        Campania.objects.create(estado=Campania.Estado.ACTIVA)
-        r = self.crear(estado="ACTIVA")
-        self.assertContains(r, "Ya hay otra campaña activa")
+        Campania.objects.create(nombre="En curso", estado=Campania.Estado.ACTIVA)
+        # El estado ya no se elige en el formulario: toda campaña nace en borrador y se lanza con la acción.
+        self.assertEqual(self.crear(estado="ACTIVA", cierre="2099-01-01", fecha_sorteo="2099-01-02").status_code, 302)
+        nueva = Campania.objects.get(nombre="Otra")
+        self.assertEqual(nueva.estado, Campania.Estado.BORRADOR)
+        r = self.client.post("/admin/sorteo/campania/", {"action": "lanzar", "_selected_action": [nueva.pk]},
+                             follow=True)
+        self.assertContains(r, "Primero cierra «En curso»")
         self.assertNotContains(r, "sorteo_una_campania_activa")
         self.assertEqual(Campania.objects.filter(estado="ACTIVA").count(), 1)
 
