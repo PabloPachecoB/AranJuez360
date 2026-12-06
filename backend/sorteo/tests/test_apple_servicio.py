@@ -101,9 +101,16 @@ class ServicioAppleTests(SorteoBase):
     def test_push_token_invalido_es_400(self):
         self.assertEqual(self.registrar_dispositivo(push="no-hex").status_code, 400)
 
-    def test_cuenta_bloqueada_es_401(self):
+    def test_cuenta_bloqueada_no_registra_y_recibe_el_pase_anulado(self):
         CuentaFidelizacion.objects.update(estado=CuentaFidelizacion.Estado.BLOQUEADA)
         self.assertEqual(self.registrar_dispositivo().status_code, 401)
+        resp = self.bajar_pase()
+        self.assertEqual(resp.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(resp.content)) as archivo:
+            self.assertIs(json.loads(archivo.read("pass.json"))["voided"], True)
+
+    def test_cuenta_pendiente_no_baja_el_pase(self):
+        CuentaFidelizacion.objects.update(estado=CuentaFidelizacion.Estado.PENDIENTE)
         self.assertEqual(self.bajar_pase().status_code, 401)
 
     def test_olvidar_el_registro(self):

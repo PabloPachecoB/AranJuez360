@@ -210,6 +210,9 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
                       "messageEncoding": "iso-8859-1", "altText": estado.codigo}],
         "storeCard": tarjeta,
     }
+    if not estado.activo:
+        # Cuenta bloqueada: el iPhone muestra la tarjeta anulada (equivale al INACTIVE de Google).
+        pase["voided"] = True
     if cfg.web_service_url:
         pase["webServiceURL"] = cfg.web_service_url
         pase["authenticationToken"] = token_autenticacion(cfg, serial)

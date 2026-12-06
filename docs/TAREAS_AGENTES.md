@@ -128,12 +128,18 @@ se publica después y que un fallo se reintenta.
 - Comando `manage.py publicar_clase_wallet` que se corre en cada deploy (hoy la publica la primera emisión de cada
   proceso). Documentarlo en `deploy/`.
 
-### [ ] T7 — Pase inactivo si la cuenta se bloquea
+### [x] T7 — Pase inactivo si la cuenta se bloquea
+
+Rama: `feature/wallet-pase-inactivo` (Alan).
 
 - Hoy el pase siempre se publica `state: "ACTIVE"`. Si la cuenta se bloquea o se da de baja, publicar el pase como
   `INACTIVE` para que el cliente no vea una tarjeta "válida" (el QR ya se rechaza en caja).
+- Hecho: `EstadoTarjeta.activo` → `state` `ACTIVE`/`INACTIVE`; `sorteo/pase.py` lo saca del estado de la cuenta
+  (`BLOQUEADA` = inactivo). Al cambiar el estado en el admin, el pase se republica al confirmar el guardado.
+  No existe un estado «de baja»: hoy dar de baja = bloquear.
 
 **Terminado cuando:** prueba: bloquear cuenta → el pase publicado tiene `state` `INACTIVE`.
+Pruebas: `sorteo/tests/test_pase.py` → `PaseCuentaBloqueadaTests` (bloquear, desbloquear, admin, falla de Google).
 
 ---
 

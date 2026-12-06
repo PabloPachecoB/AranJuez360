@@ -106,6 +106,8 @@ def estado_tarjeta(cuenta: CuentaFidelizacion, campania, pase_id: str) -> Estado
         fecha_sorteo=fecha_corta(campania.fecha_sorteo),
         primer_nombre=cuenta.primer_nombre,
         bs_por_punto=monto_corto(campania.bs_por_punto),
+        # Cuenta bloqueada: el pase queda INACTIVE en el teléfono (en caja el QR ya se rechaza).
+        activo=cuenta.estado != CuentaFidelizacion.Estado.BLOQUEADA,
     )
 
 
@@ -265,11 +267,15 @@ def pkpass_por_token(token: str) -> bytes:
 
 
 def resincronizar_si_existe(cuenta: CuentaFidelizacion) -> None:
-    """Tras revocar el código: actualiza el QR de los pases. Un fallo no debe impedir la revocación."""
+    """Vuelve a publicar los pases de la cuenta tras un cambio hecho por el Paseo.
+
+    Se usa al revocar el código (cambia el QR) y al bloquear o desbloquear la cuenta (el pase pasa a INACTIVE o
+    vuelve a ACTIVE). Un fallo con Google o Apple no debe impedir el cambio: el pase queda en ERROR o PENDIENTE.
+    """
     notificar_cambio_apple(cuenta)
     if not cuenta.pases.filter(plataforma=PaseWallet.Plataforma.GOOGLE).exists():
         return
     try:
         publicar_google(cuenta)
     except SorteoError as exc:
-        logger.warning("No se pudo actualizar el pase de la cuenta %s tras revocar: %s", cuenta.pk, exc.codigo)
+        logger.warning("No se pudo actualizar el pase de la cuenta %s: %s", cuenta.pk, exc.codigo)

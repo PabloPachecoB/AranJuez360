@@ -133,6 +133,11 @@ class PaseAppleTests(SimpleTestCase):
         for prohibido in ("@", "celular", "telefono", "teléfono", "email", "correo", "josé"):
             self.assertNotIn(prohibido, texto)
 
+    def test_cuenta_bloqueada_anula_el_pase(self):
+        self.assertNotIn("voided", contenido_pase(config_de_prueba(), ESTADO))
+        bloqueada = EstadoTarjeta(**{**ESTADO.__dict__, "activo": False})
+        self.assertIs(contenido_pase(config_de_prueba(), bloqueada)["voided"], True)
+
     def test_sin_nombre_no_hay_campo_titular(self):
         sin = EstadoTarjeta(**{**ESTADO.__dict__, "primer_nombre": ""})
         self.assertNotIn("auxiliaryFields", contenido_pase(config_de_prueba(), sin)["storeCard"])

@@ -101,6 +101,8 @@ class EstadoTarjeta:
     pase_id: str = ""
     # Bs de compra por punto, ya formateado («200», «150,50»): sale de la campaña, nunca fijo.
     bs_por_punto: str = "200"
+    # False si la cuenta está bloqueada: el pase se publica INACTIVE para que no parezca una tarjeta válida.
+    activo: bool = True
 
     @property
     def id_pase(self) -> str:
@@ -210,7 +212,7 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
     objeto = {
         "id": cfg.objeto_id(estado.id_pase),
         "classId": cfg.clase_id,
-        "state": "ACTIVE",
+        "state": "ACTIVE" if estado.activo else "INACTIVE",
         "accountId": estado.codigo,
         "loyaltyPoints": {"label": "Puntos", "balance": {"int": estado.puntos}},
         "secondaryLoyaltyPoints": {"label": "Participaciones", "balance": {"int": estado.participaciones}},
