@@ -50,7 +50,7 @@ Cada tarea en su rama `feature/...` y PR hacia `integracion-equipo`.
 
 ```sh
 cd backend
-python manage.py test                     # hoy: 587 pruebas OK
+python manage.py test                     # hoy: 596 pruebas OK
 python manage.py makemigrations --check --dry-run
 cd ../web && npm run build                # si tocaste la web
 ```

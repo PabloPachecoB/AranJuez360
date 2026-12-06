@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { bs, num } from '../../../admin/format'
 import { StatTile } from '../../../admin/components/ui'
@@ -24,6 +24,7 @@ type EstadoCarga = { estado: 'cargando' | 'error' } | ResultadoFichaParticipante
 export default function ParticipanteDetallePage() {
   const { id } = useParams<{ id: string }>()
   const [params, setParams] = useSearchParams()
+  const campaniaId = params.get('campania') ?? ''
   const [resultado, setResultado] = useState<{
     id: string
     estado: EstadoCarga
@@ -31,13 +32,13 @@ export default function ParticipanteDetallePage() {
   useEffect(() => {
     let activo = true
     if (!id) return
-    cargarFichaParticipante(id)
+    cargarFichaParticipante(id, campaniaId)
       .then((estado) => activo && setResultado({ id, estado }))
       .catch(() => activo && setResultado({ id, estado: { estado: 'error' } }))
     return () => {
       activo = false
     }
-  }, [id])
+  }, [id, campaniaId])
   const estado: EstadoCarga = !id
     ? { estado: 'no_encontrado' }
     : resultado?.id === id
@@ -116,14 +117,15 @@ export default function ParticipanteDetallePage() {
           Verifica el enlace o regresa a la lista de participantes.
         </Mensaje>
       )}
-      {estado.estado === 'no_disponible' && (
-        <Mensaje titulo="Consulta no disponible">
-          No se puede consultar la información de participantes en este momento.
-        </Mensaje>
-      )}
+
       {datos && (
         <>
           <div className="mb-space-md grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-space-md">
+            <StatTile
+              label="Puesto en el ranking"
+              value={datos.participante.puesto ?? 0}
+              formato={(n) => (n ? `${num(Number(n))}.º` : 'Sin puesto')}
+            />
             <StatTile
               label="Puntos"
               value={datos.participante.puntos}

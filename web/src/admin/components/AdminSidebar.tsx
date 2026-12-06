@@ -41,7 +41,7 @@ const GRUPOS: GrupoNavegacion[] = [
     // (docs/TAREAS_AGENTES.md, T11).
     titulo: "Fidelización",
     opciones: [
-      { label: "Participantes y compras", icono: "card_giftcard", to: "/fidelizacion", salvo: "/fidelizacion/campanias" },
+      { label: "Participantes y ranking", icono: "leaderboard", to: "/fidelizacion", salvo: "/fidelizacion/campanias" },
       { label: "Campañas del sorteo", icono: "event_available", to: "/fidelizacion/campanias" },
       { label: "Pases Wallet", icono: "wallet" },
       { label: "Paseo Points", icono: "stars", to: "/monedas" },

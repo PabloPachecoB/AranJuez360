@@ -1,71 +1,13 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { bs, fecha } from "../../../admin/format";
-import { cargarComprobanteDemo } from "../datos/proveedor";
-import type { CompraFidelizacion, ResultadoComprobante } from "../datos/tipos";
+import { apiBlob } from "../../../api/client";
+import { cargarComprobante } from "../datos/proveedor";
+import type { ResultadoComprobante } from "../datos/tipos";
 import { boton, Encabezado, EstadoCompra, Icono, Mensaje, panel } from "../components/elementosPresentacion";
-import { textoEstadoCompra } from "../datos/etiquetasCompra";
 
 type EstadoCarga = { estado: "cargando" | "error" } | ResultadoComprobante;
 type EstadoImagen = "pendiente" | "procesando" | "completado" | "fallido";
-
-function crearImagenComprobante(compra: CompraFidelizacion, participante: string) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 900;
-  canvas.height = 1160;
-  const contexto = canvas.getContext("2d");
-  if (!contexto) throw new Error("No se pudo generar la imagen.");
-
-  contexto.fillStyle = "#f2f4f7";
-  contexto.fillRect(0, 0, canvas.width, canvas.height);
-  contexto.fillStyle = "#ffffff";
-  contexto.fillRect(44, 42, 812, 1076);
-  contexto.strokeStyle = "#c4cbd3";
-  contexto.lineWidth = 2;
-  contexto.strokeRect(44, 42, 812, 1076);
-
-  contexto.fillStyle = "#00324b";
-  contexto.font = "700 38px sans-serif";
-  contexto.fillText("COMPROBANTE DEMO", 88, 116);
-  contexto.fillStyle = "#59636d";
-  contexto.font = "24px sans-serif";
-  contexto.fillText("Comprobante de ejemplo", 88, 160);
-  contexto.fillStyle = "#181c20";
-  contexto.font = "600 30px sans-serif";
-  contexto.fillText(compra.localNombre, 88, 244);
-  contexto.font = "24px sans-serif";
-  contexto.fillText(`N.º ${compra.numeroComprobante}`, 88, 304);
-  contexto.fillText(`Fecha: ${fecha(compra.fecha)}`, 88, 350);
-  contexto.fillText(`Participante: ${participante}`, 88, 396);
-
-  contexto.strokeStyle = "#c4cbd3";
-  contexto.setLineDash([8, 8]);
-  contexto.beginPath();
-  contexto.moveTo(88, 454);
-  contexto.lineTo(812, 454);
-  contexto.stroke();
-  contexto.setLineDash([]);
-
-  contexto.fillStyle = "#59636d";
-  contexto.font = "24px sans-serif";
-  contexto.fillText("Total del comprobante", 88, 528);
-  contexto.fillStyle = "#00324b";
-  contexto.font = "700 50px sans-serif";
-  contexto.fillText(bs(compra.montoBs), 88, 596);
-  contexto.fillStyle = "#59636d";
-  contexto.font = "24px sans-serif";
-  contexto.fillText(`Estado de compra: ${textoEstadoCompra(compra.estado)}`, 88, 670);
-  contexto.fillText(`Campaña: ${compra.campaniaId}`, 88, 716);
-
-  contexto.fillStyle = "#e9eef2";
-  contexto.fillRect(88, 844, 724, 160);
-  contexto.fillStyle = "#59636d";
-  contexto.font = "22px sans-serif";
-  contexto.fillText("Vista de demostración; no es un comprobante real.", 112, 900);
-  contexto.fillText("Datos de ejemplo del programa de fidelización.", 112, 946);
-
-  return canvas.toDataURL("image/png");
-}
 
 function etiquetaOcr(estado: string) {
   switch (estado) {
@@ -80,6 +22,7 @@ function etiquetaOcr(estado: string) {
 export default function ComprobantePage() {
   const { id, compraId } = useParams<{ id: string; compraId: string }>();
   const [searchParams] = useSearchParams();
+  const campaniaId = searchParams.get("campania") ?? "";
   const [resultado, setResultado] = useState<{ clave: string; estado: EstadoCarga } | null>(null);
   const [imagen, setImagen] = useState<{ compraId: string; estado: EstadoImagen; src: string | null } | null>(null);
   const [zoomGuardado, setZoomGuardado] = useState<{ compraId: string; valor: number } | null>(null);
@@ -88,11 +31,11 @@ export default function ComprobantePage() {
   useEffect(() => {
     let activo = true;
     if (!id || !compraId) return () => { activo = false; };
-    cargarComprobanteDemo(id, compraId)
+    cargarComprobante(id, compraId, campaniaId)
       .then((estado) => activo && setResultado({ clave: `${id}/${compraId}`, estado }))
       .catch(() => activo && setResultado({ clave: `${id}/${compraId}`, estado: { estado: "error" } }));
     return () => { activo = false; };
-  }, [id, compraId]);
+  }, [id, compraId, campaniaId]);
 
   const estado = useMemo<EstadoCarga>(() => !clave ? { estado: "no_encontrado" }
     : resultado?.clave === clave ? resultado.estado : { estado: "cargando" }, [clave, resultado]);
@@ -103,22 +46,25 @@ export default function ComprobantePage() {
 
   useEffect(() => {
     if (estado.estado !== "disponible") return;
-    const { compra, participante } = estado;
+    const { compra } = estado;
     let activo = true;
-    const frame = window.requestAnimationFrame(() => {
-      if (!activo) return;
-      if (compra.imagenEstado === "fallida") {
-        setImagen({ compraId: compra.id, estado: "fallido", src: null });
-        return;
-      }
-      try {
-        const src = crearImagenComprobante(compra, participante.nombre);
-        setImagen({ compraId: compra.id, estado: "completado", src });
-      } catch {
-        setImagen({ compraId: compra.id, estado: "fallido", src: null });
-      }
-    });
-    return () => { activo = false; window.cancelAnimationFrame(frame); };
+    let url: string | null = null;
+    if (!compra.fotoRuta) {
+      // Compra registrada sin foto: se muestran los datos igual.
+      queueMicrotask(() => activo && setImagen({ compraId: compra.id, estado: "fallido", src: null }));
+    } else {
+      apiBlob(compra.fotoRuta)
+        .then((blob) => {
+          if (!activo) return;
+          url = URL.createObjectURL(blob);
+          setImagen({ compraId: compra.id, estado: "completado", src: url });
+        })
+        .catch(() => activo && setImagen({ compraId: compra.id, estado: "fallido", src: null }));
+    }
+    return () => {
+      activo = false;
+      if (url) URL.revokeObjectURL(url);
+    };
   }, [estado]);
 
   const urlHistorial = id ? `/fidelizacion/participantes/${encodeURIComponent(id)}${searchParams.size ? `?${searchParams}` : ""}` : "/fidelizacion";
@@ -130,7 +76,6 @@ export default function ComprobantePage() {
     <Encabezado titulo={estado.estado === "disponible" ? `Comprobante ${estado.compra.numeroComprobante}` : "Comprobante de compra"} descripcion={estado.estado === "disponible" ? `${estado.participante.nombre} · ${estado.compra.localNombre}` : "Imagen y detalle de la compra seleccionada."} regreso={{ to: urlHistorial, texto: "Volver al historial" }} />
     {estado.estado === "cargando" && <Mensaje titulo="Cargando comprobante…" />}
     {estado.estado === "error" && <Mensaje error titulo="No se pudo cargar el comprobante">Recarga la página para volver a intentarlo.</Mensaje>}
-    {estado.estado === "no_disponible" && <Mensaje titulo="Consulta no disponible">No se puede consultar el comprobante en este momento.</Mensaje>}
     {estado.estado === "no_encontrado" && <Mensaje titulo="Comprobante no encontrado">No se encontró el comprobante para este participante.</Mensaje>}
     {estado.estado === "disponible" && <div className="grid min-w-0 grid-cols-1 items-start gap-space-md xl:grid-cols-[minmax(0,1.5fr)_minmax(20rem,1fr)]">
       <section aria-labelledby="imagen-comprobante-titulo" className={panel}>
@@ -144,7 +89,9 @@ export default function ComprobantePage() {
         </div>
         <div className="max-h-[75vh] min-h-72 overflow-auto rounded-b-xl bg-surface-container-low p-space-md" tabIndex={0} role="region" aria-label="Imagen ampliable del comprobante">
           {(imagenActual.estado === "pendiente" || imagenActual.estado === "procesando") && <div className="py-space-xl text-center text-body-sm text-on-surface-variant" role="status">Preparando imagen…</div>}
-          {imagenActual.estado === "fallido" && <Mensaje error titulo="No se pudo cargar la imagen">Los datos de la compra y la lectura disponible se muestran en esta página.</Mensaje>}
+          {imagenActual.estado === "fallido" && (estado.compra.fotoRuta
+            ? <Mensaje error titulo="No se pudo cargar la imagen">Los datos de la compra se muestran en esta página.</Mensaje>
+            : <Mensaje titulo="Esta compra no tiene foto">El local la registró sin foto del ticket.</Mensaje>)}
           {imagenActual.estado === "completado" && imagenActual.src && <img src={imagenActual.src} alt={`Comprobante ${estado.compra.numeroComprobante} de ${estado.compra.localNombre}`} onError={() => setImagen({ compraId: estado.compra.id, estado: "fallido", src: null })} className="mx-auto h-auto max-w-none rounded shadow-sm" style={{ width: `${640 * zoom}px` }} />}
         </div>
       </section>
@@ -156,7 +103,8 @@ export default function ComprobantePage() {
               ["Participante", estado.participante.nombre], ["Campaña", estado.campania.nombre],
               ["Local", estado.compra.localNombre], ["Comprobante", estado.compra.numeroComprobante],
               ["Fecha", fecha(estado.compra.fecha)], ["Monto", bs(estado.compra.montoBs)],
-              ["Operador", estado.compra.operador ?? "—"],
+              ["Aprobó", estado.compra.operador ?? "—"],
+              ...(estado.compra.motivoDevolucion ? [["Motivo de la devolución", estado.compra.motivoDevolucion]] : []),
               ["Fecha de aprobación", estado.compra.fechaAprobacion ? fecha(estado.compra.fechaAprobacion, true) : "Sin aprobación"],
             ].map(([etiqueta, valor]) => <div key={etiqueta} className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-3 py-3 text-body-sm"><dt className="text-on-surface-variant">{etiqueta}</dt><dd className={`wrap-break-words text-right text-on-surface ${etiqueta === "Monto" ? "font-semibold" : ""}`}>{valor}</dd></div>)}
           </dl>

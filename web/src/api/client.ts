@@ -140,6 +140,16 @@ export async function api<T>(path: string, opciones: Opciones = {}): Promise<T> 
   return res.json();
 }
 
+/** Archivo protegido (p. ej. la foto de un comprobante): se baja con la sesión y se muestra como blob. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const intentar = () =>
+    fetch(`${API_BASE}${path}`, { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+  let res = await intentar();
+  if (res.status === 401 && (await refrescarAccessToken())) res = await intentar();
+  if (!res.ok) throw new ApiError(res.status, "No se pudo cargar el archivo.");
+  return res.blob();
+}
+
 /** Envío multipart (logos, portadas, fotos). `datos` es un FormData; null para DELETE sin cuerpo. */
 export async function apiForm<T>(path: string, datos: FormData | null, method: "POST" | "PATCH" | "DELETE" = "PATCH"): Promise<T> {
   const intentar = () =>

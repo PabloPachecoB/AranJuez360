@@ -1,10 +1,14 @@
 export interface CampaniaFidelizacion {
   id: string;
   nombre: string;
+  estado?: "ACTIVA" | "PAUSADA" | "CERRADA";
+  fechaSorteo?: string | null;
 }
 
 export interface ParticipanteFidelizacion {
   id: string;
+  /** Puesto en el ranking de toda la campaña (también al buscar). Sin compras vigentes: null. */
+  puesto?: number | null;
   nombre: string;
   correo: string;
   celular: string;
@@ -34,20 +38,30 @@ export interface CompraFidelizacion {
   ocrTexto: string | null;
   operador: string | null;
   fechaAprobacion: string | null;
+  /** Ruta del API para bajar la foto (con la sesión del admin). Sin foto: null. */
+  fotoRuta: string | null;
+  motivoDevolucion: string;
 }
 
-export type ResultadoParticipantes =
-  | { estado: "disponible"; origen: "demo"; campanias: CampaniaFidelizacion[]; participantes: ParticipanteFidelizacion[]; compras: CompraFidelizacion[] }
-  | { estado: "no_disponible" };
+export interface RankingParticipantes {
+  campanias: CampaniaFidelizacion[];
+  campania: CampaniaFidelizacion | null;
+  participantes: ParticipanteFidelizacion[];
+  total: number;
+  pagina: number;
+  paginas: number;
+  resumen: { participantes: number; puntos: number; montoBs: number };
+  /** Solo cuando el sorteo cerró: el primero del ranking. */
+  ganador: ParticipanteFidelizacion | null;
+  /** El primero y el segundo tienen los mismos puntos: decidió el desempate. */
+  empateEnPuntos: boolean;
+  desempate: string;
+}
 
 export type ResultadoFichaParticipante =
-  | { estado: "disponible"; origen: "demo"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compras: CompraFidelizacion[] }
-  | { estado: "no_encontrado" }
-  | { estado: "no_disponible" };
+  | { estado: "disponible"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compras: CompraFidelizacion[] }
+  | { estado: "no_encontrado" };
 
 export type ResultadoComprobante =
-  | { estado: "disponible"; origen: "demo"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compra: CompraFidelizacion }
-  | { estado: "no_encontrado" }
-  | { estado: "no_disponible" };
-
-export type OrdenParticipantes = "puntos" | "monto";
+  | { estado: "disponible"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compra: CompraFidelizacion }
+  | { estado: "no_encontrado" };

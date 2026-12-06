@@ -6,9 +6,9 @@ Esta carpeta contiene exclusivamente la vista administrativa de Fidelización: r
 
 - `pages/`: pantallas que conectan rutas, estado de consulta y presentación.
 - `components/`: secciones visuales reutilizables dentro del área administrativa, como ranking, filtros e historial.
-- `datos/`: tipos de consulta, filtros, proveedor de datos y fixtures de desarrollo.
+- `datos/`: tipos, filtros del historial y proveedor de datos (API real del sorteo).
 
-`datos/consulta.ts` concentra búsqueda, ordenamiento, paginación y filtros. `datos/proveedor.ts` es el punto de entrada de las pantallas para cargar información; hoy entrega fixtures en desarrollo y declara el servicio no disponible en producción. `datos/datosDemo.ts` contiene ejemplos ficticios y no representa un contrato del backend. Las reglas de consulta y los límites de la simulación están en [`datos/README.md`](datos/README.md).
+`datos/proveedor.ts` lee el API real del sorteo (ranking, ficha y foto del ticket); el servidor arma el ranking, la búsqueda y las páginas. Contrato y reglas del ganador en [`datos/README.md`](datos/README.md).
 
 La lista de participantes está en `/fidelizacion`. La ficha se abre en `/fidelizacion/participantes/:id` y el comprobante en `/fidelizacion/participantes/:id/compras/:compraId`.
 

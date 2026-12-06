@@ -101,6 +101,16 @@ test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({
   await cliente.reload();
   await expect(cliente.getByRole('region', { name: 'Tu progreso' }).getByText('1', { exact: true })).toBeVisible();
 
+  // El admin ve el ranking real: el cliente va primero, con su ficha y la foto del ticket.
+  await page.getByRole('link', { name: 'Participantes y ranking' }).click();
+  const primero = page.getByRole('region', { name: 'Va primero' });
+  await expect(primero.getByText('Lucía Prueba Compras')).toBeVisible();
+  await expect(primero.getByText(/^1 punto · Bs/)).toBeVisible();
+  await primero.getByRole('link', { name: 'Ver ficha' }).click();
+  await expect(page.getByRole('heading', { name: 'Lucía Prueba Compras' })).toBeVisible();
+  await page.getByRole('row').filter({ hasText: 'E2E-150' }).getByRole('link', { name: 'Ver comprobante' }).click();
+  await expect(page.getByRole('img', { name: /Comprobante E2E-150/ })).toBeVisible();
+
   // Devolver la compra de Bs 80 deja Bs 150: 0 puntos.
   const historial = caja.getByRole('region', { name: 'Historial de este local' });
   const fila = historial.locator('div').filter({ hasText: 'Comprobante: E2E-80' }).first();

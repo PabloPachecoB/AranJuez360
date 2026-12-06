@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { bs, num } from '../../../admin/format'
-import type { OrdenParticipantes, ParticipanteFidelizacion } from '../datos/tipos'
+import type { ParticipanteFidelizacion } from '../datos/tipos'
 import { TAMANO_PAGINA } from '../datos/consulta'
 import { boton, Icono, Mensaje, Paginacion, panel, td, th } from './elementosPresentacion'
 
@@ -8,7 +8,8 @@ interface ListaParticipantesProps {
   participantes: ParticipanteFidelizacion[]
   pagina: number
   paginas: number
-  orden: OrdenParticipantes
+  /** Total de participantes que coinciden (todas las páginas). */
+  total: number
   cambiarPagina: (pagina: number) => void
   limpiarFiltros: () => void
   urlFicha: (id: string) => string
@@ -19,7 +20,7 @@ export function ListaParticipantes({
   participantes,
   pagina,
   paginas,
-  orden,
+  total,
   cambiarPagina,
   limpiarFiltros,
   urlFicha,
@@ -46,7 +47,7 @@ export function ListaParticipantes({
       <div className="hidden overflow-x-auto xl:block">
         <table className="w-full border-collapse text-left font-body-sm text-body-sm text-on-surface">
           <caption className="sr-only">
-            Ranking de participantes ordenado por {orden === 'puntos' ? 'puntos' : 'monto aprobado'}
+            Ranking de participantes: más puntos primero
           </caption>
           <thead>
             <tr>
@@ -62,11 +63,11 @@ export function ListaParticipantes({
           </thead>
           <tbody>
             {participantes.map((participante, indice) => {
-              const puesto = (pagina - 1) * TAMANO_PAGINA + indice + 1
+              const puesto = participante.puesto ?? (pagina - 1) * TAMANO_PAGINA + indice + 1
               return (
                 <tr key={participante.id} className="transition-colors hover:bg-surface-container-low/60">
                   <td className={`${td} text-center`}>
-                    <PuestoRanking puesto={puesto} destacar={pagina === 1 && indice < 3} compacto />
+                    <PuestoRanking puesto={puesto} destacar={puesto <= 3} compacto />
                   </td>
                   <td className={td}>
                     <Link to={urlFicha(participante.id)} className="text-primary hover:underline">
@@ -96,12 +97,12 @@ export function ListaParticipantes({
 
       <div className="divide-y divide-outline-variant/40 xl:hidden">
         {participantes.map((participante, indice) => {
-          const puesto = (pagina - 1) * TAMANO_PAGINA + indice + 1
+          const puesto = participante.puesto ?? (pagina - 1) * TAMANO_PAGINA + indice + 1
           return (
             <article key={participante.id} className="p-space-md">
               <Link to={urlFicha(participante.id)} className="flex items-center justify-between gap-3 text-primary">
                 <span className="flex min-w-0 items-center gap-3">
-                  <PuestoRanking puesto={puesto} destacar={pagina === 1 && indice < 3} />
+                  <PuestoRanking puesto={puesto} destacar={puesto <= 3} />
                   <span className="min-w-0 font-semibold">
                     {participante.nombre}
                     <span className="mt-1 block font-normal text-label-sm text-on-surface-variant">{participante.codigo}</span>
@@ -130,13 +131,23 @@ export function ListaParticipantes({
         })}
       </div>
 
-      <Paginacion pagina={pagina} paginas={paginas} total={participantes.length} tamano={TAMANO_PAGINA} cambiar={cambiarPagina} etiqueta="participantes" />
+      <Paginacion pagina={pagina} paginas={paginas} total={total} tamano={TAMANO_PAGINA} cambiar={cambiarPagina} etiqueta="participantes" />
     </section>
   )
 }
 
 function PuestoRanking({ puesto, destacar, compacto = false }: { puesto: number; destacar: boolean; compacto?: boolean }) {
   const tamano = compacto ? 'size-8' : 'size-9'
-  const resaltado = destacar ? 'bg-primary-fixed text-on-primary-fixed-variant' : 'bg-surface-container text-on-surface-variant'
-  return <span className={`inline-flex ${tamano} shrink-0 items-center justify-center rounded-full font-label-md text-label-md tabular-nums ${resaltado}`}>{puesto}</span>
+  // El primero (quien gana el sorteo) va en lima; el 2.º y el 3.º, resaltados.
+  const resaltado = puesto === 1
+    ? 'bg-tertiary-container text-on-tertiary-container font-bold ring-2 ring-tertiary'
+    : destacar ? 'bg-primary-fixed text-on-primary-fixed-variant' : 'bg-surface-container text-on-surface-variant'
+  return (
+    <span
+      className={`inline-flex ${tamano} shrink-0 items-center justify-center rounded-full font-label-md text-label-md tabular-nums ${resaltado}`}
+      title={puesto === 1 ? 'Primer puesto' : undefined}
+    >
+      {puesto}
+    </span>
+  )
 }

@@ -1,144 +1,90 @@
-﻿import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+﻿import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { bs, num } from '../../../admin/format'
 import { StatTile } from '../../../admin/components/ui'
-import { cargarParticipantes } from '../datos/proveedor'
-import {
-  actualizarParametroConsulta,
-  filtrarCompras,
-  filtrarParticipantesPorActividad,
-  filtrarYOrdenarParticipantes,
-  normalizarPagina,
-  normalizarParametrosConsulta,
-  TAMANO_PAGINA,
-  type FiltrosActividad as ValoresActividad,
-} from '../datos/consulta'
-import { FiltrosActividad } from '../components/FiltrosActividad'
+import { cargarRanking } from '../datos/proveedor'
+import { actualizarParametroConsulta } from '../datos/consulta'
 import { ListaParticipantes } from '../components/ListaParticipantes'
-import type { OrdenParticipantes, ResultadoParticipantes } from '../datos/tipos'
-import {
-  campo,
-  Encabezado,
-  Icono,
-  Mensaje,
-  panel,
-  principal,
-} from '../components/elementosPresentacion'
+import type { ParticipanteFidelizacion, RankingParticipantes } from '../datos/tipos'
+import { campo, Encabezado, Icono, Mensaje, panel, principal } from '../components/elementosPresentacion'
 
-type EstadoCarga = { estado: 'cargando' | 'error' } | ResultadoParticipantes
+type EstadoCarga =
+  | { estado: 'cargando' }
+  | { estado: 'error' }
+  | { estado: 'listo'; clave: string; datos: RankingParticipantes }
+
+const TEXTO_ESTADO = { ACTIVA: 'En curso', PAUSADA: 'En pausa', CERRADA: 'Cerrado' } as const
+
+/** Ganador (sorteo cerrado) o quien va primero (sorteo en curso). */
+function Podio({ datos, urlFicha }: { datos: RankingParticipantes; urlFicha: (id: string) => string }) {
+  const cerrado = datos.campania?.estado === 'CERRADA'
+  const primero: ParticipanteFidelizacion | undefined = cerrado
+    ? datos.ganador ?? undefined
+    : datos.participantes.find((p) => p.puesto === 1)
+  // Sin puntos no hay participación: nadie «va primero» ni gana con 0 puntos.
+  if (!primero || primero.puntos < 1) return null
+  return (
+    <section
+      aria-label={cerrado ? 'Ganador del sorteo' : 'Va primero'}
+      className="mb-space-md flex flex-wrap items-center gap-space-md rounded-xl bg-primary p-space-md text-on-primary"
+    >
+      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-tertiary-container text-on-tertiary-container">
+        <span className="material-symbols-outlined text-[28px]" aria-hidden="true">emoji_events</span>
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-label-sm text-label-sm uppercase tracking-[0.12em] text-on-primary/75">
+          {cerrado ? 'Ganador del sorteo' : 'Va primero (el sorteo sigue en curso)'}
+        </p>
+        <p className="font-headline-md text-headline-md">{primero.nombre}</p>
+        <p className="font-body-sm text-body-sm text-on-primary/85">
+          {num(primero.puntos)} punto{primero.puntos === 1 ? '' : 's'} · {bs(primero.montoAprobadoBs)} en compras · {primero.codigo}
+        </p>
+        {datos.empateEnPuntos && (
+          <p className="mt-1 font-body-sm text-body-sm text-on-primary/85">
+            Empate en puntos con el 2.º puesto: {datos.desempate.split('. ').slice(1).join('. ')}
+          </p>
+        )}
+      </div>
+      <Link to={urlFicha(primero.id)} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-white px-space-md font-label-md text-label-md text-primary hover:bg-white/90">
+        Ver ficha <Icono nombre="chevron_right" />
+      </Link>
+    </section>
+  )
+}
 
 export default function ParticipantesPage() {
   const [params, setParams] = useSearchParams()
   const buscador = useRef<HTMLFormElement>(null)
   const [estado, setEstado] = useState<EstadoCarga>({ estado: 'cargando' })
+
+  const query = params.get('q') ?? ''
+  const campania = params.get('campania') ?? ''
+  const pagina = Math.max(1, Number(params.get('pagina')) || 1)
+  const clave = `${campania}|${query}|${pagina}`
+
   useEffect(() => {
     let activo = true
-    cargarParticipantes()
-      .then((resultado) => activo && setEstado(resultado))
+    cargarRanking({ campania, q: query, pagina })
+      .then((datos) => activo && setEstado({ estado: 'listo', clave, datos }))
       .catch(() => activo && setEstado({ estado: 'error' }))
     return () => {
       activo = false
     }
-  }, [])
+  }, [campania, query, pagina, clave])
 
-  const query = params.get('q') ?? ''
-  const campaniaParam = params.get('campania') ?? ''
-  const orden: OrdenParticipantes =
-    params.get('orden') === 'monto' ? 'monto' : 'puntos'
-  const datos = estado.estado === 'disponible' ? estado : null
-  const campania = datos?.campanias.some((c) => c.id === campaniaParam)
-    ? campaniaParam
-    : ''
-  const filtros = useMemo<ValoresActividad>(
-    () => ({
-      local: params.get('local') ?? '',
-      desde: params.get('desde') ?? '',
-      hasta: params.get('hasta') ?? '',
-      participaciones: ['con', 'sin'].includes(
-        params.get('participaciones') ?? '',
-      )
-        ? params.get('participaciones')!
-        : '',
-    }),
-    [params],
-  )
-  const actividadFiltrada = Boolean(
-    filtros.local || filtros.desde || filtros.hasta,
-  )
-  const filtrados = useMemo(
-    () =>
-      datos
-        ? filtrarYOrdenarParticipantes(
-            filtrarParticipantesPorActividad(
-              datos.participantes,
-              datos.compras,
-              filtros,
-            ),
-            query,
-            campania,
-            orden,
-          )
-        : [],
-    [datos, query, campania, orden, filtros],
-  )
-  const comprasSeleccion = datos
-    ? filtrarCompras(
-        datos.compras.filter((c) =>
-          filtrados.some(
-            (p) => p.id === c.participanteId && p.campaniaId === c.campaniaId,
-          ),
-        ),
-        filtros,
-      )
-    : []
-  const montoSeleccion = comprasSeleccion
-    .filter((c) => c.estado === 'APROBADA')
-    .reduce((suma, c) => suma + c.montoBs, 0)
-  const paginas = Math.max(1, Math.ceil(filtrados.length / TAMANO_PAGINA))
-  const pagina = normalizarPagina(params.get('pagina'), paginas).pagina
-  const filas = filtrados.slice(
-    (pagina - 1) * TAMANO_PAGINA,
-    pagina * TAMANO_PAGINA,
-  )
+  const datos = estado.estado === 'listo' ? estado.datos : null
+  const actualizando = estado.estado === 'listo' && estado.clave !== clave
 
-  useEffect(() => {
-    if (!datos) return
-    const siguientes = normalizarParametrosConsulta(
-      params,
-      new Set(datos.campanias.map((c) => c.id)),
-      paginas,
-    )
-    if (siguientes.toString() !== params.toString())
-      setParams(siguientes, { replace: true })
-  }, [datos, params, paginas, setParams])
-
-  function cambiar(clave: string, valor: string) {
-    setParams((actuales) => actualizarParametroConsulta(actuales, clave, valor))
+  function cambiar(nombre: string, valor: string) {
+    setParams((actuales) => actualizarParametroConsulta(actuales, nombre, valor))
   }
   function buscar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    cambiar(
-      'q',
-      String(new FormData(event.currentTarget).get('buscar') ?? '').trim(),
-    )
+    cambiar('q', String(new FormData(event.currentTarget).get('buscar') ?? '').trim())
   }
   function limpiar() {
     buscador.current?.reset()
-    setParams((actuales) => {
-      const siguientes = new URLSearchParams(actuales)
-      for (const clave of [
-        'q',
-        'campania',
-        'orden',
-        'pagina',
-        'local',
-        'desde',
-        'hasta',
-        'participaciones',
-      ])
-        siguientes.delete(clave)
-      return siguientes
-    })
+    cambiar('q', '')
   }
   function irPagina(nueva: number) {
     setParams((actuales) => {
@@ -149,217 +95,99 @@ export default function ParticipantesPage() {
     })
   }
   function ficha(id: string) {
-    return `/fidelizacion/participantes/${encodeURIComponent(id)}${params.size ? `?${params}` : ''}`
+    const enlace = new URLSearchParams(params)
+    if (datos?.campania) enlace.set('campania', datos.campania.id)
+    return `/fidelizacion/participantes/${encodeURIComponent(id)}?${enlace}`
   }
-  function aplicarActividad(nuevos: ValoresActividad) {
-    setParams((actuales) => {
-      const siguientes = new URLSearchParams(actuales)
-      for (const clave of [
-        'local',
-        'desde',
-        'hasta',
-        'participaciones',
-      ] as const) {
-        if (nuevos[clave]) siguientes.set(clave, nuevos[clave]!)
-        else siguientes.delete(clave)
-      }
-      siguientes.delete('pagina')
-      return siguientes
-    })
-  }
-  const tieneFiltros = Boolean(
-    query || campania || actividadFiltrada || filtros.participaciones,
-  )
 
   return (
     <>
       <Encabezado
-        titulo="Fidelización"
-        descripcion="Participantes y compras del programa de fidelización."
+        titulo="Participantes y ranking"
+        descripcion="Quién tiene más puntos en el sorteo. El primero del ranking es el ganador."
+        ejemplo={false}
       />
-      {estado.estado === 'cargando' && (
-        <Mensaje titulo="Cargando participantes…" />
-      )}
+      {estado.estado === 'cargando' && <Mensaje titulo="Cargando participantes…" />}
       {estado.estado === 'error' && (
         <Mensaje error titulo="No se pudieron cargar los participantes">
           Recarga la página para volver a intentarlo.
         </Mensaje>
       )}
-      {estado.estado === 'no_disponible' && (
-        <Mensaje titulo="Consulta no disponible">
-          No se puede consultar la información de participantes en este momento.
+      {datos && !datos.campania && (
+        <Mensaje titulo="Todavía no hay sorteos">
+          Lanza un sorteo en <Link className="text-primary underline" to="/fidelizacion/campanias">Campañas del sorteo</Link> para
+          empezar a sumar participantes.
         </Mensaje>
       )}
-      {datos && (
-        <>
-          <div
-            className="mb-space-md grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-space-md"
-            aria-label="Resumen de los participantes que coinciden con los filtros"
-          >
-            <StatTile
-              label={
-                tieneFiltros ? 'Participantes encontrados' : 'Participantes'
-              }
-              value={filtrados.length}
-              formato={num}
-            />
-            <StatTile
-              label="Puntos"
-              value={filtrados.reduce((sum, p) => sum + p.puntos, 0)}
-              formato={num}
-            />
-            <StatTile
-              label="Participaciones"
-              value={filtrados.reduce((sum, p) => sum + p.participaciones, 0)}
-              formato={num}
-            />
-            <StatTile
-              label={
-                actividadFiltrada ? 'Monto aprobado filtrado' : 'Monto aprobado'
-              }
-              value={
-                actividadFiltrada
-                  ? montoSeleccion
-                  : filtrados.reduce((sum, p) => sum + p.montoAprobadoBs, 0)
-              }
-              formato={bs}
-            />
+      {datos?.campania && (
+        <div aria-busy={actualizando}>
+          <section className={`${panel} mb-space-md flex flex-wrap items-end justify-between gap-space-md p-space-md`} aria-label="Sorteo">
+            <label className="flex min-w-60 flex-col gap-1.5 font-label-md text-label-md text-on-surface-variant">
+              Sorteo
+              <select aria-label="Sorteo" className={campo} value={datos.campania.id} onChange={(e) => cambiar('campania', e.target.value)}>
+                {datos.campanias.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}{c.estado ? ` · ${TEXTO_ESTADO[c.estado]}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="max-w-xl font-body-sm text-body-sm text-on-surface-variant">{datos.desempate}</p>
+          </section>
+
+          <Podio datos={datos} urlFicha={ficha} />
+
+          <div className="mb-space-md grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-space-md" aria-label="Resumen del sorteo">
+            <StatTile label="Participantes" value={datos.resumen.participantes} formato={num} />
+            <StatTile label="Puntos (participaciones)" value={datos.resumen.puntos} formato={num} />
+            <StatTile label="Monto aprobado" value={datos.resumen.montoBs} formato={bs} />
           </div>
-          {actividadFiltrada && (
-            <p className="mb-space-md text-body-sm text-on-surface-variant">
-              {comprasSeleccion.length} compras en el local y periodo
-              seleccionados. El monto incluye solo compras aprobadas. Los saldos
-              de los participantes corresponden a toda la campaña.
-            </p>
-          )}
-          <section
-            className={`${panel} overflow-hidden`}
-            aria-label="Filtros de participantes"
-          >
-            <div className="border-b border-outline-variant/40 p-space-md">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                    Ranking de participantes
-                  </h2>
-                  <p className="mt-0.5 font-body-sm text-body-sm text-on-surface-variant">
-                    Ordenado por{' '}
-                    {orden === 'puntos'
-                      ? 'puntos acumulados'
-                      : 'monto aprobado'}{' '}
-                    · {num(filtrados.length)} participantes
-                  </p>
+
+          <section className={`${panel} mb-space-md p-space-md`} aria-label="Buscar participantes">
+            <form ref={buscador} key={query} onSubmit={buscar} role="search" className="flex flex-col gap-1.5">
+              <label htmlFor="buscar-participante" className="font-label-md text-label-md text-on-surface-variant">
+                Buscar participante
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-on-surface-variant">
+                    <Icono nombre="search" />
+                  </span>
+                  <input id="buscar-participante" name="buscar" type="search" defaultValue={query}
+                    placeholder="Nombre, correo, celular o código" className={`${campo} w-full pl-10`} />
                 </div>
-                {tieneFiltros && (
-                  <button
-                    type="button"
-                    className="min-h-10 rounded px-2 text-body-sm text-primary hover:underline"
-                    onClick={limpiar}
-                  >
-                    Limpiar filtros
+                <button className={principal} type="submit">Buscar</button>
+                {query && (
+                  <button type="button" className="min-h-10 rounded px-2 text-body-sm text-primary hover:underline" onClick={limpiar}>
+                    Ver todos
                   </button>
                 )}
               </div>
-              <div className="mt-space-sm flex flex-col gap-space-sm xl:flex-row xl:items-end">
-                <form
-                  ref={buscador}
-                  key={query}
-                  onSubmit={buscar}
-                  role="search"
-                  className="flex min-w-0 flex-1 flex-col gap-1.5"
-                >
-                  <label
-                    htmlFor="buscar-participante"
-                    className="font-label-md text-label-md text-on-surface-variant"
-                  >
-                    Buscar participante
-                  </label>
-                  <div className="flex gap-2">
-                    <div className="relative min-w-0 flex-1">
-                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-on-surface-variant">
-                        <Icono nombre="search" />
-                      </span>
-                      <input
-                        id="buscar-participante"
-                        name="buscar"
-                        type="search"
-                        defaultValue={query}
-                        placeholder="Nombre, correo, celular o código"
-                        className={`${campo} w-full pl-10`}
-                      />
-                    </div>
-                    <button className={principal} type="submit">
-                      Buscar
-                    </button>
-                  </div>
-                </form>
-                <div className="grid grid-cols-1 gap-space-sm sm:grid-cols-2 xl:w-md">
-                  <label className="flex min-w-0 flex-col gap-1.5 font-label-md text-label-md text-on-surface-variant">
-                    Campaña
-                    <select
-                      aria-label="Campaña"
-                      className={`${campo} w-full`}
-                      value={campania}
-                      onChange={(e) => cambiar('campania', e.target.value)}
-                    >
-                      <option value="">Todas las campañas</option>
-                      {datos.campanias.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex min-w-0 flex-col gap-1.5 font-label-md text-label-md text-on-surface-variant">
-                    Ordenar por
-                    <select
-                      aria-label="Ordenar participantes"
-                      className={`${campo} w-full`}
-                      value={orden}
-                      onChange={(e) => cambiar('orden', e.target.value)}
-                    >
-                      <option value="puntos">Más puntos</option>
-                      <option value="monto">Mayor monto aprobado</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
-              <FiltrosActividad
-                key={JSON.stringify(filtros)}
-                valores={filtros}
-                locales={[
-                  ...new Set(
-                    datos.compras
-                      .filter((c) => !campania || c.campaniaId === campania)
-                      .map((c) => c.localNombre),
-                  ),
-                ].sort()}
-                aplicar={aplicarActividad}
-                limpiar={limpiar}
-              />
-              {query && (
-                <p
-                  className="mt-space-sm text-body-sm text-on-surface-variant"
-                  aria-live="polite"
-                >
-                  Resultados para{' '}
-                  <strong className="font-semibold text-on-surface">
-                    “{query}”
-                  </strong>
-                </p>
-              )}
-            </div>
+            </form>
+            {query && (
+              <p className="mt-space-sm text-body-sm text-on-surface-variant" aria-live="polite">
+                {num(datos.total)} resultado{datos.total === 1 ? '' : 's'} para <strong className="font-semibold text-on-surface">“{query}”</strong>.
+                El puesto es el de todo el sorteo.
+              </p>
+            )}
           </section>
-          <ListaParticipantes
-            participantes={filas}
-            pagina={pagina}
-            paginas={paginas}
-            orden={orden}
-            cambiarPagina={irPagina}
-            limpiarFiltros={limpiar}
-            urlFicha={ficha}
-          />
-        </>
+
+          {datos.resumen.participantes === 0 ? (
+            <Mensaje titulo="Aún nadie suma puntos en este sorteo">
+              Cuando un local apruebe la primera compra, el participante aparece aquí.
+            </Mensaje>
+          ) : (
+            <ListaParticipantes
+              participantes={datos.participantes}
+              pagina={datos.pagina}
+              paginas={datos.paginas}
+              total={datos.total}
+              cambiarPagina={irPagina}
+              limpiarFiltros={limpiar}
+              urlFicha={ficha}
+            />
+          )}
+        </div>
       )}
     </>
   )

@@ -32,5 +32,7 @@ urlpatterns = [
     path("admin/campanias/<int:pk>/", views.CampaniaAdminView.as_view(), name="sorteo-admin-campania"),
     path("admin/campanias/<int:pk>/<str:accion>/", views.CampaniaAccionView.as_view(),
          name="sorteo-admin-campania-accion"),
+    path("admin/participantes/", views.RankingAdminView.as_view(), name="sorteo-admin-ranking"),
+    path("admin/participantes/<int:pk>/", views.ParticipanteAdminView.as_view(), name="sorteo-admin-participante"),
     path("admin/pases/reintentar/", views.PasesReintentarView.as_view(), name="sorteo-admin-pases-reintentar"),
 ]

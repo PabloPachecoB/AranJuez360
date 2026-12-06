@@ -127,8 +127,11 @@ actualiza solo. Pruebas automáticas del contenido del pase y de que no lleva da
 Responsable: frontend admin + backend de fidelización. El menú ya está ordenado en
 `web/src/admin/components/AdminSidebar.tsx` (grupo «Fidelización»; las opciones en gris esperan su pantalla).
 
-**Ya hecho con datos de demostración** (`web/src/fidelizacion/administracion/`): lista de participantes, ficha con
-historial y visor del comprobante. En producción muestran «no disponible» hasta que exista la API.
+**Participantes y ranking — hecho (2026-12-06), con API real:** `/fidelizacion` sobre `/api/v1/sorteo/admin/participantes/`
+(solo `EsAdmin`; reglas en `backend/sorteo/ranking.py`). Ranking por campaña: más puntos primero; empate en puntos →
+quien compró más; mismo monto → quien llegó primero. El primero es el **ganador** cuando el sorteo está cerrado (con
+0 puntos nadie gana). Búsqueda con el puesto real, ficha con todas sus compras y foto del ticket (bajada con sesión).
+Pruebas: `sorteo/tests/test_ranking.py` y el paso del admin en `e2e/tests/compras-sorteo.spec.ts`.
 **Campañas — hecho (2026-12-06), con API real:** `/fidelizacion/campanias` (`CampaniasPage.tsx`) sobre
 `/api/v1/sorteo/admin/campanias/` (solo `EsAdmin`). Reglas en `backend/sorteo/campanias.py`, las mismas para el admin
 de Django: borrador editable → lanzar (pide cierre y fecha del sorteo; solo un sorteo en curso) → pausar/reanudar →
@@ -136,7 +139,7 @@ extender fechas (solo alargar, con motivo) → cerrar (con motivo si es antes de
 cierre se cierra solo (trabajador `sincronizar_pases`). Cada paso queda en `EventoCampania` y actualiza los pases.
 La pantalla muestra también el estado de las tarjetas Wallet (al día / en cola / con error, con «Reintentar»).
 Pruebas: `sorteo/tests/test_campanias_admin.py` y e2e `e2e/tests/campanias.spec.ts`.
-**Falta:** conectar Participantes a la API real (depende de T1) y la pantalla de Pases Wallet por cliente.
+**Falta:** la pantalla de Pases Wallet por cliente; en la ficha, bloquear/desbloquear y revocar código; OCR del ticket.
 Reglas: [`FIDELIZACION_EQUIPO.md`](FIDELIZACION_EQUIPO.md), sección «Admin del Paseo: participantes, ranking y
 comprobantes».
 
@@ -148,7 +151,7 @@ Menú (grupo «Fidelización», en este orden):
 
 | Opción | Ruta | Qué muestra / hace |
 |---|---|---|
-| Participantes y compras | `/fidelizacion` (existe, demo) | Arriba, resumen de la campaña (días para el sorteo, participantes, compras aprobadas/pendientes/rechazadas, Bs aprobados, top locales). Ranking por compras aprobadas **netas de devoluciones**. Ficha `/fidelizacion/participantes/:id`: primer nombre + contacto enmascarado, puntos, participaciones, historial, bloquear/desbloquear, revocar código. Comprobante `.../compras/:compraId`: foto ampliable, monto, número, quién y cuándo aprobó, auditoría; anular/devolver con motivo obligatorio |
+| Participantes y ranking | `/fidelizacion` (hecho: ranking, ganador, ficha y foto; faltan bloquear/revocar) | Arriba, resumen de la campaña (días para el sorteo, participantes, compras aprobadas/pendientes/rechazadas, Bs aprobados, top locales). Ranking por compras aprobadas **netas de devoluciones**. Ficha `/fidelizacion/participantes/:id`: primer nombre + contacto enmascarado, puntos, participaciones, historial, bloquear/desbloquear, revocar código. Comprobante `.../compras/:compraId`: foto ampliable, monto, número, quién y cuándo aprobó, auditoría; anular/devolver con motivo obligatorio |
 | Campañas del sorteo | `/fidelizacion/campanias` (hecho) | Ciclo completo del sorteo, historial de cambios y estado de las tarjetas Wallet; solo uno en curso |
 | Pases Wallet | `/fidelizacion/pases` | Estado de cada pase (Google/Apple): emitido, pendiente, error; reintentar pases en `ERROR` (usa la cola de T4) |
 | Paseo Points | `/monedas` | Lo actual, sin cambios |

@@ -14,7 +14,7 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, pase, services
+from . import campanias, canales, compras, pase, ranking, services
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
 from .permissions import EsCajaDelSorteo, EsTitular, PuedeDevolverCompra, PuedeResolverTarjeta
@@ -324,6 +324,25 @@ class CampaniaAccionView(_SinCache):
         else:
             campanias.cerrar(pk, request.user, d.get("motivo"))
         return Response(_panel_campanias())
+
+
+class RankingAdminView(_SinCache):
+    """Ranking de participantes de una campaña (más puntos primero). El primero es el ganador."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        p = request.query_params
+        return Response(ranking.ranking(p.get("campania"), p.get("q", "")[:80], p.get("pagina", 1)))
+
+
+class ParticipanteAdminView(_SinCache):
+    """Ficha de un participante en una campaña, con todas sus compras."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request, pk):
+        return Response(ranking.ficha(pk, request.query_params.get("campania")))
 
 
 class PasesReintentarView(_SinCache):

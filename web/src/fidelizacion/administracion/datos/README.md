@@ -1,21 +1,23 @@
 # Datos de la vista administrativa
 
-## Fuente actual
+## Fuente
 
-El proveedor `proveedor.ts` carga `datosDemo.ts` solo durante desarrollo local. Fuera de desarrollo responde que el servicio no está disponible; los datos ficticios no se usan como fallback silencioso ante errores de API.
+`proveedor.ts` lee el API real del sorteo (solo rol ADMIN), armado en `backend/sorteo/ranking.py`:
 
-## Consulta del ranking
+- `GET /api/v1/sorteo/admin/participantes/?campania=&q=&pagina=` — ranking de una campaña (por defecto la que está en
+  curso; si no hay, la última lanzada), 10 por página, con resumen de toda la campaña.
+- `GET /api/v1/sorteo/admin/participantes/<id>/?campania=` — ficha con todas sus compras (también las devueltas).
+- `GET /api/v1/sorteo/compras/<id>/foto/` — foto del ticket (carpeta privada; se baja con la sesión y se muestra como blob).
 
-La búsqueda se aplica al enviar el formulario y admite varias palabras, tildes y números de teléfono o códigos sin separadores. Campaña, orden y filtros se conservan en la URL; al cambiar un filtro se vuelve a la primera página.
+Ya no hay datos de ejemplo: si el API falla, la pantalla lo dice (no muestra datos ficticios).
 
-Local y fechas deben coincidir en una misma compra de la campaña del participante. El periodo incluye ambos extremos y acepta una sola fecha. Los rangos invertidos y las fechas inválidas se rechazan. Los saldos del ranking representan toda la campaña; el monto mostrado con filtros de local o fecha cuenta únicamente compras aprobadas que coinciden con esos filtros.
+## Ranking y ganador
+
+Gana quien tiene más puntos. Con los mismos puntos, quien compró más; con el mismo monto, quien llegó primero
+(su última compra aprobada es la más antigua). Solo cuentan las compras aprobadas de esa campaña. El puesto que se ve
+al buscar es el real de toda la campaña. El ganador es oficial cuando el sorteo está cerrado.
 
 ## Historial y comprobante
 
-El historial agrega su propio estado y usa parámetros `historial*`, separados de la búsqueda del ranking. Al regresar desde una ficha o comprobante se conserva la consulta de la lista.
-
-Los fixtures incluyen ejemplos de lectura OCR completada con texto, completada sin texto, en proceso y fallida. La imagen se dibuja localmente para la demostración; no hay una foto real ni procesamiento OCR. Los estados de compra de los fixtures tampoco implementan acciones reales para aprobar, rechazar o devolver.
-
-## Conectar el backend
-
-Reemplazar el contenido del proveedor por consultas reales manteniendo estados explícitos para datos disponibles, participante/comprobante no encontrados y servicio no disponible. Los filtros y contratos de API deben acordarse con backend; los fixtures no definen esos contratos ni reglas finales de estados.
+El historial filtra en el navegador las compras de la ficha (local, fechas y estado) con parámetros `historial*`,
+separados de la búsqueda del ranking. La lectura automática del ticket (OCR) todavía no existe: se muestra «pendiente».
