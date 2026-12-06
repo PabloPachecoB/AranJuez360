@@ -15,7 +15,7 @@ interface GrupoNavegacion {
 }
 
 const GRUPOS: GrupoNavegacion[] = [
-  { titulo: "Resumen", opciones: [{ label: "Dashboard", icono: "grid_view", to: "/" }] },
+  { titulo: "Resumen", opciones: [{ label: "Inicio", icono: "grid_view", to: "/" }] },
   {
     titulo: "Directorio",
     opciones: [

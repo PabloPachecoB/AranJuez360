@@ -241,7 +241,7 @@ function EscanearConSimulacion() {
 
   return (
     <div className="max-w-md mx-auto flex flex-col gap-space-lg">
-      <h1 className="font-headline-sm text-headline-sm text-primary">Fidelización (Wallet)</h1>
+      <h1 className="font-headline-sm text-headline-sm text-primary">Sorteo Paseo · registrar compra</h1>
 
       {paso === "buscar" && (
         <div className="flex flex-col gap-space-md">

@@ -6,7 +6,8 @@ test.describe('Acceso', () => {
   test('1.1 login con código lleva al panel del negocio', async ({ page }) => {
     await iniciarSesion(page, USUARIOS.negocio);
     await expect(page).toHaveURL(/\/productos/);
-    await expect(page.getByText('Café Aranjuez').first()).toBeVisible();
+    // El nombre del local en el encabezado (la tarjeta del menú con el mismo nombre solo se ve en el celular).
+    await expect(page.getByRole('heading', { name: 'Café Aranjuez' })).toBeVisible();
   });
 
   test('1.2 contraseña incorrecta muestra error', async ({ page }) => {

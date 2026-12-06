@@ -105,7 +105,7 @@ function Contenido() {
             <header className="cajero-barra">
               <div>
                 <strong>{usuario.empresa_nombre || "Mi negocio"}</strong>
-                <span className="muted"> · Fidelización (Wallet)</span>
+                <span className="muted"> · Sorteo Paseo</span>
               </div>
               <a className="btn ghost small" href="/">Volver a Caja</a>
             </header>
