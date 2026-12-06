@@ -7,7 +7,15 @@ from rest_framework.exceptions import ValidationError
 
 from . import campanias, pase, services
 from .errores import SorteoError
-from .models import Campania, CodigoTarjeta, CuentaFidelizacion, EventoAuditoria, EventoCampania, PaseWallet
+from .models import (
+    Campania,
+    CodigoTarjeta,
+    CompraSorteo,
+    CuentaFidelizacion,
+    EventoAuditoria,
+    EventoCampania,
+    PaseWallet,
+)
 from .texto import limpiar_nombre
 
 
@@ -187,6 +195,25 @@ class PaseWalletAdmin(admin.ModelAdmin):
     list_display = ("pase_id", "cuenta", "plataforma", "estado_sync", "sincronizado_en", "intentos")
     list_filter = ("plataforma", "estado_sync")
     readonly_fields = ("pase_id", "ultimo_error")
+
+
+@admin.register(CompraSorteo)
+class CompraSorteoAdmin(admin.ModelAdmin):
+    """Solo lectura: las compras las registra la caja y las devuelve la caja o el panel (con auditoría)."""
+
+    list_display = ("aprobada_en", "comprobante", "monto", "estado", "empresa", "cuenta", "campania", "aprobada_por")
+    list_filter = ("estado", "campania", "empresa")
+    search_fields = ("comprobante", "codigo_tarjeta")
+    list_select_related = ("empresa", "cuenta", "campania", "aprobada_por")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(EventoAuditoria)

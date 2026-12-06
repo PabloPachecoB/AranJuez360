@@ -136,6 +136,9 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "mediafiles"
+# Fotos de comprobantes del sorteo: fuera de MEDIA_ROOT (que se sirve en público). Solo se leen por la API,
+# con permiso (admin o el local de la compra). En el VPS van al volumen `datos` (deploy/docker-compose.yml).
+SORTEO_COMPROBANTES_DIR = env("SORTEO_COMPROBANTES_DIR", default=str(BASE_DIR / "privado" / "comprobantes"))
 # Windows no siempre registra .webp (los logos de paseoaranjuez.com): sin esto se sirven como octet-stream.
 mimetypes.add_type("image/webp", ".webp")
 
@@ -172,6 +175,7 @@ REST_FRAMEWORK = {
         "sorteo_envio": env("SORTEO_ENVIO_THROTTLE", default="60/min"),
         "sorteo_verificar": env("SORTEO_VERIFICAR_THROTTLE", default="120/min"),
         "sorteo_resolver": env("SORTEO_RESOLVER_THROTTLE", default="60/min"),  # por usuario de caja
+        "sorteo_compra": env("SORTEO_COMPRA_THROTTLE", default="30/min"),  # compras registradas por usuario de caja
         "sorteo_apple": env("SORTEO_APPLE_THROTTLE", default="300/min"),  # servicio de PassKit (iPhones)
     },
 }

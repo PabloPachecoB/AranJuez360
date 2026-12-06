@@ -3,8 +3,12 @@ export interface ClienteResuelto {
   nombreReducido: string;
 }
 
-/** "pendiente": la compra ya está aprobada y su pase de Wallet se actualizará en un reintento. */
-export type EstadoSincronizacion = "sincronizado" | "pendiente";
+/**
+ * Estado de la tarjeta Wallet del cliente tras la compra:
+ * "pendiente": la compra ya está aprobada; el pase se actualiza solo en unos minutos (trabajador en segundo plano).
+ * "sin_wallet": el cliente no guardó su tarjeta en Wallet; ve sus puntos en la web.
+ */
+export type EstadoWallet = "sincronizado" | "pendiente" | "sin_wallet";
 
 /** Falló la conexión: la compra puede haberse guardado o no, así que se reintenta con la misma clave. */
 export class ErrorRed extends Error {
@@ -14,13 +18,26 @@ export class ErrorRed extends Error {
   }
 }
 
+export interface ProgresoCliente {
+  puntos: number;
+  participaciones: number;
+  sobrante: string;
+  faltan: string;
+}
+
 export interface CompraRegistrada {
-  id: string;
+  id: number;
   codigo: string;
   nombreReducido: string;
-  /** Número de factura o ticket, tal como lo escribe el negocio (sin espacios sobrantes). */
+  /** Número de factura o ticket, en mayúsculas y sin espacios sobrantes (así lo guarda el servidor). */
   comprobante: string;
   monto: number;
   fecha: string;
-  estadoSincronizacion: EstadoSincronizacion;
+  estado: "APROBADA" | "DEVUELTA";
+  motivoDevolucion: string;
+  wallet: EstadoWallet;
+  /** Solo al registrarla: puntos del cliente en el sorteo en curso, calculados por el servidor. */
+  progreso?: ProgresoCliente;
+  /** La misma compra ya estaba registrada (reintento con la misma clave): no sumó de nuevo. */
+  yaRegistrada?: boolean;
 }

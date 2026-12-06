@@ -1,7 +1,7 @@
 import logging
 
 from django.conf import settings
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from rest_framework import status
@@ -14,15 +14,17 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, pase, services
+from . import campanias, canales, compras, pase, services
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
-from .permissions import EsTitular, PuedeResolverTarjeta
+from .permissions import EsCajaDelSorteo, EsTitular, PuedeDevolverCompra, PuedeResolverTarjeta
 from .red import LimiteSorteo, ip_cliente
 from .serializers import (
     AccionCampaniaSerializer,
     CampaniaSerializer,
+    CompraSerializer,
     DesafioSerializer,
+    DevolucionSerializer,
     RecuperarSerializer,
     RegistroSerializer,
     RevocarSerializer,
@@ -207,6 +209,56 @@ class ResolverView(_ConLimite):
                 "posibles_duplicados": services.posibles_duplicados(cuenta),
             })
         return Response(datos)
+
+
+# --- Caja del local: compras del sorteo ---------------------------------------------------------------
+
+class ComprasNegocioView(_ConLimite):
+    """GET: últimas compras del local (solo las suyas). POST: registra y aprueba una compra."""
+
+    permission_classes = [EsCajaDelSorteo]
+    throttle_scope = "sorteo_compra"
+
+    def get(self, request):
+        lista = compras.de_la_empresa(request.user)[:50]
+        return Response({"results": [compras.datos(c) for c in lista]})
+
+    def post(self, request):
+        entrada = CompraSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        compra, nueva = compras.registrar(request.user, **entrada.validated_data)
+        progreso = services.calcular_progreso(
+            services.total_aprobado(compra.cuenta, compra.campania), compra.campania.bs_por_punto)
+        return Response(
+            {**compras.datos(compra), "progreso": progreso, "ya_registrada": not nueva},
+            status=status.HTTP_201_CREATED if nueva else status.HTTP_200_OK,
+        )
+
+
+class DevolverCompraView(_SinCache):
+    """Devuelve una compra: deja de sumar. El local solo las suyas (otra empresa: 404); el admin, cualquiera."""
+
+    permission_classes = [PuedeDevolverCompra]
+
+    def post(self, request, pk):
+        entrada = DevolucionSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        compra = compras.devolver(request.user, pk, entrada.validated_data.get("motivo", ""))
+        return Response(compras.datos(compra))
+
+
+class FotoCompraView(_SinCache):
+    """Foto del ticket, solo para el admin o el local de la compra. Nunca hay una URL pública."""
+
+    permission_classes = [PuedeDevolverCompra]
+
+    def get(self, request, pk):
+        compra = compras.para_ver_foto(request.user, pk)
+        tipo = "image/png" if compra.foto.name.lower().endswith(".png") else "image/jpeg"
+        respuesta = FileResponse(compra.foto.open("rb"), content_type=tipo)
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        respuesta["Content-Disposition"] = "inline"
+        return respuesta
 
 
 # --- Panel del admin: campañas del sorteo y pases de Wallet ---------------------------------------------

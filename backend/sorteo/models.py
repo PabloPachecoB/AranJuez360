@@ -1,9 +1,15 @@
+import os
 import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.files.storage import FileSystemStorage
+from django.utils.deconstruct import deconstructible
+from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.db.models import Q
+
+from paseo_erp.validadores import validar_imagen_subida
 
 from .texto import correo_canonico, iniciales_apellidos
 
@@ -321,6 +327,89 @@ class EventoCampania(models.Model):
         return f"{self.get_tipo_display()} · {self.campania_id}"
 
 
+@deconstructible
+class AlmacenComprobantes(FileSystemStorage):
+    """Carpeta privada (no se sirve en /media): las fotos solo salen por la API, con permiso.
+
+    Lee la carpeta en cada uso (no al arrancar), para que cada entorno y cada prueba usen la suya.
+    """
+
+    @property
+    def base_location(self):
+        return settings.SORTEO_COMPROBANTES_DIR
+
+    @property
+    def location(self):
+        return os.path.abspath(self.base_location)
+
+    @property
+    def base_url(self):
+        return None
+
+
+def almacen_comprobantes():
+    return AlmacenComprobantes()
+
+
+def ruta_comprobante(compra, nombre):
+    """Nombre imposible de adivinar; la extensión ya viene validada (jpg/png)."""
+    extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else "jpg"
+    return f"{compra.empresa_id}/{uuid.uuid4().hex}.{extension}"
+
+
+class CompraSorteo(models.Model):
+    """Compra que un local verificó y aprobó para el sorteo. Suma solo en la campaña en la que se registró.
+
+    El negocio la aprueba al registrarla (revisa el ticket delante del cliente). Una devolución no la borra:
+    la marca DEVUELTA y deja de sumar, con quién y por qué. Montos siempre en Decimal.
+    """
+
+    class Estado(models.TextChoices):
+        APROBADA = "APROBADA", "Aprobada"
+        DEVUELTA = "DEVUELTA", "Devuelta"
+
+    cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.PROTECT, related_name="compras")
+    campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="compras")
+    empresa = models.ForeignKey("empresas.Empresa", on_delete=models.PROTECT, related_name="compras_sorteo")
+    # Código de tarjeta escaneado (opaco, sin datos de la persona): para el historial del local.
+    codigo_tarjeta = models.CharField(max_length=12)
+    # Número de factura o ticket en mayúsculas y sin espacios sobrantes: único dentro del local.
+    comprobante = models.CharField(max_length=40)
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    foto = models.ImageField(
+        upload_to=ruta_comprobante, storage=almacen_comprobantes, blank=True,
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"]), validar_imagen_subida],
+    )
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.APROBADA, db_index=True)
+    # La envía la caja: reintentar la misma compra (doble clic, corte de red) no la registra dos veces.
+    clave_idempotencia = models.UUIDField(unique=True)
+    aprobada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    aprobada_en = models.DateTimeField(auto_now_add=True)
+    devuelta_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    devuelta_en = models.DateTimeField(null=True, blank=True)
+    motivo_devolucion = models.CharField(max_length=250, blank=True)
+
+    class Meta:
+        ordering = ["-aprobada_en", "-pk"]
+        verbose_name = "compra del sorteo"
+        verbose_name_plural = "compras del sorteo"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["empresa", "comprobante"], name="sorteo_comprobante_unico_por_local",
+                violation_error_message="Ese comprobante ya fue registrado en este local.",
+            ),
+            models.CheckConstraint(check=Q(monto__gt=0), name="sorteo_compra_monto_positivo"),
+        ]
+        indexes = [models.Index(fields=["cuenta", "campania", "estado"], name="sorteo_compra_saldo_idx")]
+
+    def __str__(self):
+        return f"{self.comprobante} · Bs {self.monto} · {self.estado}"
+
+
 class EventoAuditoria(models.Model):
     class Tipo(models.TextChoices):
         REGISTRO = "REGISTRO", "Registro"
@@ -333,6 +422,8 @@ class EventoAuditoria(models.Model):
         RESOLUCION = "RESOLUCION", "Tarjeta consultada en caja"
         SESION_CERRADA = "SESION_CERRADA", "Sesión cerrada por el titular"
         ENVIOS_DESBLOQUEADOS = "ENVIOS_DESBLOQUEADOS", "Envíos de código desbloqueados"
+        COMPRA_APROBADA = "COMPRA_APROBADA", "Compra aprobada"
+        COMPRA_DEVUELTA = "COMPRA_DEVUELTA", "Compra devuelta"
 
     cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.CASCADE, related_name="eventos")
     tipo = models.CharField(max_length=20, choices=Tipo.choices)

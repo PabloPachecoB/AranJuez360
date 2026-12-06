@@ -10,6 +10,7 @@ venv/
 *.sqlite3-*
 agent_checkpoints.sqlite3*
 mediafiles/
+privado/
 staticfiles/
 
 # Node / frontends

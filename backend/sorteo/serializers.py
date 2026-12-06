@@ -1,6 +1,9 @@
 from decimal import Decimal
 
+from django.core.validators import FileExtensionValidator
 from rest_framework import serializers
+
+from paseo_erp.validadores import validar_imagen_subida
 
 from . import services
 from .models import DesafioContacto
@@ -102,6 +105,27 @@ class AccionCampaniaSerializer(serializers.Serializer):
     motivo = serializers.CharField(required=False, allow_blank=True, max_length=250)
     cierre = serializers.DateField(required=False, allow_null=True)
     fecha_sorteo = serializers.DateField(required=False, allow_null=True)
+
+
+class CompraSerializer(serializers.Serializer):
+    """Compra que registra la caja. El monto se valida en `compras` (Decimal, Bs con hasta 2 decimales)."""
+
+    codigo = serializers.CharField(max_length=20, error_messages={"blank": "Escanea la tarjeta del cliente."})
+    comprobante = serializers.CharField(max_length=40, error_messages={
+        "blank": "Escribe el número de factura o ticket.", "max_length": "El comprobante es demasiado largo."})
+    monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto del ticket."})
+    clave = serializers.UUIDField(error_messages={"invalid": "Clave de la compra no válida."})
+    # Foto del ticket: JPG o PNG, con los mismos topes de tamaño que toda imagen subida.
+    foto = serializers.ImageField(
+        required=False, allow_null=True,
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message="La foto debe ser JPG o PNG."),
+                    validar_imagen_subida],
+        error_messages={"invalid_image": "La foto no es una imagen válida. Toma otra."},
+    )
+
+
+class DevolucionSerializer(serializers.Serializer):
+    motivo = serializers.CharField(max_length=250, required=False, allow_blank=True)
 
 
 class RevocarSerializer(serializers.Serializer):

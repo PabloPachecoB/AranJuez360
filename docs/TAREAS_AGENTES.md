@@ -42,7 +42,17 @@ Cuando termines una tarea, marca `[x]`, agrega la rama/PR y actualiza este archi
 
 ## P1 — Funcionalidad que falta para lanzar
 
-### [ ] T1 — Registro y aprobación de compras (entrega 2)
+### [x] T1 — Registro y aprobación de compras (entrega 2)
+
+**Hecho (2026-12-06):** `CompraSorteo` (migración 0004) y reglas en `backend/sorteo/compras.py`.
+API: `POST/GET /api/v1/sorteo/negocio/compras/` (caja de un local activo, no oficinas), `POST compras/<id>/devolver/`
+(su local o el admin; motivo obligatorio; no en sorteos cerrados) y `GET compras/<id>/foto/` (foto en carpeta privada
+`SORTEO_COMPROBANTES_DIR`, nunca en `/media`). Solo suma con el sorteo **en curso** y hoy entre `inicio` y `cierre`
+(en pausa o fuera de fechas: 409 con mensaje para la caja). Idempotencia por `clave` (UUID de la caja) y comprobante
+único por local (restricción en la base). Tras aprobar o devolver, el pase queda PENDIENTE para `sincronizar_pases`.
+Pruebas: `sorteo/tests/test_compras.py` (21) y e2e `e2e/tests/compras-sorteo.spec.ts`.
+**Falta:** `pendientes` sigue en 0 (la caja aprueba al registrar, no hay compras «por revisar»), OCR del ticket y
+alertas de montos/frecuencia (entrega 3).
 
 Responsable: backend de fidelización. Rama: `feature/fidelizacion-backend`.
 Contrato y reglas: [`FIDELIZACION_EQUIPO.md`](FIDELIZACION_EQUIPO.md) (fila "2. Compra en el negocio").
@@ -69,7 +79,11 @@ Contrato y reglas: [`FIDELIZACION_EQUIPO.md`](FIDELIZACION_EQUIPO.md) (fila "2. 
 existen pruebas de: otra empresa recibe 403, compra duplicada concurrente cuenta una vez, devolución resta, y el pase
 recibe el estado nuevo.
 
-### [ ] T2 — Web del negocio: escanear y aprobar compras
+### [x] T2 — Web del negocio: escanear y aprobar compras
+
+**Hecho (2026-12-06):** `/fidelizacion/escanear` (`EscanearPage.tsx`) usa la API real (`negocio/api.ts`); se borró
+`datosSimulados.ts`. Muestra los puntos del cliente tras aprobar, el historial del local y permite devolver con motivo.
+El pase de Wallet ya no se «reintenta» desde la caja: se actualiza solo en segundo plano.
 
 Rama: `feature/fidelizacion-frontend`. Depende del contrato de T1 (pueden avanzar en paralelo con datos simulados,
 como `web/src/fidelizacion/simulacion.ts`).

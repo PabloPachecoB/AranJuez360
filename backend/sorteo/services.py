@@ -14,7 +14,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F, Q
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from . import canales
@@ -25,7 +25,15 @@ from .codigos import (
     nuevo_codigo_verificacion,
 )
 from .errores import SorteoError
-from .models import Campania, CodigoTarjeta, CuentaFidelizacion, DesafioContacto, EventoAuditoria, PaseWallet
+from .models import (
+    Campania,
+    CodigoTarjeta,
+    CompraSorteo,
+    CuentaFidelizacion,
+    DesafioContacto,
+    EventoAuditoria,
+    PaseWallet,
+)
 from .red import hash_ip
 from .texto import correo_canonico
 
@@ -421,8 +429,10 @@ def resolver_codigo(valor: str) -> CuentaFidelizacion:
 # --- progreso ---------------------------------------------------------------------------------
 
 def total_aprobado(cuenta: CuentaFidelizacion, campania: Campania) -> Decimal:
-    """Compras aprobadas netas de devoluciones. Aún no existe el registro de compras (entrega 2): 0."""
-    return Decimal("0")
+    """Compras aprobadas de esa campaña, sin las devueltas. Las de otros sorteos no cuentan."""
+    total = (CompraSorteo.objects.filter(cuenta=cuenta, campania=campania, estado=CompraSorteo.Estado.APROBADA)
+             .aggregate(t=Sum("monto"))["t"])
+    return total or Decimal("0")
 
 
 def calcular_progreso(total, bs_por_punto, pendientes: int = 0) -> dict:

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { resolverCodigo } from "./api";
-import { obtenerHistorialLocal, registrarCompra, sincronizarPase } from "./datosSimulados";
-import { ErrorRed, type ClienteResuelto, type CompraRegistrada } from "./tipos";
+import { devolverCompra, historialLocal, registrarCompra, resolverCodigo } from "./api";
+import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet } from "./tipos";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 
 type Paso = "buscar" | "formulario" | "confirmar" | "resultado";
@@ -58,40 +57,31 @@ const MENSAJES_CAMARA: Partial<Record<EstadoCamara, string>> = {
 /** Estados en los que volver a intentar puede funcionar (si el permiso está bloqueado, no). */
 const CAMARA_REINTENTABLE: EstadoCamara[] = ["sin-camara", "ocupada", "error"];
 
-/** Identifica un intento de compra. Usa getRandomValues porque randomUUID no existe en http:// (LAN). */
+/**
+ * Identifica un intento de compra (UUID: el servidor la usa para no registrarla dos veces).
+ * Usa getRandomValues porque randomUUID no existe en http:// (LAN).
+ */
 function nuevaClave(): string {
   const c = globalThis.crypto as Crypto | undefined;
   if (c?.randomUUID) return c.randomUUID();
-  if (c?.getRandomValues) {
-    return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-  }
-  return `k-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const bytes = c?.getRandomValues
+    ? c.getRandomValues(new Uint8Array(16))
+    : Uint8Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+const TEXTO_WALLET: Record<EstadoWallet, { texto: string; clase: string }> = {
+  sincronizado: { texto: "Tarjeta al día", clase: "text-secondary" },
+  pendiente: { texto: "La tarjeta Wallet se actualiza sola en unos minutos", clase: "text-on-surface-variant" },
+  sin_wallet: { texto: "El cliente ve sus puntos en su tarjeta web", clase: "text-on-surface-variant" },
+};
+
 /**
- * Escáner y aprobación de compras del Sorteo Paseo para NEGOCIO y CAJERO (issue
- * #45). La consulta del código es real (api.ts); registrar la compra sigue simulado
- * (falta el "Backend compartido de fidelización", sin asignar) — ver datosSimulados.ts.
- */
-/**
- * Mientras registrar compras siga simulado (falta el backend, T1), fuera de desarrollo no se ofrece:
- * un cajero vería «aprobada» una compra que nunca llega a la tarjeta del cliente.
+ * Escáner y aprobación de compras del Sorteo Paseo para NEGOCIO y CAJERO (issue #45).
+ * Todo es real (api.ts → backend/sorteo/compras.py): el servidor decide si la compra suma
+ * (sorteo en curso, dentro de sus fechas, comprobante no repetido en el local).
  */
 export function EscanearPage() {
-  if (!import.meta.env.DEV) {
-    return (
-      <section className="mx-auto max-w-xl rounded-xl bg-surface-container-low p-space-lg text-on-surface" role="status">
-        <h1 className="font-headline-sm text-headline-sm font-semibold">Registro de compras: muy pronto</h1>
-        <p className="mt-space-sm font-body-md text-body-md text-on-surface-variant">
-          Todavía no se pueden registrar compras del Sorteo Paseo desde aquí. Te avisaremos cuando esté habilitado.
-        </p>
-      </section>
-    );
-  }
-  return <EscanearConSimulacion />;
-}
-
-function EscanearConSimulacion() {
   const [paso, setPaso] = useState<Paso>("buscar");
   const [modoEntrada, setModoEntrada] = useState<"camara" | "manual">("camara");
   const [codigoManual, setCodigoManual] = useState("");
@@ -109,10 +99,13 @@ function EscanearConSimulacion() {
   const [errorRegistro, setErrorRegistro] = useState<string | null>(null);
   // Si el fallo fue de red, la compra pudo guardarse: se reintenta con la misma clave, sin duplicar.
   const [fallaDeRed, setFallaDeRed] = useState(false);
-  const [sincronizando, setSincronizando] = useState<string | null>(null);
-  const [errorSincronizacion, setErrorSincronizacion] = useState<string | null>(null);
   const [resultado, setResultado] = useState<CompraRegistrada | null>(null);
   const [historial, setHistorial] = useState<CompraRegistrada[]>([]);
+  const [errorHistorial, setErrorHistorial] = useState<string | null>(null);
+  // Devolución: qué compra se está devolviendo, con su motivo.
+  const [devolviendo, setDevolviendo] = useState<number | null>(null);
+  const [motivoDevolucion, setMotivoDevolucion] = useState("");
+  const [enviandoDevolucion, setEnviandoDevolucion] = useState(false);
 
   const yaDetectado = useRef(false);
   const rechazado = useRef<{ valor: string; hasta: number }>({ valor: "", hasta: 0 });
@@ -150,12 +143,40 @@ function EscanearConSimulacion() {
     },
   );
 
+  // Al volver a «buscar» se recarga el historial del local (incluye la compra recién aprobada).
   useEffect(() => {
-    if (paso === "buscar") {
-      yaDetectado.current = false;
-      setHistorial(obtenerHistorialLocal());
-    }
+    if (paso !== "buscar") return;
+    yaDetectado.current = false;
+    let vigente = true;
+    historialLocal()
+      .then((lista) => {
+        if (!vigente) return;
+        setHistorial(lista);
+        setErrorHistorial(null);
+      })
+      .catch((err: unknown) => {
+        if (vigente) setErrorHistorial(err instanceof Error ? err.message : "No se pudo cargar el historial.");
+      });
+    return () => {
+      vigente = false;
+    };
   }, [paso]);
+
+  async function confirmarDevolucion(id: number) {
+    if (enviandoDevolucion) return;
+    setEnviandoDevolucion(true);
+    setErrorHistorial(null);
+    try {
+      const devuelta = await devolverCompra(id, motivoDevolucion.trim());
+      setHistorial((h) => h.map((c) => (c.id === id ? devuelta : c)));
+      setDevolviendo(null);
+      setMotivoDevolucion("");
+    } catch (err) {
+      setErrorHistorial(err instanceof Error ? err.message : "No se pudo devolver la compra.");
+    } finally {
+      setEnviandoDevolucion(false);
+    }
+  }
 
   useEffect(() => {
     return () => {
@@ -174,25 +195,8 @@ function EscanearConSimulacion() {
     setErrorFoto(null);
     setErrorRegistro(null);
     setFallaDeRed(false);
-    setErrorSincronizacion(null);
     setResultado(null);
     claveCompra.current = nuevaClave();
-  }
-
-  // Reintenta actualizar el pase de Wallet de una compra ya aprobada (no la registra otra vez).
-  async function reintentarSincronizacion(id: string) {
-    if (sincronizando) return;
-    setSincronizando(id);
-    setErrorSincronizacion(null);
-    try {
-      const actualizada = await sincronizarPase(id);
-      setHistorial(obtenerHistorialLocal());
-      setResultado((r) => (r && r.id === id ? actualizada : r));
-    } catch (err) {
-      setErrorSincronizacion(err instanceof Error ? err.message : "No se pudo actualizar el pase. Inténtalo de nuevo.");
-    } finally {
-      setSincronizando(null);
-    }
   }
 
   // Elegir una foto: solo JPG o PNG de hasta 5 MB. Si no cumple, no se guarda y se avisa.
@@ -220,15 +224,14 @@ function EscanearConSimulacion() {
     setErrorRegistro(null);
     setFallaDeRed(false);
     try {
-      const compra = await registrarCompra(
-        cliente.codigo,
-        cliente.nombreReducido,
-        comprobante.trim(),
-        montoAnalizado.valor,
-        claveCompra.current,
-      );
+      const compra = await registrarCompra({
+        codigo: cliente.codigo,
+        comprobante: comprobante.trim(),
+        monto: montoAnalizado.valor.toFixed(2),
+        clave: claveCompra.current,
+        foto,
+      });
       setResultado(compra);
-      setHistorial(obtenerHistorialLocal());
       setPaso("resultado");
     } catch (err) {
       setErrorRegistro(err instanceof Error ? err.message : "No se pudo registrar la compra.");
@@ -321,47 +324,88 @@ function EscanearConSimulacion() {
           )}
           {errorBusqueda && <p className="font-body-sm text-body-sm text-error text-center">{errorBusqueda}</p>}
 
+          {errorHistorial && <p role="alert" className={mensajeError}>{errorHistorial}</p>}
           {historial.length > 0 && (
-            <div className="flex flex-col gap-2 mt-space-md">
+            <section aria-label="Historial de este local" className="flex flex-col gap-2 mt-space-md">
               <h2 className="font-label-md text-label-md text-on-surface-variant uppercase">
                 Historial de este local
               </h2>
-              {errorSincronizacion && <p role="alert" className={mensajeError}>{errorSincronizacion}</p>}
               {historial.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-center justify-between p-space-sm bg-surface-container-low rounded-lg"
-                >
-                  <div>
-                    <p className="font-body-sm text-body-sm text-on-surface">{c.nombreReducido}</p>
-                    <p className="font-body-sm text-body-sm text-on-surface-variant break-all">
-                      Comprobante: {c.comprobante}
-                    </p>
-                    <p className="font-body-sm text-body-sm text-on-surface-variant">
-                      {new Date(c.fecha).toLocaleString("es-BO")}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-label-md text-label-md text-on-surface">{formatearMonto(c.monto)}</p>
-                    {c.estadoSincronizacion === "sincronizado" ? (
-                      <p className="font-body-sm text-body-sm text-secondary">Sincronizado</p>
-                    ) : (
-                      <>
-                        <p className="font-body-sm text-body-sm text-tertiary font-semibold">Pendiente de sincronizar</p>
+                <div key={c.id} className="flex flex-col gap-2 p-space-sm bg-surface-container-low rounded-lg">
+                  <div className="flex items-start justify-between gap-space-sm">
+                    <div className="min-w-0">
+                      <p className="font-body-sm text-body-sm text-on-surface">{c.nombreReducido}</p>
+                      <p className="font-body-sm text-body-sm text-on-surface-variant break-all">
+                        Comprobante: {c.comprobante}
+                      </p>
+                      <p className="font-body-sm text-body-sm text-on-surface-variant">
+                        {new Date(c.fecha).toLocaleString("es-BO")}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className={`font-label-md text-label-md ${c.estado === "DEVUELTA" ? "text-on-surface-variant line-through" : "text-on-surface"}`}>
+                        {formatearMonto(c.monto)}
+                      </p>
+                      {c.estado === "DEVUELTA" ? (
+                        <p className="font-body-sm text-body-sm text-error font-semibold">Devuelta</p>
+                      ) : (
                         <button
                           type="button"
-                          onClick={() => reintentarSincronizacion(c.id)}
-                          disabled={sincronizando !== null}
-                          className="font-label-md text-label-md text-primary underline disabled:opacity-60"
+                          onClick={() => {
+                            setDevolviendo(c.id);
+                            setMotivoDevolucion("");
+                          }}
+                          className="min-h-10 font-label-md text-label-md text-primary underline"
                         >
-                          {sincronizando === c.id ? "Reintentando..." : "Reintentar"}
+                          Devolver
                         </button>
-                      </>
-                    )}
+                      )}
+                    </div>
                   </div>
+                  {c.estado === "DEVUELTA" && c.motivoDevolucion && (
+                    <p className="font-body-sm text-body-sm text-on-surface-variant">Motivo: {c.motivoDevolucion}</p>
+                  )}
+                  {devolviendo === c.id && (
+                    <form
+                      className="flex flex-col gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        confirmarDevolucion(c.id);
+                      }}
+                    >
+                      <label className={labelClase}>
+                        Motivo de la devolución
+                        <input
+                          className={inputClase}
+                          required
+                          minLength={5}
+                          maxLength={250}
+                          autoFocus
+                          placeholder="Ej.: el cliente devolvió el producto"
+                          value={motivoDevolucion}
+                          onChange={(e) => setMotivoDevolucion(e.target.value)}
+                        />
+                      </label>
+                      <p className="font-body-sm text-body-sm text-on-surface-variant">
+                        La compra deja de sumar puntos al cliente. Queda en el historial.
+                      </p>
+                      <div className="flex gap-space-sm">
+                        <button type="button" onClick={() => setDevolviendo(null)} className={botonSecundario}>
+                          Cancelar
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={enviandoDevolucion || motivoDevolucion.trim().length < 5}
+                          className={botonPrimario}
+                        >
+                          {enviandoDevolucion ? "Devolviendo..." : "Confirmar devolución"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               ))}
-            </div>
+            </section>
           )}
         </div>
       )}
@@ -502,32 +546,31 @@ function EscanearConSimulacion() {
           <span aria-hidden="true" className="material-symbols-outlined text-primary text-[48px]">
             check_circle
           </span>
-          <p className="font-headline-sm text-headline-sm text-on-surface">Compra aprobada</p>
+          <p className="font-headline-sm text-headline-sm text-on-surface">
+            {resultado.yaRegistrada ? "Esta compra ya estaba aprobada" : "Compra aprobada"}
+          </p>
           <p className="font-body-md text-body-md text-on-surface-variant">
             {resultado.nombreReducido} — {formatearMonto(resultado.monto)}
           </p>
           <p className="font-body-sm text-body-sm text-on-surface-variant break-all">
             Comprobante: {resultado.comprobante}
           </p>
-          {resultado.estadoSincronizacion === "sincronizado" ? (
-            <p className="font-body-sm text-body-sm text-secondary">Pase sincronizado</p>
-          ) : (
-            <div className="flex flex-col items-center gap-2 p-space-sm bg-tertiary-fixed text-on-tertiary-fixed rounded-lg">
-              <p className="font-body-sm text-body-sm font-semibold">Pase pendiente de sincronizar</p>
-              <p className="font-body-sm text-body-sm">
-                La compra quedó aprobada y no se perdió. Falta actualizar la tarjeta de Wallet del cliente.
+          {resultado.yaRegistrada && (
+            <p className="font-body-sm text-body-sm text-on-surface-variant">No se sumó dos veces.</p>
+          )}
+          {resultado.progreso && (
+            <div className="w-full p-space-md bg-tertiary-fixed text-on-tertiary-fixed rounded-lg" role="status">
+              <p className="font-headline-sm text-headline-sm">
+                {resultado.progreso.puntos} punto{resultado.progreso.puntos === 1 ? "" : "s"} en este sorteo
               </p>
-              {errorSincronizacion && <p role="alert" className={mensajeError}>{errorSincronizacion}</p>}
-              <button
-                type="button"
-                onClick={() => reintentarSincronizacion(resultado.id)}
-                disabled={sincronizando !== null}
-                className="font-label-md text-label-md underline disabled:opacity-60"
-              >
-                {sincronizando === resultado.id ? "Reintentando..." : "Reintentar sincronización"}
-              </button>
+              <p className="font-body-sm text-body-sm">
+                Le faltan Bs {Number(resultado.progreso.faltan).toLocaleString("es-BO")} para el siguiente punto.
+              </p>
             </div>
           )}
+          <p className={`font-body-sm text-body-sm ${TEXTO_WALLET[resultado.wallet].clase}`}>
+            {TEXTO_WALLET[resultado.wallet].texto}
+          </p>
           <button type="button" onClick={reiniciar} className={botonPrimario}>
             Registrar otra compra
           </button>
