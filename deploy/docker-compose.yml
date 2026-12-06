@@ -35,6 +35,23 @@ services:
       db:
         condition: service_healthy
 
+  # Trabajador de Wallet: al lanzar, pausar o cerrar un sorteo actualiza todos los pases por lotes,
+  # fuera de las peticiones web. Misma imagen y secretos que el backend; sin puertos.
+  wallet:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    command: ["python", "manage.py", "sincronizar_pases", "--continuo"]
+    volumes:
+      - ./secretos:/app/secretos:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+
   web:
     build: ../web
     restart: unless-stopped

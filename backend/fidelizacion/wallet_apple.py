@@ -174,6 +174,8 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
                   "es 1 punto y 1 participación; lo que sobra se guarda para la siguiente compra."},
         {"key": "codigo", "label": "Tu código", "value": estado.codigo},
     ]
+    if estado.aviso:
+        reverso.insert(0, {"key": "aviso", "label": "Aviso", "value": estado.aviso})
     if cfg.sitio_url:
         reverso.append({"key": "sitio", "label": "Paseo Aranjuez", "value": cfg.sitio_url})
     if cfg.reglas_url:
@@ -187,7 +189,8 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
         "secondaryFields": [
             {"key": "faltan", "label": "Te faltan", "value": f"Bs {estado.faltan_bs}"},
             {"key": "pendientes", "label": "Pendientes", "value": pendientes},
-            {"key": "sorteo", "label": "Sorteo", "value": estado.fecha_sorteo},
+            # Al cerrar o lanzar un sorteo el iPhone avisa en la pantalla bloqueada («Sorteo: Terminado»).
+            {"key": "sorteo", "label": "Sorteo", "value": estado.fecha_sorteo, "changeMessage": "Sorteo: %@"},
         ],
         "backFields": reverso,
     }

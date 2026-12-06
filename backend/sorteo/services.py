@@ -42,6 +42,14 @@ def campania_activa() -> Campania | None:
     return Campania.objects.filter(estado=Campania.Estado.ACTIVA).first()
 
 
+def campania_del_pase() -> Campania | None:
+    """La campaña que muestra el pase: la activa o, entre sorteos, la última lanzada (en pausa o terminada)."""
+    return campania_activa() or (
+        Campania.objects.exclude(estado=Campania.Estado.BORRADOR)
+        .order_by(F("lanzada_en").desc(nulls_last=True), "-creada_en", "-pk").first()
+    )
+
+
 def normalizar_correo(valor: str) -> str | None:
     """Correo en minúsculas, con dominio de internet (sin «localhost» ni direcciones IP entre corchetes)."""
     correo = (valor or "").strip().lower()

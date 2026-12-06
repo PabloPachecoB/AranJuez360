@@ -302,6 +302,18 @@ antiguas (la auditoría de registro, verificación y revocación se conserva):
 sudo docker compose -f docker-compose.yml exec -T backend python manage.py limpiar_sorteo
 ```
 
+### Cambio de sorteo y pases de Wallet
+
+El servicio `wallet` (sube con `docker compose up -d`) actualiza los pases en segundo plano. Al lanzar, pausar o
+cerrar una campaña en `/admin/` → Sorteo Paseo → Campañas, los pases quedan marcados y se actualizan en los minutos
+siguientes: entre sorteos muestran «Terminado» con los puntos finales; al lanzar el siguiente, 0 puntos con la regla
+nueva. Las reglas de una campaña lanzada no cambian: para otro valor de Bs por punto se crea una campaña nueva.
+
+```bash
+sudo docker compose -f docker-compose.yml logs -f wallet                                        # ver el avance
+sudo docker compose -f docker-compose.yml exec wallet python manage.py sincronizar_pases --reintentar-errores
+```
+
 ### Quien quedó bloqueado por pedir demasiados códigos
 
 Si alguien pidió códigos a nombre de otra persona y esta ya no puede pedir el suyo («Pediste demasiados códigos

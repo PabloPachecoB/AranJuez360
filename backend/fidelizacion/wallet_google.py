@@ -104,6 +104,8 @@ class EstadoTarjeta:
     bs_por_punto: str = "200"
     # False si la cuenta está bloqueada: el pase se publica INACTIVE para que no parezca una tarjeta válida.
     activo: bool = True
+    # Mensaje para el cliente cuando el sorteo no está activo (en pausa o terminado). Vacío si está activo.
+    aviso: str = ""
 
     @property
     def id_pase(self) -> str:
@@ -229,6 +231,8 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
         ],
         "barcode": {"type": "QR_CODE", "value": estado.codigo, "alternateText": estado.codigo},
     }
+    if estado.aviso:
+        objeto["textModulesData"].insert(0, {"id": "aviso", "header": "Aviso", "body": estado.aviso})
     nombre = (estado.primer_nombre or "").strip().split(" ")[0]
     if nombre:
         objeto["accountName"] = nombre

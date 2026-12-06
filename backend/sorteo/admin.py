@@ -29,15 +29,24 @@ class CampaniaAdmin(admin.ModelAdmin):
             except IntegrityError:
                 self.message_user(request, "Ya hay otra campaña activa: páusala o ciérrala primero.", messages.ERROR)
                 return
-        self.message_user(request, "Campaña lanzada.", messages.SUCCESS)
+        self._actualizar_pases(request, "Campaña lanzada.")
 
     @admin.action(description="Pausar (deja de registrar compras nuevas)")
     def pausar(self, request, queryset):
-        queryset.filter(estado=Campania.Estado.ACTIVA).update(estado=Campania.Estado.PAUSADA)
+        if queryset.filter(estado=Campania.Estado.ACTIVA).update(estado=Campania.Estado.PAUSADA):
+            self._actualizar_pases(request, "Campaña en pausa.")
 
     @admin.action(description="Cerrar campaña")
     def cerrar(self, request, queryset):
-        queryset.exclude(estado=Campania.Estado.CERRADA).update(estado=Campania.Estado.CERRADA)
+        if queryset.exclude(estado=Campania.Estado.CERRADA).update(estado=Campania.Estado.CERRADA):
+            self._actualizar_pases(request, "Campaña cerrada.")
+
+    def _actualizar_pases(self, request, mensaje):
+        """El cambio de sorteo se ve en todos los pases: se marcan y el trabajador los actualiza por lotes."""
+        total = pase.marcar_pases_pendientes()
+        self.message_user(
+            request, f"{mensaje} {total} pase(s) de Wallet se actualizarán en los próximos minutos.", messages.SUCCESS,
+        )
 
 
 class CodigoInline(admin.TabularInline):

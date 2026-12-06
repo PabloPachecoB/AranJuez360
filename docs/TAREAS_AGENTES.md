@@ -53,10 +53,14 @@ Contrato y reglas: [`FIDELIZACION_EQUIPO.md`](FIDELIZACION_EQUIPO.md) (fila "2. 
   **de su propia empresa**.
 - `total_aprobado()` suma compras aprobadas menos devoluciones; `calcular_progreso(..., pendientes=N)` recibe las
   pendientes reales (hoy siempre 0).
+- **Cada compra queda ligada a su campaña** (la activa al registrarla) y `total_aprobado(cuenta, campania)` filtra
+  por esa campaña. Así, al lanzar el sorteo siguiente (p. ej. Bs 500 = 1 punto) todos empiezan en 0 y el sobrante no
+  pasa de un sorteo a otro; las compras viejas quedan para la auditoría. Sin campaña activa no se registran compras.
 - Idempotencia: la misma compra (mismo comprobante + empresa) no se cuenta dos veces, ni con dos clics simultáneos
   (`transaction.atomic` + `select_for_update` o restricción única).
-- Tras aprobar, actualizar el pase de Google **fuera de la petición** (ver T4); si falla, el pase queda en `ERROR`
-  y se reintenta — la compra no se pierde.
+- Tras aprobar, actualizar el pase **fuera de la petición**: marcar el pase de la cuenta como `PENDIENTE` y dejar que
+  lo publique el trabajador `sincronizar_pases` (ver T4); si falla, el pase queda en `ERROR` y se reintenta — la
+  compra no se pierde.
 - Auditoría: cada aprobación/rechazo/devolución crea un `EventoAuditoria`.
 
 **Terminado cuando:** Bs 150 + Bs 80 aprobados dan 1 punto, 1 participación y Bs 30 de sobrante (prueba automática);
@@ -146,10 +150,17 @@ las rutas admin; e2e de Playwright cubre recorrer las 5 opciones del menú.
 
 ### [ ] T4 — Cola en segundo plano para actualizar pases
 
-- Hoy el pase se publica dentro de la petición (con tope de 12 s). Con compras (T1) habrá miles de actualizaciones:
-  deben ir a una cola (Celery/RQ con Redis, o tabla de pendientes + comando periódico) con reintentos y respeto de
-  los 429 de Google. `PaseWallet.estado_sync` ya tiene `PENDIENTE`/`ERROR` para esto.
-- Comando de gestión para reintentar pases en `ERROR`.
+**Base hecha (2026-12-06):** tabla de pendientes + trabajador. Lanzar, pausar o cerrar una campaña en el admin marca
+todos los pases emitidos como `PENDIENTE` (`pase.marcar_pases_pendientes`) sin llamar a Google en la petición; el
+servicio `wallet` del `docker-compose` corre `python manage.py sincronizar_pases --continuo` y los publica por lotes
+(Google: se vuelve a publicar; Apple: aviso push al iPhone). Entre sorteos el pase no se borra: muestra
+«Terminado»/«En pausa» con un aviso y los puntos finales; al lanzar el siguiente pasa a 0 con la regla nueva.
+`--reintentar-errores` vuelve a la cola los pases en `ERROR`. Pruebas: `sorteo/tests/test_cambio_sorteo.py`.
+
+**Falta:**
+- Hoy el pase de una sola cuenta (crear la tarjeta, revocar, bloquear) aún se publica dentro de la petición (tope de
+  12 s). Con compras (T1) esas actualizaciones también deben ir a la cola, y la cola debe respetar los 429 de Google
+  (esperar y seguir, no marcar ERROR de inmediato).
 
 **Terminado cuando:** aprobar una compra responde sin llamar a Google, y una prueba demuestra que el pase pendiente
 se publica después y que un fallo se reintenta.
