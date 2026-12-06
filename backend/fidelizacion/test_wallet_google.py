@@ -273,3 +273,54 @@ class BannerProgresoTests(SimpleTestCase):
         from .wallet_banner import generar_banner
         with self.assertRaises(ValueError):
             generar_banner(1, 10, monto_por_punto=0)
+
+
+class BannerPorClienteTests(SimpleTestCase):
+    """El pase de cada cliente lleva su banner de progreso servido por el backend."""
+
+    BASE = "https://ejemplo.bo/api/v1/sorteo-paseo/wallet/banner"
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        llave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        pem = llave.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                  serialization.NoEncryption()).decode()
+        cls.dir = tempfile.TemporaryDirectory()
+        ruta = Path(cls.dir.name) / "llave.json"
+        ruta.write_text(json.dumps({"client_email": "prueba@proyecto.iam.gserviceaccount.com",
+                                    "private_key": pem}), encoding="utf-8")
+        cls.entorno = {"GOOGLE_WALLET_ISSUER_ID": "3388000000000000000",
+                       "GOOGLE_WALLET_KEY_PATH": str(ruta),
+                       "GOOGLE_WALLET_LOGO_URL": "https://ejemplo.bo/logo.png"}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+        super().tearDownClass()
+
+    def test_sin_base_no_pone_banner_propio(self):
+        self.assertNotIn("heroImage", objeto_lealtad(cargar_config(self.entorno), ESTADO))
+
+    def test_base_debe_ser_https(self):
+        with self.assertRaises(WalletNoConfigurado):
+            cargar_config({**self.entorno, "GOOGLE_WALLET_BANNER_BASE_URL": "http://ejemplo.bo/b"})
+
+    def test_pase_lleva_banner_firmado_sin_datos_del_cliente(self):
+        cfg = cargar_config({**self.entorno, "GOOGLE_WALLET_BANNER_BASE_URL": self.BASE + "/"})
+        url = objeto_lealtad(cfg, ESTADO)["heroImage"]["sourceUri"]["uri"]
+        self.assertTrue(url.startswith(self.BASE + "/") and url.endswith(".png"))
+        self.assertNotIn("PA-TEST01", url)
+
+    def test_vista_sirve_el_png_del_estado(self):
+        from .wallet_banner import firmar_banner
+        token = firmar_banner(6, 70, 6, "20 dic")
+        r = self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{token}.png")
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
+        self.assertTrue(r.content.startswith(b"\x89PNG"))
+
+    def test_vista_rechaza_token_alterado(self):
+        from .wallet_banner import firmar_banner
+        token = firmar_banner(6, 70, 6, "20 dic")
+        r = self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{token[:-2]}xx.png")
+        self.assertEqual(r.status_code, 404)
