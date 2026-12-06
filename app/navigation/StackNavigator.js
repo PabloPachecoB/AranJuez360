@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { COLORS } from "../constants/colors";
 import { useUserContext } from "../context/UserContext";
 import AsistenteScreen from "../screens/AsistenteScreen";
+import BeneficiosScreen from "../screens/BeneficiosScreen";
 import BilleteraScreen from "../screens/BilleteraScreen";
 import DesbloqueoScreen from "../screens/DesbloqueoScreen";
 import ComerScreen from "../screens/ComerScreen";
@@ -12,6 +13,7 @@ import EmpresaScreen from "../screens/EmpresaScreen";
 import EscanearScreen from "../screens/EscanearScreen";
 import HomeScreen from "../screens/HomeScreen";
 import LoginScreen from "../screens/LoginScreen";
+import MovimientosScreen from "../screens/MovimientosScreen";
 import OficinasScreen from "../screens/OficinasScreen";
 import PorteriaScreen from "../screens/PorteriaScreen";
 import RegistroScreen from "../screens/RegistroScreen";
@@ -46,6 +48,8 @@ export default function StackNavigator() {
           <Stack.Screen name="Empresa" component={EmpresaScreen} />
           <Stack.Screen name="Comer" component={ComerScreen} />
           <Stack.Screen name="Billetera" component={BilleteraScreen} />
+          <Stack.Screen name="Movimientos" component={MovimientosScreen} />
+          <Stack.Screen name="Beneficios" component={BeneficiosScreen} />
         </>
       ) : estado === "bloqueado" ? (
         <Stack.Screen name="Desbloqueo" component={DesbloqueoScreen} />

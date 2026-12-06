@@ -60,7 +60,7 @@ const TABS = [
   { icono: "film-outline", texto: "Diversión", ruta: "Diversion" },
   { icono: "jarvis", texto: "Jarvis" },
   { icono: "scan-outline", texto: "Mi QR", ruta: "Escanear" },
-  { icono: "star-outline", texto: "Beneficios", seccion: "monedas" },
+  { icono: "star-outline", texto: "Beneficios", ruta: "Beneficios" },
 ];
 
 const bs = (valor) => `Bs ${Number(valor).toLocaleString("es-BO", { maximumFractionDigits: 2 })}`;
@@ -151,9 +151,11 @@ export default function HomeScreen({ navigation }) {
     }
   }, []);
 
+  // Al volver al Inicio (p. ej. después de canjear) se actualiza el saldo.
+  useFocusEffect(useCallback(() => { cargarMonedero(); }, [cargarMonedero]));
+
   useEffect(() => {
     cargarRestaurantes();
-    cargarMonedero();
     cargarOfertas();
     cargarDiversion();
   }, [cargarMonedero, cargarOfertas, cargarDiversion]);
@@ -197,7 +199,6 @@ export default function HomeScreen({ navigation }) {
   const tocarTab = (tab) => {
     if (tab.icono === "jarvis") abrirModoVoz();
     else if (tab.ruta) navigation.navigate(tab.ruta);
-    else if (tab.seccion === "monedas") irAMonedas();
     else if (!tab.activo) Alert.alert(tab.texto, "Esta sección estará disponible pronto.");
   };
 
@@ -513,6 +514,11 @@ export default function HomeScreen({ navigation }) {
         ) : (
           <View style={styles.monedero}>
             <Monedero datos={monedero ?? { saldo }} />
+            <TouchableOpacity style={styles.historial} onPress={() => navigation.navigate("Movimientos")}>
+              <Ionicons name="time-outline" size={18} color={STITCH.primary} />
+              <Text style={styles.historialTexto}>Ver mis movimientos</Text>
+              <Ionicons name="chevron-forward" size={16} color={STITCH.primary} />
+            </TouchableOpacity>
           </View>
         )}
       </ScrollView>
@@ -651,6 +657,8 @@ const styles = StyleSheet.create({
   explorarTextoActivo: { color: STITCH.white },
 
   monedero: { marginTop: 12 },
+  historial: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12 },
+  historialTexto: { color: STITCH.primary, fontFamily: FUENTES.textoFuerte, fontSize: 14 },
   procFondo: { flex: 1, backgroundColor: "rgba(0,20,35,0.55)", justifyContent: "center", padding: 20 },
   procTarjeta: { backgroundColor: STITCH.white, borderRadius: 20, padding: 20 },
   procTitulo: { color: STITCH.primary, fontFamily: FUENTES.titulo, fontSize: 20 },

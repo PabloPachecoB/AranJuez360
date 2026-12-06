@@ -12,7 +12,8 @@ async function get(url) {
 /** { saldo, recompensas_disponibles, siguiente: { nombre, faltan_puntos, progreso } | null } (solo monedas, sin Bs) */
 export const getMonedero = () => get("/puntos/monedero/");
 export const getRecompensas = () => get("/puntos/recompensas/");
-export const getMovimientos = () => get("/puntos/movimientos/");
+/** Página del historial: { count, next, results: [{ id, tipo, puntos, descripcion, empresa_nombre, creado_en }] } */
+export const getMovimientos = (pagina = 1) => get(`/puntos/movimientos/?page=${pagina}`);
 
 async function post(url, body) {
   try {
