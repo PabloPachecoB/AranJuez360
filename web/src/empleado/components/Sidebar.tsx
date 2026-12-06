@@ -47,7 +47,8 @@ export function Sidebar({ abierto, onCerrar }: Props) {
         />
       )}
       <aside className={clasesAside}>
-        <div className="flex flex-col">
+        {/* Con muchas opciones o pantallas bajas, el menú se desplaza y el pie («Cerrar sesión») siempre queda visible. */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <div className="px-space-lg pt-space-lg pb-space-md">
             <div className="flex items-center justify-between mb-space-sm">
               <div className="flex items-center gap-space-sm">
@@ -125,7 +126,7 @@ export function Sidebar({ abierto, onCerrar }: Props) {
             ))}
           </nav>
         </div>
-        <div className="p-space-md bg-surface-container-lowest flex flex-col gap-space-sm">
+        <div className="shrink-0 p-space-md bg-surface-container-lowest flex flex-col gap-space-sm">
           {negocio && (
             <div className="p-space-sm bg-surface-container-low rounded-lg">
               <div className="flex items-center justify-between mb-1">
