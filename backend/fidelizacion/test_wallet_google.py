@@ -324,3 +324,24 @@ class BannerPorClienteTests(SimpleTestCase):
         token = firmar_banner(6, 70, 6, "20 dic")
         r = self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{token[:-2]}xx.png")
         self.assertEqual(r.status_code, 404)
+
+
+class LimiteBannerTests(SimpleTestCase):
+    """El banner es público: repetir su URL no debe costar CPU sin límite."""
+
+    def test_limite_por_ip_y_dibujo_en_cache(self):
+        from django.core.cache import caches
+
+        from . import wallet_banner_views as vista
+        from .wallet_banner import firmar_banner
+
+        caches["sorteo_throttle"].clear()
+        self.addCleanup(caches["sorteo_throttle"].clear)
+        vista._banner_png.cache_clear()
+        token = firmar_banner(3, 120, 3, "20/12")
+        url = f"/api/v1/sorteo-paseo/wallet/banner/{token}.png"
+        with mock.patch.object(vista, "LIMITE_POR_MINUTO", 3), \
+                mock.patch.object(vista, "generar_banner", wraps=vista.generar_banner) as dibujo:
+            codigos = [self.client.get(url).status_code for _ in range(5)]
+        self.assertEqual(codigos, [200, 200, 200, 429, 429])
+        self.assertEqual(dibujo.call_count, 1)  # la misma imagen se dibuja una sola vez

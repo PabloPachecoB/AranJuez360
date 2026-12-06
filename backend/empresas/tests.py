@@ -381,3 +381,26 @@ class MarketplaceTests(APITestCase):
         self.assertEqual([p["nombre"] for p in data], ["Pizza personal"])
         self.assertEqual((data[0]["empresa_nombre"], data[0]["piso"]), ("Almacén de Pizzas", "3"))
         self.assertEqual(len(self.client.get("/api/v1/productos/?buscar=camisa").data["results"]), 1)
+
+
+class LimiteAltaCajerosTests(APITestCase):
+    """Cada alta de cajero envía un correo con contraseña: un negocio no puede usarlo para mandar correos en masa."""
+
+    def test_limite_de_altas(self):
+        from unittest import mock
+
+        from django.core.cache import caches
+        from rest_framework.throttling import SimpleRateThrottle
+
+        caches["sorteo_throttle"].clear()
+        self.addCleanup(caches["sorteo_throttle"].clear)
+        empresa = Empresa.objects.create(nombre="Tienda A", email_contacto="a@a.com")
+        negocio = Usuario.objects.create_user("a@a.com", password="x", rol=Usuario.Rol.NEGOCIO, empresa=empresa)
+        self.client.force_authenticate(negocio)
+        with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {"cajeros_alta": "2/hour"}):
+            codigos = [
+                self.client.post("/api/v1/mi-empresa/cajeros/", {"email": f"c{i}@a.com"}, format="json").status_code
+                for i in range(3)
+            ]
+            self.assertEqual(self.client.get("/api/v1/mi-empresa/cajeros/").status_code, 200)  # listar no se limita
+        self.assertEqual(codigos, [201, 201, 429])

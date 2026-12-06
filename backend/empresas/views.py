@@ -14,6 +14,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from usuarios import verificacion
 from usuarios.models import CodigoVerificacion, Usuario
 from usuarios.permissions import EsAdmin, EsEmpresa, EsNegocio
+from sorteo.red import LimiteSorteo
 
 from . import services
 from .models import Categoria, Empresa, FotoEmpresa, Horario, InvitacionEmpresa, Oferta, Producto
@@ -179,6 +180,11 @@ class MisCajerosViewSet(viewsets.ModelViewSet):
     permission_classes = [EsNegocio]
     serializer_class = CajeroSerializer
     http_method_names = ["get", "post", "patch", "head", "options"]
+    throttle_scope = "cajeros_alta"
+
+    def get_throttles(self):
+        # Cada alta envía un correo con contraseña: límite por negocio para que no sirva para mandar correos en masa.
+        return [LimiteSorteo()] if self.action == "create" else []
 
     def get_queryset(self):
         return Usuario.objects.filter(

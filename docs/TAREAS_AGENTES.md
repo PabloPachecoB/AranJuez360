@@ -188,5 +188,8 @@ Pruebas: `sorteo/tests/test_pase.py` → `PaseCuentaBloqueadaTests` (bloquear, d
   de Expo 57 (`@expo/cli`), no en el código que corre en el celular. Subir Expo a su último parche 57.x con
   `npx expo install --fix` y probar en Android/iOS antes de publicar en tiendas. No usar `npm audit fix --force`
   (bajaría Expo a 52).
+- [ ] T12 — Banner de progreso de Google Wallet (`fidelizacion/wallet_banner.py`): la barra usa siempre Bs 200 por
+  punto (`generar_banner(monto_por_punto=200)`) y el token firmado no lleva el valor de la campaña. Agregar
+  `bs_por_punto` de la campaña al token y a la barra; prueba con una campaña de Bs 150,50.
 - [ ] T9 — Revisar mensualmente dependencias (Django, DRF, Pillow, requests, cryptography, PyJWT) contra avisos de
   seguridad y anotar el resultado en `docs/Revision_seguridad_*.md`.

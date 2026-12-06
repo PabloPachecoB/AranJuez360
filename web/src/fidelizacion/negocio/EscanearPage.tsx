@@ -73,7 +73,25 @@ function nuevaClave(): string {
  * #45). La consulta del código es real (api.ts); registrar la compra sigue simulado
  * (falta el "Backend compartido de fidelización", sin asignar) — ver datosSimulados.ts.
  */
+/**
+ * Mientras registrar compras siga simulado (falta el backend, T1), fuera de desarrollo no se ofrece:
+ * un cajero vería «aprobada» una compra que nunca llega a la tarjeta del cliente.
+ */
 export function EscanearPage() {
+  if (!import.meta.env.DEV) {
+    return (
+      <section className="mx-auto max-w-xl rounded-xl bg-surface-container-low p-space-lg text-on-surface" role="status">
+        <h1 className="font-headline-sm text-headline-sm font-semibold">Registro de compras: muy pronto</h1>
+        <p className="mt-space-sm font-body-md text-body-md text-on-surface-variant">
+          Todavía no se pueden registrar compras del Sorteo Paseo desde aquí. Te avisaremos cuando esté habilitado.
+        </p>
+      </section>
+    );
+  }
+  return <EscanearConSimulacion />;
+}
+
+function EscanearConSimulacion() {
   const [paso, setPaso] = useState<Paso>("buscar");
   const [modoEntrada, setModoEntrada] = useState<"camara" | "manual">("camara");
   const [codigoManual, setCodigoManual] = useState("");

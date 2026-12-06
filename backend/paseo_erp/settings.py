@@ -165,6 +165,8 @@ REST_FRAMEWORK = {
         # Jarvis gasta saldo del LLM y de la voz: por usuario, por minuto y tope diario.
         "jarvis": env("JARVIS_THROTTLE", default="20/min"),
         "jarvis_dia": env("JARVIS_DIA_THROTTLE", default="300/day"),
+        # Alta de cajeros: cada una envía un correo con contraseña (por negocio).
+        "cajeros_alta": env("CAJEROS_ALTA_THROTTLE", default="20/hour"),
         # Sorteo Paseo. Son por IP y el Wi-Fi del Paseo comparte una sola: por eso son holgados. El control fino
         # (reenvío cada 60 s, tope diario por contacto, intentos por código) se guarda en la base de datos.
         "sorteo_envio": env("SORTEO_ENVIO_THROTTLE", default="60/min"),
