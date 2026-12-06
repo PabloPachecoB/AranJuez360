@@ -13,7 +13,9 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from unittest import mock
 
-from sorteo.models import Campania, CuentaFidelizacion, DesafioContacto
+from django.contrib.auth.models import Permission
+
+from sorteo.models import Campania, CuentaFidelizacion, DesafioContacto, EventoAuditoria, PaseWallet
 from usuarios.models import Usuario
 
 from .base import CODIGO_FIJO, SorteoBase
@@ -147,6 +149,32 @@ class AdminCuentaTests(TestCase):
         for i in range(15):
             cuenta_verificada(f"x{i}@ejemplo.com", f"617001{i:02d}", "Equis")
         self.assertEqual(consultas(), antes)
+
+    def test_corregir_el_nombre_actualiza_el_pase_y_queda_auditado(self):
+        pase = PaseWallet.objects.create(cuenta=self.a, plataforma=PaseWallet.Plataforma.GOOGLE, pase_id="pw-a",
+                                         estado_sync=PaseWallet.Sync.SINCRONIZADO)
+        with mock.patch("sorteo.pase.resincronizar_si_existe") as publicar, \
+                self.captureOnCommitCallbacks(execute=True):
+            r = self.guardar(self.a, nombres="Anabel")
+        self.assertEqual(r.status_code, 302)
+        publicar.assert_called_once()  # se vuelve a publicar con el nombre nuevo
+        pase.refresh_from_db()
+        self.assertEqual(pase.estado_sync, PaseWallet.Sync.PENDIENTE)
+        evento = EventoAuditoria.objects.get(cuenta=self.a, tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS)
+        self.assertEqual((evento.actor, evento.detalle), (self.su, "Corrigió: nombres (admin técnico)"))
+        self.assertNotIn("Anabel", evento.detalle)  # la auditoría no copia el dato personal
+
+    def test_el_personal_del_paseo_no_cambia_datos_del_cliente(self):
+        # Personal del Paseo con acceso al admin técnico y permiso de editar: igual no toca nombre ni contacto.
+        staff = Usuario.objects.create_user("staff", password="x", is_staff=True, rol=Usuario.Rol.ADMIN)
+        staff.user_permissions.add(*Permission.objects.filter(codename__in=["change_cuentafidelizacion",
+                                                                            "view_cuentafidelizacion"]))
+        self.client.force_login(staff)
+        r = self.guardar(self.a, nombres="Otro", apellidos="Nombre", correo="otro@ejemplo.com", celular="61799999")
+        self.assertEqual(r.status_code, 302)
+        self.a.refresh_from_db()
+        self.assertEqual((self.a.nombres, self.a.correo, self.a.celular), ("Ana", "a@ejemplo.com", "61700001"))
+        self.assertFalse(EventoAuditoria.objects.filter(tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS).exists())
 
     def test_la_columna_de_duplicados_cuenta_bien(self):
         CuentaFidelizacion.objects.create(nombres="Ana", apellidos="Alias", correo="a+2@ejemplo.com", celular="61700077")

@@ -424,6 +424,7 @@ class EventoAuditoria(models.Model):
         ENVIOS_DESBLOQUEADOS = "ENVIOS_DESBLOQUEADOS", "Envíos de código desbloqueados"
         COMPRA_APROBADA = "COMPRA_APROBADA", "Compra aprobada"
         COMPRA_DEVUELTA = "COMPRA_DEVUELTA", "Compra devuelta"
+        DATOS_CORREGIDOS = "DATOS_CORREGIDOS", "Datos del cliente corregidos"
 
     cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.CASCADE, related_name="eventos")
     tipo = models.CharField(max_length=20, choices=Tipo.choices)

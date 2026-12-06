@@ -133,13 +133,23 @@ class CuentaForm(forms.ModelForm):
 
 @admin.register(CuentaFidelizacion)
 class CuentaAdmin(admin.ModelAdmin):
+    """Corregir los datos personales de un cliente es solo del responsable técnico (superusuario), no del
+    personal del Paseo: es la identidad de quien puede ganar el sorteo. Cada corrección queda auditada."""
+
     form = CuentaForm
+    DATOS_PERSONALES = ("nombres", "apellidos", "correo", "celular")
     list_display = ("nombres", "apellidos", "correo", "celular", "estado", "duplicados", "creada_en")
     list_filter = ("estado",)
     search_fields = ("nombres", "apellidos", "correo", "celular", "codigos__codigo")
     readonly_fields = ("referencia", "correo_verificado_en", "celular_verificado_en", "version_sesion", "creada_en")
     inlines = [CodigoInline]
     actions = ["revocar_codigo", "desbloquear_envios"]
+
+    def get_readonly_fields(self, request, obj=None):
+        campos = super().get_readonly_fields(request, obj)
+        if obj is not None and not request.user.is_superuser:
+            return (*campos, *self.DATOS_PERSONALES)
+        return campos
 
     def get_queryset(self, request):
         # «Posibles duplicados» en una sola consulta (antes, una por fila del listado).
@@ -156,6 +166,16 @@ class CuentaAdmin(admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
+        corregidos = [c for c in self.DATOS_PERSONALES if change and c in form.changed_data]
+        if corregidos:
+            # Solo qué campos cambiaron (no los valores): la auditoría no guarda datos personales de más.
+            EventoAuditoria.objects.create(cuenta=obj, tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS, actor=request.user,
+                                           detalle=f"Corrigió: {', '.join(corregidos)} (admin técnico)")
+        if "nombres" in corregidos and "estado" not in form.changed_data and obj.pases.exists():
+            # El pase muestra el primer nombre: se vuelve a publicar en segundo plano al confirmar el guardado.
+            obj.pases.filter(estado_sync=PaseWallet.Sync.SINCRONIZADO).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+            transaction.on_commit(lambda: pase.resincronizar_si_existe(obj))
+            self.message_user(request, f"El pase de Wallet de {obj} se actualizará con el nombre corregido.", messages.INFO)
         if change and "estado" in form.changed_data and obj.pases.exists():
             # Bloquear o desbloquear cambia el estado del pase (INACTIVE / ACTIVE). Se publica al confirmar el
             # guardado, fuera de la transacción del admin; mientras tanto el pase queda PENDIENTE.
