@@ -156,7 +156,7 @@ export default function MapaEspacios() {
             {encontrados === 0 ? "Sin coincidencias en este piso." : `${encontrados} ${encontrados === 1 ? "espacio encontrado" : "espacios encontrados"} en el plano.`}
           </p>}
 
-          <div ref={contenedorMapa} className="mapa-lienzo overflow-auto bg-[#f8f7f3]" tabIndex={0}
+          <div ref={contenedorMapa} className="mapa-lienzo overflow-auto bg-[#f7f8fd]" tabIndex={0}
             role="region" aria-label={`Mapa desplazable del piso ${piso}`}>
             <svg viewBox="0 0 1600 1080" className="block h-auto max-w-none" style={{ width: `${zoom * 100}%`, minWidth: 700 * zoom }}
               role="group" aria-label={`Plano del piso ${piso} con ${mapa.espacios.length} locales interactivos`}>

@@ -3,26 +3,26 @@
 .p360 {
   color-scheme: light;
   /* Mismos colores que el resto de la web (ver index.css y admin/admin-theme.css). */
-  --page: #f7f9ff;
+  --page: #f7f8fd;
   --surface: #ffffff;
-  --surface-2: #f1f4f9;
-  --ink: #181c20;
-  --ink-2: #41474d;
-  --muted: #72787e;
-  --grid: #e5e8ee;
-  --axis: #c1c7ce;
-  --border: #dfe3e8;
-  --brand: #00324b;
+  --surface-2: #f1f2fa;
+  --ink: #1a1b24;
+  --ink-2: #444659;
+  --muted: #747684;
+  --grid: #e5e6f0;
+  --axis: #c4c6d4;
+  --border: #dfe1ec;
+  --brand: #2d3a8c;
   --brand-ink: #ffffff;
-  --soft: #c9e6ff;          /* fondo del elemento activo (primary-fixed) */
-  --soft-ink: #00324b;
-  --accent: #daa520;        /* dorado del Paseo */
-  --series-1: #1c6586;      /* visitas */
-  --series-2: #daa520;      /* compras */
+  --soft: #dee0ff;          /* fondo del elemento activo (primary-fixed) */
+  --soft-ink: #2d3a8c;
+  --accent: #a6d83b;        /* lima del Paseo (acento) */
+  --series-1: #0b6e99;      /* visitas */
+  --series-2: #6e9a1a;      /* compras: lima oscuro, para que la barra se distinga sobre blanco */
   --up: #166534;
   --down: #ba1a1a;
   --danger: #ba1a1a;
-  --focus: #1c6586;
+  --focus: #0b6e99;
   --font-titulo: "Manrope", system-ui, sans-serif;
   --font-texto: "Inter", system-ui, sans-serif;
 }
@@ -54,8 +54,8 @@
 .p360 .nav { display: flex; flex-direction: column; gap: 4px; }
 .p360 .nav a { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 8px; color: var(--ink-2); font-weight: 400; }
 .p360 .nav a .material-symbols-outlined { font-size: 20px; }
-.p360 .nav a:hover { background: #ebeef3; color: var(--ink); text-decoration: none; }
-.p360 .nav a.active { background: #1b4965; color: #8eb8d8; font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.p360 .nav a:hover { background: #ebecf5; color: var(--ink); text-decoration: none; }
+.p360 .nav a.active { background: #3f4da6; color: #dee0ff; font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 .p360 .sidebar .user { margin-top: auto; padding: 12px 8px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
 .p360 .sidebar .user-nombre { font-size: 12px; color: var(--muted); word-break: break-all; }
 .p360 .sidebar .salir { display: flex; align-items: center; gap: 4px; padding: 8px; border-radius: 8px; color: var(--ink-2); font-size: 12px; font-weight: 600; }
@@ -82,7 +82,7 @@
 .p360 .segmented button { border: 0; background: none; padding: 6px 14px; border-radius: 999px; cursor: pointer; color: var(--ink-2); font-weight: 500; }
 .p360 .segmented button[aria-pressed="true"] { background: var(--soft); color: var(--soft-ink); font-weight: 700; }
 .p360 .btn { border: 0; background: var(--brand); color: var(--brand-ink); padding: 9px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; }
-.p360 .btn:hover:not(:disabled) { background: #1b4965; }
+.p360 .btn:hover:not(:disabled) { background: #3f4da6; }
 .p360 .btn:disabled { opacity: 0.55; cursor: default; }
 .p360 .btn.ghost { background: none; color: var(--brand); border: 1px solid var(--axis); }
 .p360 .btn.ghost:hover:not(:disabled) { background: var(--surface-2); }
@@ -115,13 +115,13 @@
 .p360 .aviso-ok { border-color: var(--up); }
 /* Página pública de la empresa */
 .p360 .sitio { min-height: 100vh; background: var(--page); }
-.p360 .sitio-portada { position: relative; min-height: 220px; background: #00324b center / cover no-repeat; display: flex; align-items: flex-end; }
+.p360 .sitio-portada { position: relative; min-height: 220px; background: #2d3a8c center / cover no-repeat; display: flex; align-items: flex-end; }
 .p360 .sitio-velo { position: absolute; inset: 0; background: linear-gradient(transparent, rgba(0, 20, 35, 0.75)); }
 .p360 .sitio-cabecera { position: relative; display: flex; gap: 16px; align-items: center; padding: 24px 28px; color: #fff; max-width: 1100px; width: 100%; margin: 0 auto; }
 .p360 .sitio-cabecera h1 { margin: 2px 0; font-size: 30px; }
 .p360 .sitio-cabecera p { margin: 0; opacity: 0.9; }
-.p360 .sitio-tipo { color: #f6be3b; font-weight: 700; font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase; }
-.p360 .sitio-logo { width: 88px; height: 88px; border-radius: 20px; object-fit: cover; border: 3px solid #fff; background: #1b4965; color: #f6be3b; font-weight: 800; font-size: 28px; }
+.p360 .sitio-tipo { color: #a6d83b; font-weight: 700; font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase; }
+.p360 .sitio-logo { width: 88px; height: 88px; border-radius: 20px; object-fit: cover; border: 3px solid #fff; background: #3f4da6; color: #a6d83b; font-weight: 800; font-size: 28px; }
 .p360 .sitio-cuerpo { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
 .p360 .sitio-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .p360 .sitio-item { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--grid); }
@@ -178,7 +178,7 @@
 .p360 .qr-caja { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 .p360 .qr-cartel { text-align: center; padding: 28px 20px; }
 .p360 .qr-cartel canvas { margin: 14px auto 8px; display: block; }
-.p360 .qr-marca { color: var(--accent); font-weight: 800; letter-spacing: 1px; font-size: 12px; }
+.p360 .qr-marca { color: var(--brand); font-weight: 800; letter-spacing: 1px; font-size: 12px; }
 .p360 .qr-cartel h2 { font-size: 24px; margin: 6px 0 2px; }
 .p360 .qr-instruccion { color: var(--ink-2); margin: 0; }
 .p360 .qr-codigo { font-weight: 800; letter-spacing: 4px; font-size: 18px; color: var(--brand); }
@@ -201,7 +201,7 @@
 .p360 .conversion { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .p360 .conversion span { display: block; font-size: 12px; }
 .p360 .conversion strong { font-size: 18px; }
-.p360 .simulacion { background: #fff8e1; border: 1px solid var(--accent); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+.p360 .simulacion { background: #f3fadf; border: 1px solid var(--accent); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
 .p360 .simulacion ul { margin: 6px 0 0; padding-left: 18px; }
 .p360 .codigo-cupon { letter-spacing: 3px; font-weight: 700; min-width: 220px; }
 .p360 .cupon { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px;
