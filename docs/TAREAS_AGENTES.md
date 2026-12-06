@@ -102,6 +102,44 @@ con dominio propio, y prueba en iPhone (guardar, revocar el código y ver que el
 **Terminado cuando:** un iPhone real guarda el pase, el QR se escanea en caja, y al aprobar una compra el pase se
 actualiza solo. Pruebas automáticas del contenido del pase y de que no lleva datos de contacto.
 
+### [ ] T11 — Panel de administración: módulo «Fidelización» completo
+
+Responsable: frontend admin + backend de fidelización. El menú ya está ordenado en
+`web/src/admin/components/AdminSidebar.tsx` (grupo «Fidelización»; las opciones en gris esperan su pantalla).
+
+**Ya hecho con datos de demostración** (`web/src/fidelizacion/administracion/`): lista de participantes, ficha con
+historial y visor del comprobante. En producción muestran «no disponible» hasta que exista la API.
+**Falta:** conectar esas pantallas a la API real (depende de T1), y crear Campañas y Pases Wallet.
+Reglas: [`FIDELIZACION_EQUIPO.md`](FIDELIZACION_EQUIPO.md), sección «Admin del Paseo: participantes, ranking y
+comprobantes».
+
+Administración del Paseo es quien revisa **todo**: compras, comprobantes, clientes, campañas y pases. El negocio
+aprueba lo suyo en caja (T2); el admin supervisa, audita y resuelve excepciones y devoluciones. Hoy esto solo se
+puede ver en el admin técnico de Django (`/admin/sorteo/`), que no es para el personal.
+
+Menú (grupo «Fidelización», en este orden):
+
+| Opción | Ruta | Qué muestra / hace |
+|---|---|---|
+| Participantes y compras | `/fidelizacion` (existe, demo) | Arriba, resumen de la campaña (días para el sorteo, participantes, compras aprobadas/pendientes/rechazadas, Bs aprobados, top locales). Ranking por compras aprobadas **netas de devoluciones**. Ficha `/fidelizacion/participantes/:id`: primer nombre + contacto enmascarado, puntos, participaciones, historial, bloquear/desbloquear, revocar código. Comprobante `.../compras/:compraId`: foto ampliable, monto, número, quién y cuándo aprobó, auditoría; anular/devolver con motivo obligatorio |
+| Campañas | `/fidelizacion/campanias` | Crear/editar campaña: nombre, fechas, fecha del sorteo, Bs por punto, términos; solo una activa a la vez |
+| Pases Wallet | `/fidelizacion/pases` | Estado de cada pase (Google/Apple): emitido, pendiente, error; reintentar pases en `ERROR` (usa la cola de T4) |
+| Paseo Points | `/monedas` | Lo actual, sin cambios |
+
+Backend:
+- API admin bajo `/api/v1/sorteo/admin/...`, **solo `EsAdmin`**, paginada, con filtros en servidor y totales coherentes
+  con los filtros. Pruebas 401 (sin sesión) y 403 (NEGOCIO, CAJERO, CLIENTE).
+- Fotos de comprobantes en almacenamiento **privado**: se entregan por un endpoint con permiso, nunca por `/media/`
+  público ni URL adivinable.
+- Toda acción del admin (anular, devolver, bloquear, revocar, editar campaña, reintentar pase) crea un
+  `EventoAuditoria` con el motivo y quién lo hizo; la anulación o devolución resta puntos con
+  `transaction.atomic` + `select_for_update` y avisa al pase (`resincronizar_si_existe` / `notificar_cambio_apple`).
+- Exportar a CSV (compras y ranking) para el día del sorteo, sin correo ni celular completos.
+
+**Terminado cuando:** un admin ve una compra aprobada por un local con su foto de comprobante, la devuelve con motivo,
+el ranking y el pase del cliente bajan sus puntos, y la auditoría lo registra; NEGOCIO/CAJERO reciben 403 en todas
+las rutas admin; e2e de Playwright cubre recorrer las 5 opciones del menú.
+
 ---
 
 ## P2 — Escala para 1M de usuarios

@@ -31,8 +31,18 @@ const GRUPOS: GrupoNavegacion[] = [
       { label: "Pedidos y retiros", icono: "shopping_bag", to: "/pedidos" },
       { label: "Promociones y eventos", icono: "confirmation_number", to: "/diversion" },
       { label: "Escenario abierto", icono: "mic_external_on", to: "/escenario" },
+    ],
+  },
+  {
+    // Todo lo de puntos y sorteo en un solo lugar: administración revisa compras, comprobantes, clientes y pases.
+    // Las opciones sin `to` se ven en gris («todavía no disponible») hasta que exista su pantalla
+    // (docs/TAREAS_AGENTES.md, T11).
+    titulo: "Fidelización",
+    opciones: [
+      { label: "Participantes y compras", icono: "card_giftcard", to: "/fidelizacion" },
+      { label: "Campañas", icono: "event_available" },
+      { label: "Pases Wallet", icono: "wallet" },
       { label: "Paseo Points", icono: "stars", to: "/monedas" },
-      { label: "Fidelización", icono: "card_giftcard", to: "/fidelizacion" },
     ],
   },
   {
