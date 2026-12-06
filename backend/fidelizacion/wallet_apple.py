@@ -39,7 +39,7 @@ from cryptography.hazmat.primitives.serialization import pkcs7
 from .wallet_google import EstadoTarjeta, WalletNoConfigurado
 
 TIPO_CONTENIDO = "application/vnd.apple.pkpass"
-COLOR_FONDO = "rgb(11, 31, 58)"  # mismo azul marino que el pase de Google (#0B1F3A)
+COLOR_FONDO = "rgb(11, 31, 58)"  # azul del Paseo Aranjuez, igual que el pase de Google (#0B1F3A)
 COLOR_TEXTO = "rgb(255, 255, 255)"
 COLOR_ETIQUETA = "rgb(176, 196, 222)"
 _PASS_TYPE = re.compile(r"^pass\.[A-Za-z0-9.-]+$")

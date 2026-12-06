@@ -42,7 +42,8 @@ URL_GUARDAR = "https://pay.google.com/gp/v/save/"
 URL_API = "https://walletobjects.googleapis.com/walletobjects/v1"
 URL_TOKEN = "https://oauth2.googleapis.com/token"
 ALCANCE = "https://www.googleapis.com/auth/wallet_object.issuer"
-COLOR_FONDO = "#0B1F3A"  # azul marino de la paleta unificada
+# Azul del Paseo Aranjuez: el pase se queda en este azul aunque la web use «Cielo y lima» (decisión 2026-12-06).
+COLOR_FONDO = "#0B1F3A"
 _ID_VALIDO = re.compile(r"^[A-Za-z0-9._-]+$")
 
 # Reintentos ante rate-limit (429) o fallos transitorios de Google (5xx) o de red.
