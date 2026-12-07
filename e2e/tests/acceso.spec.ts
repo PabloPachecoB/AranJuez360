@@ -15,7 +15,7 @@ test.describe('Acceso', () => {
     await page.getByLabel('Correo').fill(USUARIOS.negocio);
     await page.getByLabel('Contraseña').fill('incorrecta-123');
     await page.getByRole('button', { name: 'Continuar' }).click();
-    await expect(page.locator('form p.text-error')).toBeVisible();
+    await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.getByLabel('Código')).toHaveCount(0);
   });
 
@@ -26,7 +26,7 @@ test.describe('Acceso', () => {
     await page.getByRole('button', { name: 'Continuar' }).click();
     await page.getByLabel('Código').fill('000000');
     await page.getByRole('button', { name: 'Ingresar' }).click();
-    await expect(page.locator('form p.text-error')).toBeVisible();
+    await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.getByRole('link', { name: /productos/i })).toHaveCount(0);
   });
 
