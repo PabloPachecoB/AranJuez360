@@ -1,8 +1,16 @@
 import uuid
 
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager
 from django.db import models
 from django.utils import timezone
+
+
+class UsuarioManager(UserManager):
+    def create_superuser(self, username, email=None, password=None, **extra_fields):
+        # `manage.py createsuperuser` debe dar un administrador del Paseo: los permisos del panel
+        # miran el rol, no is_superuser. Sin esto quedaría con el rol por defecto (CLIENTE).
+        extra_fields.setdefault("rol", "ADMIN")
+        return super().create_superuser(username, email, password, **extra_fields)
 
 
 class Usuario(AbstractUser):
@@ -54,6 +62,9 @@ class Usuario(AbstractUser):
         OTRO = "OTRO", "Otro lugar (fuera de Cochabamba)"
 
     rol = models.CharField(max_length=20, choices=Rol.choices, default=Rol.CLIENTE)
+
+    objects = UsuarioManager()
+
     empresa = models.ForeignKey(
         "empresas.Empresa",
         on_delete=models.CASCADE,

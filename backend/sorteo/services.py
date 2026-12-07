@@ -456,10 +456,16 @@ def datos_campania(campania: Campania | None) -> dict:
 
 
 def estado_pases(cuenta: CuentaFidelizacion) -> dict:
-    google = cuenta.pases.filter(plataforma=PaseWallet.Plataforma.GOOGLE).first()
+    from .pase import apple_configurado  # evita la importación circular pase ↔ services
+
+    pases = {p.plataforma: p.estado_sync for p in cuenta.pases.all()}
+    if PaseWallet.Plataforma.APPLE in pases:
+        apple = pases[PaseWallet.Plataforma.APPLE]
+    else:  # sin certificados de Apple el botón se muestra como «pronto»
+        apple = PaseWallet.Sync.SIN_EMITIR if apple_configurado() else "NO_DISPONIBLE"
     return {
-        "google": google.estado_sync if google else PaseWallet.Sync.SIN_EMITIR,
-        "apple": "NO_DISPONIBLE",  # falta la cuenta de desarrollador y los certificados
+        "google": pases.get(PaseWallet.Plataforma.GOOGLE, PaseWallet.Sync.SIN_EMITIR),
+        "apple": apple,
     }
 
 

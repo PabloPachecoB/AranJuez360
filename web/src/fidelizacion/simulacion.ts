@@ -23,6 +23,7 @@ export function sesionSimulada(Error_: ConstructorError): ApiSorteo {
   let nombre = "María";
   let tieneSesion = false;
   let googleEmitido = false;
+  let appleEmitido = false;
 
   const desafio = (canal: "CORREO" | "CELULAR"): Desafio => ({
     desafio: "00000000-0000-4000-8000-000000000001",
@@ -36,7 +37,7 @@ export function sesionSimulada(Error_: ConstructorError): ApiSorteo {
     primer_nombre: nombre,
     campania: { activa: true, estado: "ACTIVA", nombre: CAMPANIA.nombre, bs_por_punto: CAMPANIA.bs_por_punto, fecha_sorteo: CAMPANIA.fecha_sorteo },
     progreso: { total_aprobado: "380.00", puntos: 1, participaciones: 1, sobrante: "180.00", faltan: "20.00", pendientes: 0 },
-    pases: { google: googleEmitido ? "SINCRONIZADO" : "SIN_EMITIR", apple: "NO_DISPONIBLE" },
+    pases: { google: googleEmitido ? "SINCRONIZADO" : "SIN_EMITIR", apple: appleEmitido ? "SINCRONIZADO" : "SIN_EMITIR" },
   });
 
   return {
@@ -75,6 +76,11 @@ export function sesionSimulada(Error_: ConstructorError): ApiSorteo {
     async googleWallet() {
       await pausa(600);
       googleEmitido = true;
+      return { url: "#simulado", estado: "SINCRONIZADO" };
+    },
+    async appleWallet() {
+      await pausa(600);
+      appleEmitido = true;
       return { url: "#simulado", estado: "SINCRONIZADO" };
     },
     async cerrarSesion() {

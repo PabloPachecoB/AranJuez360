@@ -1,5 +1,6 @@
 # Panel web servido por Caddy interno; HTTPS lo termina el Caddy compartido.
-FROM node:20-alpine AS build
+# Node 22 LTS (Node 20 llegó a fin de soporte en abril de 2026); el mismo que se usa en desarrollo.
+FROM node:22-alpine AS build
 WORKDIR /web
 COPY package.json package-lock.json ./
 RUN npm ci

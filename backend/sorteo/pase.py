@@ -7,12 +7,16 @@ Si Google falla, la cuenta no se ve afectada: el pase queda en ERROR y se reinte
 import hashlib
 import json
 import logging
+import os
 import threading
 from decimal import ROUND_CEILING, Decimal
 
+from django.conf import settings
+from django.core import signing
 from django.utils import timezone
 from requests import RequestException
 
+from fidelizacion import wallet_apple
 from fidelizacion.wallet_google import (
     ClienteWallet,
     EstadoTarjeta,
@@ -26,7 +30,7 @@ from fidelizacion.wallet_google import (
 from . import services
 from .codigos import nuevo_pase_id
 from .errores import SorteoError
-from .models import CuentaFidelizacion, EventoAuditoria, PaseWallet
+from .models import CuentaFidelizacion, DispositivoApple, EventoAuditoria, PaseWallet
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +90,7 @@ def olvidar_estado_proceso() -> None:
     _local.cliente = None
     with _candado_clases:
         _clases_publicadas.clear()
+    _config_apple_cache.clear()
 
 
 def estado_tarjeta(cuenta: CuentaFidelizacion, campania, pase_id: str) -> EstadoTarjeta:
@@ -147,8 +152,121 @@ def publicar_google(cuenta: CuentaFidelizacion) -> tuple[PaseWallet, str]:
     return pase, enlace_guardar_existente(cfg, pase.pase_id)
 
 
+# --- Apple Wallet -----------------------------------------------------------------------------
+# El iPhone descarga el .pkpass con un enlace firmado y de corta vida: la sesión de la tarjeta va
+# en una cabecera, que una navegación normal no puede llevar. El enlace no contiene datos personales.
+SAL_DESCARGA_APPLE = "sorteo.pase_apple"
+VIGENCIA_DESCARGA_APPLE_SEGUNDOS = 300
+_VARIABLES_APPLE = ("APPLE_WALLET_PASS_TYPE_ID", "APPLE_WALLET_TEAM_ID", "APPLE_WALLET_CERT_PATH",
+                    "APPLE_WALLET_KEY_PATH", "APPLE_WALLET_WWDR_PATH")
+
+
+def apple_configurado() -> bool:
+    """Si están las variables de Apple (sin leer archivos: se llama en cada carga de la tarjeta)."""
+    return all((os.environ.get(n) or "").strip() for n in _VARIABLES_APPLE)
+
+
+_VARIABLES_APPLE_OPCIONALES = ("APPLE_WALLET_KEY_PASSWORD", "APPLE_WALLET_IMAGENES_DIR",
+                               "APPLE_WALLET_WEB_SERVICE_URL", "GOOGLE_WALLET_SITIO_URL", "GOOGLE_WALLET_REGLAS_URL")
+_config_apple_cache: dict = {}
+
+
+def config_apple():
+    """Configuración de Apple (certificados ya leídos). Se guarda por proceso: los iPhone consultan seguido."""
+    clave = tuple(os.environ.get(n, "") for n in _VARIABLES_APPLE + _VARIABLES_APPLE_OPCIONALES)
+    cfg = _config_apple_cache.get(clave)
+    if cfg is not None:
+        return cfg
+    try:
+        cfg = wallet_apple.cargar_config(secreto=settings.SECRET_KEY)
+    except WalletNoConfigurado as exc:
+        logger.warning("Apple Wallet sin configurar: %s", exc)
+        raise SorteoError("wallet_no_configurado", "Apple Wallet aún no está disponible.", 503) from exc
+    _config_apple_cache.clear()
+    _config_apple_cache[clave] = cfg
+    return cfg
+
+
+_config_apple = config_apple
+
+
+def pkpass_de(pase: PaseWallet) -> bytes:
+    """El .pkpass con el estado actual de la cuenta (para la descarga y para el servicio de actualización)."""
+    campania = services.campania_activa()
+    if campania is None:
+        raise SorteoError("campania_inactiva", "El sorteo aún no está activo.", 409)
+    return wallet_apple.generar_pkpass(config_apple(), estado_tarjeta(pase.cuenta, campania, pase.pase_id))
+
+
+def notificar_cambio_apple(cuenta: CuentaFidelizacion) -> None:
+    """El contenido del pase cambió: lo marca y avisa a los iPhone que lo tienen para que lo bajen de nuevo.
+
+    Un fallo al avisar no debe romper la operación que causó el cambio (revocar, aprobar una compra…).
+    """
+    pase = cuenta.pases.filter(plataforma=PaseWallet.Plataforma.APPLE).first()
+    if pase is None:
+        return
+    pase.actualizado_en = timezone.now()
+    pase.save(update_fields=["actualizado_en"])
+    tokens = list(DispositivoApple.objects.filter(registros__pase=pase).values_list("push_token", flat=True))
+    if not tokens:
+        return
+    try:
+        muertos = wallet_apple.ClienteAPNs(config_apple()).avisar(tokens)
+    except (SorteoError, WalletNoConfigurado) as exc:
+        logger.warning("No se pudo avisar a Apple del cambio del pase %s: %s", pase.pase_id, exc)
+        return
+    if muertos:  # dispositivos que ya no existen: se olvidan
+        DispositivoApple.objects.filter(push_token__in=muertos).delete()
+
+
+def preparar_apple(cuenta: CuentaFidelizacion) -> tuple[PaseWallet, str]:
+    """Registra el pase de Apple, comprueba que se puede firmar y devuelve el token de descarga."""
+    campania = services.campania_activa()
+    if campania is None:
+        raise SorteoError("campania_inactiva", "El sorteo aún no está activo.", 409)
+    cfg = _config_apple()
+    pase, _ = PaseWallet.objects.get_or_create(
+        cuenta=cuenta, plataforma=PaseWallet.Plataforma.APPLE, defaults={"pase_id": nuevo_pase_id()},
+    )
+    try:
+        wallet_apple.generar_pkpass(cfg, estado_tarjeta(cuenta, campania, pase.pase_id))
+    except ValueError as exc:
+        pase.estado_sync = PaseWallet.Sync.ERROR
+        pase.ultimo_error = str(exc)[:300]
+        pase.intentos += 1
+        pase.save(update_fields=["estado_sync", "ultimo_error", "intentos"])
+        services._auditar(cuenta, EventoAuditoria.Tipo.WALLET_ERROR, detalle=pase.ultimo_error)
+        raise SorteoError("wallet_error", "No pudimos preparar tu tarjeta. Prueba de nuevo.", 503) from exc
+
+    pase.estado_sync = PaseWallet.Sync.SINCRONIZADO
+    pase.sincronizado_en = timezone.now()
+    pase.actualizado_en = pase.actualizado_en or pase.sincronizado_en
+    pase.ultimo_error = ""
+    pase.intentos += 1
+    pase.save(update_fields=["estado_sync", "sincronizado_en", "actualizado_en", "ultimo_error", "intentos"])
+    services._auditar(cuenta, EventoAuditoria.Tipo.WALLET_PUBLICADO, detalle=pase.pase_id)
+    return pase, signing.dumps({"p": pase.pase_id}, salt=SAL_DESCARGA_APPLE)
+
+
+def pkpass_por_token(token: str) -> bytes:
+    """El .pkpass con el estado actual de la cuenta, si el enlace es válido y no venció."""
+    try:
+        datos = signing.loads(token, salt=SAL_DESCARGA_APPLE, max_age=VIGENCIA_DESCARGA_APPLE_SEGUNDOS)
+    except signing.SignatureExpired as exc:
+        raise SorteoError("enlace_vencido", "El enlace venció. Vuelve a tocar «Agregar a Apple Wallet».", 410) from exc
+    except signing.BadSignature as exc:
+        raise SorteoError("enlace_invalido", "El enlace no es válido.", 404) from exc
+    pase = (PaseWallet.objects.select_related("cuenta")
+            .filter(pase_id=datos.get("p"), plataforma=PaseWallet.Plataforma.APPLE).first())
+    if pase is None or pase.cuenta.estado != CuentaFidelizacion.Estado.ACTIVA:
+        raise SorteoError("enlace_invalido", "El enlace no es válido.", 404)
+    return pkpass_de(pase)
+
+
 def resincronizar_si_existe(cuenta: CuentaFidelizacion) -> None:
-    """Tras revocar el código: actualiza el QR del pase. Un fallo no debe impedir la revocación."""
+    """Tras revocar el código: actualiza el QR de los pases. Un fallo no debe impedir la revocación."""
+    notificar_cambio_apple(cuenta)
     if not cuenta.pases.filter(plataforma=PaseWallet.Plataforma.GOOGLE).exists():
         return
     try:

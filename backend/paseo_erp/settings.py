@@ -159,12 +159,18 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_THROTTLE_RATES": {
-        "auth": env("AUTH_THROTTLE_RATE", default="20/min"),
+        # Por IP y compartido por los workers (antes era por worker: 20 × 3 workers = 60 reales). El Wi-Fi del Paseo
+        # sale por una sola IP, así que 60/min mantiene el límite efectivo de antes sin bloquear al público.
+        "auth": env("AUTH_THROTTLE_RATE", default="60/min"),
+        # Jarvis gasta saldo del LLM y de la voz: por usuario, por minuto y tope diario.
+        "jarvis": env("JARVIS_THROTTLE", default="20/min"),
+        "jarvis_dia": env("JARVIS_DIA_THROTTLE", default="300/day"),
         # Sorteo Paseo. Son por IP y el Wi-Fi del Paseo comparte una sola: por eso son holgados. El control fino
         # (reenvío cada 60 s, tope diario por contacto, intentos por código) se guarda en la base de datos.
         "sorteo_envio": env("SORTEO_ENVIO_THROTTLE", default="60/min"),
         "sorteo_verificar": env("SORTEO_VERIFICAR_THROTTLE", default="120/min"),
         "sorteo_resolver": env("SORTEO_RESOLVER_THROTTLE", default="60/min"),  # por usuario de caja
+        "sorteo_apple": env("SORTEO_APPLE_THROTTLE", default="300/min"),  # servicio de PassKit (iPhones)
     },
 }
 
@@ -251,15 +257,21 @@ CODIGO_VERIFICACION_INTENTOS = env.int("CODIGO_VERIFICACION_INTENTOS", default=5
 # --- Cachés --------------------------------------------------------------------------
 # `default` (en memoria) sirve a lo existente. Los límites del Sorteo Paseo usan una caché de archivos para que
 # los 3 workers de gunicorn compartan el mismo contador (con la caché en memoria cada worker tendría el suyo).
+import sys  # noqa: E402
 import tempfile  # noqa: E402
+
+_CARPETA_LIMITES = env(
+    "SORTEO_THROTTLE_CACHE_DIR", default=str(Path(tempfile.gettempdir()) / "paseo_sorteo_throttle"),
+)
+if sys.argv[1:2] == ["test"]:
+    # Cada corrida de pruebas con contadores vacíos: los de una corrida anterior no deben dar 429 en la siguiente.
+    _CARPETA_LIMITES = tempfile.mkdtemp(prefix="paseo_limites_test_")
 
 CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
     "sorteo_throttle": {
         "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
-        "LOCATION": env(
-            "SORTEO_THROTTLE_CACHE_DIR", default=str(Path(tempfile.gettempdir()) / "paseo_sorteo_throttle"),
-        ),
+        "LOCATION": _CARPETA_LIMITES,
         # Una entrada por IP y tipo de ruta. Con el máximo por defecto (300) la caché borra contadores al azar
         # en cuanto hay más visitantes que eso, y esos visitantes quedarían sin límite.
         "OPTIONS": {"MAX_ENTRIES": 100_000},

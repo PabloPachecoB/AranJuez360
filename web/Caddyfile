@@ -14,6 +14,18 @@
 :80 {
 	encode gzip
 
+	# Encabezados de seguridad para todo (panel web, imágenes subidas y API).
+	# Cámara y micrófono solo para este mismo sitio (escáner de QR y voz de Jarvis).
+	# «?» = solo si la respuesta no lo trae ya (Django pone los suyos en la API): así no se duplican.
+	header {
+		?Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		?X-Content-Type-Options nosniff
+		?X-Frame-Options DENY
+		?Referrer-Policy strict-origin-when-cross-origin
+		?Permissions-Policy "camera=(self), microphone=(self), geolocation=(self)"
+		-Server
+	}
+
 	# Backend Django: API, refresh de tokens, admin e invitaciones con QR.
 	@backend path /api/* /auth/* /admin/* /invitacion/*
 	handle @backend {

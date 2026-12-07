@@ -63,6 +63,12 @@ export interface RespuestaGoogleWallet {
   estado: EstadoPase;
 }
 
+export interface RespuestaAppleWallet {
+  /** Ruta relativa al backend del .pkpass (enlace firmado que vence en 5 minutos). */
+  ruta: string;
+  estado: EstadoPase;
+}
+
 /** Códigos de error estables del backend. */
 export type CodigoError =
   | "qr_invalido"
@@ -83,6 +89,8 @@ export type CodigoError =
   | "wallet_no_configurado"
   | "wallet_error"
   | "apple_pendiente"
+  | "enlace_vencido"
+  | "enlace_invalido"
   | "cuenta_bloqueada"
   | "demasiadas_peticiones"
   | "envio_fallido"
@@ -97,6 +105,8 @@ export interface ApiSorteo {
   recuperar(contacto: string): Promise<Desafio>;
   miTarjeta(): Promise<Tarjeta>;
   googleWallet(): Promise<RespuestaGoogleWallet>;
+  /** Devuelve la URL completa del .pkpass para abrirla en Safari. */
+  appleWallet(): Promise<{ url: string; estado: EstadoPase }>;
   /** Cierra la sesión en el servidor (en todos los dispositivos). */
   cerrarSesion(): Promise<void>;
 }
