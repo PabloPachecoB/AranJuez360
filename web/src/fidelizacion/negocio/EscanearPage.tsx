@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { devolverCompra, historialLocal, registrarCompra, resolverCodigo } from "./api";
 import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet } from "./tipos";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
+import { QrRegistroCliente } from "./QrRegistroCliente";
 
 type Paso = "buscar" | "formulario" | "confirmar" | "resultado";
 
@@ -131,6 +132,7 @@ const TEXTO_WALLET: Record<EstadoWallet, { texto: string; clase: string }> = {
 export function EscanearPage() {
   const [paso, setPaso] = useState<Paso>("buscar");
   const [modoEntrada, setModoEntrada] = useState<"camara" | "manual">("camara");
+  const [verQrRegistro, setVerQrRegistro] = useState(false);
   const [codigoManual, setCodigoManual] = useState("");
   const [buscando, setBuscando] = useState(false);
   const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
@@ -314,6 +316,25 @@ export function EscanearPage() {
               Escribir código
             </button>
           </div>
+
+          {/* Cliente sin tarjeta: se registra en SU celular con este QR (el cajero no escribe sus datos). */}
+          <button
+            type="button"
+            onClick={() => setVerQrRegistro((v) => !v)}
+            aria-expanded={verQrRegistro}
+            className="h-10 rounded-lg border border-outline-variant font-label-md text-label-md text-on-surface"
+          >
+            {verQrRegistro ? "Ocultar QR de registro" : "El cliente no tiene tarjeta"}
+          </button>
+          {verQrRegistro && (
+            <div className="rounded-xl bg-surface-container-low p-space-md">
+              <QrRegistroCliente />
+              <p className="mt-space-sm font-body-sm text-body-sm text-on-surface-variant">
+                Cuando el cliente ya tenga su tarjeta, escanea su QR y registra la compra como siempre: esta compra
+                también le suma.
+              </p>
+            </div>
+          )}
 
           {modoEntrada === "camara" && (
             <div className="rounded-xl overflow-hidden bg-black aspect-square flex flex-col items-center justify-center gap-space-sm">

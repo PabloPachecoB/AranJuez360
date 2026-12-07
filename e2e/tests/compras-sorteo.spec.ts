@@ -130,3 +130,19 @@ test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({
   await cliente.reload();
   await expect(cliente.getByRole('region', { name: 'Tu progreso' }).getByText('0', { exact: true })).toBeVisible();
 });
+
+test('cliente sin tarjeta: la caja muestra el QR de registro y el cartel para imprimir', async ({ page }) => {
+  await iniciarSesion(page, USUARIOS.negocio);
+  await expect(page).toHaveURL(/\/productos/);
+  await page.goto('/fidelizacion/escanear');
+  await page.getByRole('button', { name: 'El cliente no tiene tarjeta' }).click();
+  const qr = page.getByRole('img', { name: 'Crea tu tarjeta del Sorteo Paseo' });
+  await expect(qr).toBeVisible();
+  // El QR lleva solo la página pública de registro (sin datos del local ni del cliente).
+  await expect(page.getByText(/\/tarjeta$/)).toBeVisible();
+
+  await page.getByRole('link', { name: 'Cartel QR del sorteo' }).first().click();
+  await expect(page).toHaveURL(/\/fidelizacion\/cartel/);
+  await expect(page.getByRole('img', { name: 'Crea tu tarjeta del Sorteo Paseo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
+});

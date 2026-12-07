@@ -5,6 +5,12 @@
 /* Entrada del inicio de sesión (auth/LoginPage.tsx). Solo con motion-safe: sin movimiento si la persona lo pidió. */
 @keyframes login-aparecer { from { opacity: 0 } to { opacity: 1 } }
 @keyframes login-subir { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+/* Cartel QR del sorteo (fidelizacion/negocio/CartelRegistroPage.tsx): al imprimir sale solo el cartel. */
+@media print {
+  body:has(.cartel-sorteo) * { visibility: hidden; }
+  body:has(.cartel-sorteo) .cartel-sorteo, body:has(.cartel-sorteo) .cartel-sorteo * { visibility: visible; }
+  body:has(.cartel-sorteo) .cartel-sorteo { position: absolute; inset: 0 auto auto 0; width: 100%; border: 0; }
+}
 @keyframes login-entrar-izq { from { opacity: 0; transform: translateX(-18px) } to { opacity: 1; transform: none } }
 
 /* Design system de Paseo Aranjuez 360 (Stitch) — tokens copiados 1:1 del

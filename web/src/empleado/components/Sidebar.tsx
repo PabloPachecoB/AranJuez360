@@ -20,6 +20,7 @@ const GRUPOS: { titulo: string; enlaces: Enlace[] }[] = [
       // Paseo Points: compras con el QR del local y premios canjeados.
       { to: "/caja", etiqueta: "Caja", icono: "point_of_sale" },
       { to: "/fidelizacion/escanear", etiqueta: "Sorteo Paseo", icono: "qr_code_scanner" },
+      { to: "/fidelizacion/cartel", etiqueta: "Cartel QR del sorteo", icono: "print" },
     ],
   },
   {

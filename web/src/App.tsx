@@ -20,6 +20,7 @@ import CajeroApp from "./paseo360/empresa/CajeroApp";
 import { CajaNegocio, FichaNegocio, FotosNegocio, HorariosNegocio, OfertasNegocio, QRNegocio, RecompensasNegocio } from "./paseo360/empresa/ParaNegocio";
 import { PrivacidadPage } from "./legal/PrivacidadPage";
 import { EscanearPage } from "./fidelizacion/negocio/EscanearPage";
+import { CartelRegistroPage } from "./fidelizacion/negocio/CartelRegistroPage";
 
 const Recepcion = lazy(() => import("./recepcion/Recepcion"));
 const TarjetaApp = lazy(() => import("./fidelizacion/TarjetaApp"));
@@ -51,6 +52,7 @@ function PanelAutenticado() {
                 <Route path="/ficha" element={<FichaNegocio />} />
                 {/* Sorteo Paseo (Wallet): escanear y aprobar compras de clientes */}
                 <Route path="/fidelizacion/escanear" element={<EscanearPage />} />
+                <Route path="/fidelizacion/cartel" element={<CartelRegistroPage />} />
               </Routes>
             </main>
           </div>
