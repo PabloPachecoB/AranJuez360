@@ -123,7 +123,12 @@ se publica después y que un fallo se reintenta.
 
 **Terminado cuando:** con `REDIS_URL` definida se usa Redis; sin ella sigue funcionando como hoy; pruebas OK.
 
-### [ ] T6 — Publicar la clase de Wallet al desplegar
+### [x] T6 — Publicar la clase de Wallet al desplegar
+
+Hecha en `feature/wallet-publicar-clase` (Alan): `sorteo/management/commands/publicar_clase_wallet.py`, se corre al
+arrancar el backend (`backend/Dockerfile`) y está documentado en `deploy/README.md`. No hace fallar el despliegue si
+Google no responde (`--estricto` sí). 5 pruebas en `sorteo/tests/test_publicar_clase_wallet.py`; probado contra Google
+real con el emisor de pruebas.
 
 - Comando `manage.py publicar_clase_wallet` que se corre en cada deploy (hoy la publica la primera emisión de cada
   proceso). Documentarlo en `deploy/`.
