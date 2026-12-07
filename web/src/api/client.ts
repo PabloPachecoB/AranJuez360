@@ -16,6 +16,8 @@
 
 // Rutas relativas: en desarrollo Vite las reenvía al backend (vite.config.ts) y en el
 // VPS Caddy las sirve en el mismo dominio. VITE_BACKEND_URL permite apuntar a otro host.
+import { avisarSiMantenimiento } from "./mantenimiento";
+
 const AUTH_BASE = (import.meta.env.VITE_BACKEND_URL ?? "").replace(/\/$/, "");
 const API_BASE = `${AUTH_BASE}/api/v1`;
 
@@ -126,6 +128,7 @@ export async function api<T>(path: string, opciones: Opciones = {}): Promise<T> 
   }
 
   if (!res.ok) {
+    avisarSiMantenimiento(res.status);
     let data: unknown = null;
     try {
       data = await res.json();
@@ -146,7 +149,10 @@ export async function apiBlob(path: string): Promise<Blob> {
     fetch(`${API_BASE}${path}`, { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
   let res = await intentar();
   if (res.status === 401 && (await refrescarAccessToken())) res = await intentar();
-  if (!res.ok) throw new ApiError(res.status, "No se pudo cargar el archivo.");
+  if (!res.ok) {
+    avisarSiMantenimiento(res.status);
+    throw new ApiError(res.status, "No se pudo cargar el archivo.");
+  }
   return res.blob();
 }
 
@@ -161,6 +167,7 @@ export async function apiForm<T>(path: string, datos: FormData | null, method: "
   let res = await intentar();
   if (res.status === 401 && (await refrescarAccessToken())) res = await intentar();
   if (!res.ok) {
+    avisarSiMantenimiento(res.status);
     const data: unknown = await res.json().catch(() => null);
     const campos = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
     throw new ApiError(res.status, extraerMensaje(data), campos);

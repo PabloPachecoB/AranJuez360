@@ -182,6 +182,27 @@ Los dos últimos comandos son opcionales. Abre `https://aranjuez.midominio.com`.
 Para las cuentas de demo, configura `CODIGOS_DEMO_EN_LOG=True` en `.env` y reinicia
 solo la app con `sudo docker compose up -d` desde este directorio.
 
+## Mantenimiento: «Estamos trabajando aquí»
+
+La página `web/public/mantenimiento.html` (la U de ThinkÜSoft con casco) aparece sola, sin hacer nada,
+para clientes, negocios y admin, en celular y PC:
+
+- **Mientras se reconstruye la app** (`up -d --build`): el Caddy compartido la muestra si la web no
+  responde, y el Caddy interno si el backend se está reiniciando. La API responde 503 en JSON
+  (`"mantenimiento": true`) para que la app y el panel lo digan claro.
+- **En el panel ya abierto**, la página aparece encima sin borrar lo que se estaba escribiendo y se cierra
+  sola cuando `GET /api/v1/salud/` vuelve a responder.
+
+Para un **mantenimiento programado** (por ejemplo, restaurar un respaldo), desde `AranJuez360/deploy`:
+
+```bash
+touch mantenimiento/ACTIVO   # todo el sitio muestra la página (no hace falta reiniciar)
+# ... trabajo ...
+rm mantenimiento/ACTIVO      # vuelve a la normalidad
+```
+
+Buenas prácticas: actualizar de madrugada (2:00–5:00), nunca en día de sorteo, y siempre con respaldo antes.
+
 ## Añadir otra aplicación de prueba
 
 Cada app debe tener su propio Compose, sus volúmenes y su red privada. Publica solo

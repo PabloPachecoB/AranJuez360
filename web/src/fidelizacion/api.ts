@@ -3,6 +3,7 @@
 
 import { sesionSimulada } from "./simulacion";
 import { sesionTarjeta } from "./sesion";
+import { avisarSiMantenimiento } from "../api/mantenimiento";
 import type {
   ApiSorteo,
   CampaniaPublica,
@@ -57,6 +58,7 @@ async function pedir<T>(ruta: string, opciones: { metodo?: "GET" | "POST"; cuerp
 
   if (res.status === 204) return undefined as T;
   if (res.ok) return (await res.json()) as T;
+  avisarSiMantenimiento(res.status);
 
   let datos: Record<string, unknown> = {};
   try {

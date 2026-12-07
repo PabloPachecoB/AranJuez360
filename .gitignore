@@ -29,6 +29,7 @@ build/
 !.env.example
 # Llaves y certificados del Wallet en el VPS (se montan en el contenedor, nunca en git)
 deploy/secretos/
+deploy/mantenimiento/ACTIVO
 *.pkpass
 *.p12
 *.key
