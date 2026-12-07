@@ -42,7 +42,8 @@ def _base(campania: Campania):
     aprobadas = Q(compras__campania=campania, compras__estado=CompraSorteo.Estado.APROBADA)
     codigo = CodigoTarjeta.objects.filter(cuenta=OuterRef("pk"), activo=True).values("codigo")[:1]
     orden = [F("total").desc(), F("ultima").asc(), F("pk").asc()]
-    return (CuentaFidelizacion.objects
+    # Una cuenta bloqueada (p. ej. por fraude) no compite: no aparece ni puede salir ganadora.
+    return (CuentaFidelizacion.objects.exclude(estado=CuentaFidelizacion.Estado.BLOQUEADA)
             .annotate(total=Sum("compras__monto", filter=aprobadas), ultima=Max("compras__aprobada_en", filter=aprobadas))
             .filter(total__gt=0)
             .annotate(puesto=Window(RowNumber(), order_by=orden), codigo=Subquery(codigo))
@@ -60,14 +61,23 @@ def _puntos(total: Decimal, bs: Decimal) -> tuple[int, Decimal]:
 
 def _buscar(base, q: str) -> list[tuple[int, int]]:
     """(cuenta, puesto real) de quienes coinciden con la búsqueda, en el orden del ranking."""
+    # Sin tope: con un tope, una búsqueda común («gmail») dejaba fuera a gente al azar, incluso al primero.
     coinciden = set(CuentaFidelizacion.objects.filter(
         Q(nombres__icontains=q) | Q(apellidos__icontains=q) | Q(correo__icontains=q) | Q(celular__icontains=q)
         | Q(codigos__codigo=q.upper(), codigos__activo=True),
-    ).values_list("pk", flat=True)[:1000])
+    ).values_list("pk", flat=True).distinct())
     if not coinciden:
         return []
     return [(pk, puesto) for puesto, pk in enumerate(base.values_list("pk", flat=True).iterator(), start=1)
             if pk in coinciden]
+
+
+def _puesto_real(base, cuenta_id: int) -> int | None:
+    """Puesto en toda la campaña. Filtrar `base` por una cuenta recalcula la ventana y siempre daría 1."""
+    for puesto, pk in enumerate(base.values_list("pk", flat=True).iterator(), start=1):
+        if pk == cuenta_id:
+            return puesto
+    return None
 
 
 def fila(cuenta, campania: Campania) -> dict:
@@ -151,8 +161,10 @@ def ficha(cuenta_id: int, campania_id=None) -> dict:
     cuenta = CuentaFidelizacion.objects.filter(pk=cuenta_id).first()
     if campania is None or cuenta is None:
         raise SorteoError("participante_no_existe", "No se encontró ese participante.", 404)
-    en_ranking = _base(campania).filter(pk=cuenta.pk).first()
+    base = _base(campania)
+    en_ranking = base.filter(pk=cuenta.pk).first()
     if en_ranking is not None:
+        en_ranking.puesto = _puesto_real(base, cuenta.pk)
         participante = fila(en_ranking, campania)
     else:  # participó, pero todas sus compras se devolvieron: puntos 0, sin puesto
         codigo = cuenta.codigos.filter(activo=True).values_list("codigo", flat=True).first() or ""

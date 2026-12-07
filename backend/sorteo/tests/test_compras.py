@@ -125,6 +125,44 @@ class ComprasTests(SorteoBase):
         self.client.force_authenticate(self.caja_otra)  # otro local puede tener su propio F-0001
         self.assertEqual(self.comprar("F-0001").status_code, 201)
 
+    def test_un_ticket_devuelto_se_puede_volver_a_registrar_bien(self):
+        mal = self.comprar("F-0001", "150").data["id"]  # la caja escribió 150 en vez de 1500
+        self.assertEqual(self.post(f"compras/{mal}/devolver/", {"motivo": "monto mal escrito"}).status_code, 200)
+        resp = self.comprar("F-0001", "1500")
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(self.comprar("F-0001", "1500").data["codigo"], "comprobante_repetido")  # dos aprobadas, no
+
+    def test_si_pausan_el_sorteo_mientras_la_caja_confirma_no_entra(self):
+        real = compras.sorteo_que_acepta_compras
+        llamadas = []
+
+        def sorteo_viejo():
+            # La primera revisión ve el sorteo en curso; justo después el admin lo pausa.
+            llamadas.append(1)
+            if len(llamadas) == 1:
+                campania = real()
+                Campania.objects.filter(pk=campania.pk).update(estado=Campania.Estado.PAUSADA)
+                return campania
+            return real()
+
+        with mock.patch.object(compras, "sorteo_que_acepta_compras", side_effect=sorteo_viejo):
+            resp = self.comprar("F-0001")
+        self.assertEqual((resp.status_code, resp.data["codigo"]), (409, "sorteo_en_pausa"))
+        self.assertFalse(CompraSorteo.objects.exists())
+
+    def test_si_bloquean_la_cuenta_mientras_la_caja_confirma_no_entra(self):
+        real = services.resolver_codigo
+
+        def cuenta_vieja(codigo):
+            cuenta = real(codigo)
+            CuentaFidelizacion.objects.filter(pk=cuenta.pk).update(estado=CuentaFidelizacion.Estado.BLOQUEADA)
+            return cuenta
+
+        with mock.patch.object(services, "resolver_codigo", side_effect=cuenta_vieja):
+            resp = self.comprar("F-0001")
+        self.assertEqual((resp.status_code, resp.data["codigo"]), (404, "qr_invalido"))
+        self.assertFalse(CompraSorteo.objects.exists())
+
     def test_dos_peticiones_a_la_vez_con_la_misma_clave(self):
         """La segunda pasa la revisión previa (la primera aún no se guardó) y choca con la restricción única."""
         clave = uuid.uuid4()

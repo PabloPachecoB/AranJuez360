@@ -80,6 +80,38 @@ class RankingTests(SorteoBase):
         self.assertEqual(len(datos["resultados"]), 1)
         self.assertIsNone(datos["ganador"])
 
+    def test_la_ficha_muestra_el_puesto_real(self):
+        ana, beto = self.cuenta("Ana"), self.cuenta("Beto")
+        self.compra(ana, "900")
+        self.compra(beto, "300")
+        resp = self.get(f"{self.RUTA}{beto.pk}/")
+        self.assertEqual(resp.data["participante"]["puesto"], 2)
+
+    def test_una_cuenta_bloqueada_no_compite_ni_gana(self):
+        ana, beto = self.cuenta("Ana"), self.cuenta("Beto")
+        self.compra(ana, "5000")
+        self.compra(beto, "400")
+        CuentaFidelizacion.objects.filter(pk=ana.pk).update(estado=CuentaFidelizacion.Estado.BLOQUEADA)
+        Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.CERRADA)
+        datos = self.ranking()
+        self.assertEqual([r["nombre"] for r in datos["resultados"]], ["Beto Prueba"])
+        self.assertEqual(datos["ganador"]["nombre"], "Beto Prueba")
+        self.assertEqual(self.get(f"{self.RUTA}{ana.pk}/").data["participante"]["puesto"], None)
+
+    def test_un_ticket_ilegible_no_rompe_el_pdf(self):
+        import tempfile
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+
+        ana = self.cuenta("Ana")
+        with tempfile.TemporaryDirectory() as carpeta, override_settings(SORTEO_COMPROBANTES_DIR=carpeta):
+            compra = self.compra(ana, "250")
+            compra.foto.save("ticket.jpg", ContentFile(b"\xff\xd8\xff\xe0 esto no es una foto"))
+            resp = self.get(f"{self.RUTA}{ana.pk}/pdf/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.content.startswith(b"%PDF"))
+
     def test_devoluciones_y_otras_campanias_no_cuentan(self):
         ana, beto = self.cuenta("Ana"), self.cuenta("Beto")
         self.compra(ana, "1000", estado=CompraSorteo.Estado.DEVUELTA)

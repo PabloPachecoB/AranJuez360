@@ -48,6 +48,10 @@ def sorteo_que_acepta_compras() -> Campania:
         if pausada:
             raise SorteoError("sorteo_en_pausa", "El sorteo está en pausa: por ahora las compras no suman puntos.", 409)
         raise SorteoError("sin_sorteo", "No hay un sorteo en curso: esta compra no suma puntos.", 409)
+    return _en_fechas(campania)
+
+
+def _en_fechas(campania: Campania) -> Campania:
     dia = hoy()
     if campania.inicio and dia < campania.inicio:
         raise SorteoError("sorteo_no_empezo", "El sorteo empieza el %s: todavía no suma compras."
@@ -82,8 +86,19 @@ def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
 
     try:
         with transaction.atomic():
+            # Se vuelve a revisar con las filas bloqueadas: si el admin pausó o cerró el sorteo, o bloqueó la
+            # cuenta, mientras la caja confirmaba, la compra no entra (pausar/cerrar bloquean la misma campaña).
+            vigente = Campania.objects.select_for_update().filter(pk=campania.pk).first()
+            if vigente is None or vigente.estado != Campania.Estado.ACTIVA:
+                sorteo_que_acepta_compras()  # lanza el error que corresponde (pausa o sin sorteo)
+                raise SorteoError("sin_sorteo", "No hay un sorteo en curso: esta compra no suma puntos.", 409)
+            _en_fechas(vigente)
             # Serializa las compras del mismo cliente (dos cajas a la vez no pisan su saldo).
-            CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta.pk).first()
+            estado_cuenta = (CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta.pk)
+                             .values_list("estado", flat=True).first())
+            if estado_cuenta != CuentaFidelizacion.Estado.ACTIVA:
+                raise SorteoError("qr_invalido", "Esta tarjeta no es válida. Pide al cliente que abra su tarjeta de nuevo.",
+                                  404)
             compra = CompraSorteo.objects.create(
                 cuenta=cuenta, campania=campania, empresa_id=usuario.empresa_id,
                 codigo_tarjeta=normalizar_codigo_tarjeta(codigo) or "",

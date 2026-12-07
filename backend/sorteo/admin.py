@@ -88,6 +88,11 @@ class CodigoInline(admin.TabularInline):
         return False
 
 
+def _a_la_cola(cuenta) -> None:
+    """Marca sus pases para que sincronizar_pases --continuo los publique (regla 6: nada de Google en la petición)."""
+    cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+
+
 class CuentaForm(forms.ModelForm):
     """Las mismas reglas del registro público: el admin no puede guardar datos que la página rechazaría."""
 
@@ -172,14 +177,14 @@ class CuentaAdmin(admin.ModelAdmin):
             EventoAuditoria.objects.create(cuenta=obj, tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS, actor=request.user,
                                            detalle=f"Corrigió: {', '.join(corregidos)} (admin técnico)")
         if "nombres" in corregidos and "estado" not in form.changed_data and obj.pases.exists():
-            # El pase muestra el primer nombre: se vuelve a publicar en segundo plano al confirmar el guardado.
-            obj.pases.filter(estado_sync=PaseWallet.Sync.SINCRONIZADO).update(estado_sync=PaseWallet.Sync.PENDIENTE)
-            transaction.on_commit(lambda: pase.resincronizar_si_existe(obj))
+            # El pase muestra el primer nombre: lo vuelve a publicar el trabajador sincronizar_pases.
+            _a_la_cola(obj)
             self.message_user(request, f"El pase de Wallet de {obj} se actualizará con el nombre corregido.", messages.INFO)
         if change and "estado" in form.changed_data and obj.pases.exists():
-            # Bloquear o desbloquear cambia el estado del pase (INACTIVE / ACTIVE). Se publica al confirmar el
-            # guardado, fuera de la transacción del admin; mientras tanto el pase queda PENDIENTE.
-            obj.pases.filter(estado_sync=PaseWallet.Sync.SINCRONIZADO).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+            # Bloquear o desbloquear cambia el estado del pase (INACTIVE / ACTIVE). Es una sola cuenta y, si es
+            # fraude, el pase debe apagarse ya: se publica al confirmar el guardado (con el tope de 12 s de
+            # publicar_google); si Google falla, el pase queda en ERROR/PENDIENTE y el trabajador lo reintenta.
+            _a_la_cola(obj)
             transaction.on_commit(lambda: pase.resincronizar_si_existe(obj))
             bloqueada = obj.estado == CuentaFidelizacion.Estado.BLOQUEADA
             self.message_user(
@@ -206,7 +211,7 @@ class CuentaAdmin(admin.ModelAdmin):
     def revocar_codigo(self, request, queryset):
         for cuenta in queryset:
             nuevo = services.revocar_codigo(cuenta.pk, request.user, "Revocado desde el admin")
-            pase.resincronizar_si_existe(cuenta)
+            _a_la_cola(cuenta)  # el QR cambió: el trabajador vuelve a publicar el pase (nunca en la petición)
             self.message_user(request, f"{cuenta}: nuevo código {nuevo.codigo}", messages.SUCCESS)
 
 
@@ -246,3 +251,6 @@ class EventoAuditoriaAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # la auditoría no se borra

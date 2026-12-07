@@ -398,8 +398,11 @@ class CompraSorteo(models.Model):
         verbose_name = "compra del sorteo"
         verbose_name_plural = "compras del sorteo"
         constraints = [
+            # Solo entre compras APROBADAS: si la caja devolvió un ticket (p. ej. por un monto mal escrito),
+            # puede volver a registrarlo bien. Dos aprobadas con el mismo ticket en un local, nunca.
             models.UniqueConstraint(
-                fields=["empresa", "comprobante"], name="sorteo_comprobante_unico_por_local",
+                fields=["empresa", "comprobante"], condition=Q(estado="APROBADA"),
+                name="sorteo_comprobante_unico_por_local",
                 violation_error_message="Ese comprobante ya fue registrado en este local.",
             ),
             models.CheckConstraint(check=Q(monto__gt=0), name="sorteo_compra_monto_positivo"),

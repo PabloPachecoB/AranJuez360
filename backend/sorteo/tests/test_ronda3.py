@@ -157,7 +157,7 @@ class AdminCuentaTests(TestCase):
                 self.captureOnCommitCallbacks(execute=True):
             r = self.guardar(self.a, nombres="Anabel")
         self.assertEqual(r.status_code, 302)
-        publicar.assert_called_once()  # se vuelve a publicar con el nombre nuevo
+        publicar.assert_not_called()  # nunca se llama a Google en la petición: lo publica el trabajador
         pase.refresh_from_db()
         self.assertEqual(pase.estado_sync, PaseWallet.Sync.PENDIENTE)
         evento = EventoAuditoria.objects.get(cuenta=self.a, tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS)

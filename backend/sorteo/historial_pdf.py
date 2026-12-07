@@ -5,6 +5,7 @@ Las fotos JPEG se insertan tal como se subieron (sin volver a comprimir) para qu
 el original. Solo si la foto viene girada (EXIF del celular) se endereza y se guarda en calidad alta.
 """
 import io
+from decimal import Decimal
 from xml.sax.saxutils import escape
 
 from django.utils import timezone
@@ -15,6 +16,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from . import ranking
@@ -25,7 +27,7 @@ GRIS = colors.HexColor("#53647a")
 LINEA = colors.HexColor("#c4d2e3")
 # Sin ASCII85: la foto JPEG va en binario tal cual (si no, el archivo pesa un 25 % más sin ganar nada).
 rl_config.useA85 = 0
-MAX_FOTOS = 100  # tope de páginas con foto, para que el archivo no se vuelva inmanejable
+MAX_FOTOS = 50  # tope de páginas con foto: el PDF se arma en memoria durante la petición
 
 _titulo = ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=18, leading=22, textColor=AZUL)
 _sub = ParagraphStyle("s", fontName="Helvetica", fontSize=10, leading=14, textColor=GRIS)
@@ -44,7 +46,8 @@ def _local(dt):
 
 
 def _bs(valor) -> str:
-    entero, _, dec = f"{float(valor):,.2f}".partition(".")
+    # Siempre Decimal (regla del proyecto: el dinero nunca pasa por float).
+    entero, _, dec = f"{Decimal(str(valor)).quantize(Decimal('0.01')):,}".partition(".")
     return f"Bs {entero.replace(',', '.')},{dec}"
 
 
@@ -54,6 +57,7 @@ def _foto(compra: CompraSorteo, ancho: float, alto: float) -> Image | None:
         with compra.foto.open("rb") as f:
             datos = f.read()
         with Pil.open(io.BytesIO(datos)) as img:
+            img.load()  # decodifica todo ahora: una foto dañada falla aquí y no tumba el PDF entero después
             girada = img.getexif().get(0x0112, 1) not in (1, None)
             if girada:
                 img = ImageOps.exif_transpose(img).convert("RGB")
@@ -61,7 +65,8 @@ def _foto(compra: CompraSorteo, ancho: float, alto: float) -> Image | None:
                 img.save(salida, "JPEG", quality=95, subsampling=0)
                 datos = salida.getvalue()
             w, h = img.size
-    except (OSError, ValueError):
+        ImageReader(io.BytesIO(datos)).getSize()  # que reportlab también la pueda leer
+    except Exception:  # noqa: BLE001 — cualquier foto ilegible se reemplaza por un aviso, no rompe el PDF
         return None
     escala = min(ancho / w, alto / h)
     return Image(io.BytesIO(datos), width=w * escala, height=h * escala)
