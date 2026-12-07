@@ -7,9 +7,10 @@
 - `GET /api/v1/sorteo/admin/participantes/?campania=&q=&pagina=` — ranking de una campaña (por defecto la que está en
   curso; si no hay, la última lanzada), 10 por página, con resumen de toda la campaña.
 - `GET /api/v1/sorteo/admin/participantes/<id>/?campania=` — ficha con todas sus compras (también las devueltas).
+- `GET /api/v1/sorteo/admin/participantes/<id>/pdf/?campania=` — historial en PDF con las fotos (queda auditado).
 - `GET /api/v1/sorteo/compras/<id>/foto/` — foto del ticket (carpeta privada; se baja con la sesión y se muestra como blob).
 
-Ya no hay datos de ejemplo: si el API falla, la pantalla lo dice (no muestra datos ficticios).
+El ranking se vuelve a pedir cada 10 s mientras la pestaña está a la vista. Ya no hay datos de ejemplo: si el API falla, la pantalla lo dice (no muestra datos ficticios).
 
 ## Ranking y ganador
 

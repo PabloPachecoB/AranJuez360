@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { bs, num } from '../../../admin/format'
 import { StatTile } from '../../../admin/components/ui'
-import { cargarFichaParticipante } from '../datos/proveedor'
+import { cargarFichaParticipante, descargarHistorialPdf } from '../datos/proveedor'
 import {
   actualizarPaginaHistorial,
   filtrarCompras,
@@ -15,8 +15,10 @@ import { HistorialCompras } from '../components/HistorialCompras'
 import type { ResultadoFichaParticipante } from '../datos/tipos'
 import {
   Encabezado,
+  Icono,
   Mensaje,
   panel,
+  principal,
 } from '../components/elementosPresentacion'
 
 type EstadoCarga = { estado: 'cargando' | 'error' } | ResultadoFichaParticipante
@@ -25,6 +27,7 @@ export default function ParticipanteDetallePage() {
   const { id } = useParams<{ id: string }>()
   const [params, setParams] = useSearchParams()
   const campaniaId = params.get('campania') ?? ''
+  const [pdf, setPdf] = useState<'listo' | 'bajando' | 'error'>('listo')
   const [resultado, setResultado] = useState<{
     id: string
     estado: EstadoCarga
@@ -151,9 +154,32 @@ export default function ParticipanteDetallePage() {
             className={`${panel} mb-space-md p-space-md`}
             aria-label="Datos del participante"
           >
-            <h2 className="mb-space-sm font-headline-sm text-headline-sm text-on-surface">
-              Información de contacto
-            </h2>
+            <div className="mb-space-sm flex flex-wrap items-center justify-between gap-space-sm">
+              <h2 className="font-headline-sm text-headline-sm text-on-surface">
+                Información de contacto
+              </h2>
+              <div className="flex flex-col items-end gap-1">
+                <button
+                  type="button"
+                  className={principal}
+                  disabled={pdf === 'bajando'}
+                  onClick={() => {
+                    setPdf('bajando')
+                    descargarHistorialPdf(datos.participante, datos.campania.id)
+                      .then(() => setPdf('listo'))
+                      .catch(() => setPdf('error'))
+                  }}
+                >
+                  <Icono nombre="picture_as_pdf" />
+                  {pdf === 'bajando' ? 'Preparando PDF…' : 'Descargar historial en PDF'}
+                </button>
+                <p className="font-body-sm text-body-sm text-on-surface-variant" role="status">
+                  {pdf === 'error'
+                    ? 'No se pudo generar el PDF. Inténtalo de nuevo.'
+                    : 'Compras con día, hora, local, quién la registró y la foto de cada ticket.'}
+                </p>
+              </div>
+            </div>
             <dl className="grid grid-cols-1 gap-space-md sm:grid-cols-2 xl:grid-cols-3">
               {[
                 ['Correo', datos.participante.correo],

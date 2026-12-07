@@ -15,6 +15,53 @@ const botonSecundario =
 
 const TIPOS_FOTO = ["image/jpeg", "image/png"];
 const MAX_FOTO_BYTES = 5 * 1024 * 1024;
+/** Por debajo de esto un ticket ya no se lee bien (letras de 1-2 mm). */
+const MIN_LADO_LARGO = 1000;
+/** Si hay que achicar, el lado largo queda en 3500 px: la letra chica del ticket se sigue leyendo. */
+const LADO_REDUCIDO = 3500;
+const MAX_LADO = 6000;
+
+/**
+ * Deja la foto del ticket lista para subir sin perder lo que se lee. Si ya cumple (≤ 5 MB y ≤ 6000 px) se sube
+ * tal cual, sin recomprimir. Si es más pesada o más grande (celulares de 48-200 MP), se achica a 3500 px en JPEG de
+ * calidad alta. Una foto demasiado chica se rechaza: el admin no podría leer el ticket.
+ */
+async function prepararFotoTicket(archivo: File): Promise<{ archivo: File } | { error: string }> {
+  let imagen: ImageBitmap;
+  try {
+    imagen = await createImageBitmap(archivo, { imageOrientation: "from-image" });
+  } catch {
+    return { error: "No se pudo abrir la foto. Toma otra." };
+  }
+  const largo = Math.max(imagen.width, imagen.height);
+  if (largo < MIN_LADO_LARGO) {
+    imagen.close();
+    return { error: "La foto es muy chica y el ticket no se leería. Acércate y toma otra con buena luz." };
+  }
+  if (archivo.size <= MAX_FOTO_BYTES && largo <= MAX_LADO) {
+    imagen.close();
+    return { archivo };
+  }
+  const escala = Math.min(1, LADO_REDUCIDO / largo);
+  const lienzo = document.createElement("canvas");
+  lienzo.width = Math.round(imagen.width * escala);
+  lienzo.height = Math.round(imagen.height * escala);
+  const ctx = lienzo.getContext("2d");
+  if (!ctx) {
+    imagen.close();
+    return { error: "No se pudo preparar la foto. Toma otra." };
+  }
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+  imagen.close();
+  for (const calidad of [0.92, 0.85, 0.78]) {
+    const blob = await new Promise<Blob | null>((ok) => lienzo.toBlob(ok, "image/jpeg", calidad));
+    if (blob && blob.size <= MAX_FOTO_BYTES) {
+      return { archivo: new File([blob], archivo.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) };
+    }
+  }
+  return { error: "La foto pesa demasiado. Toma otra un poco más lejos." };
+}
 
 /** Acepta "150", "150.5" o "150,50" (hasta 2 decimales) y exige un monto mayor que cero. */
 function analizarMonto(texto: string): { valor: number | null; error: string | null } {
@@ -200,17 +247,20 @@ export function EscanearPage() {
   }
 
   // Elegir una foto: solo JPG o PNG de hasta 5 MB. Si no cumple, no se guarda y se avisa.
-  function elegirFoto(archivo: File | undefined) {
+  async function elegirFoto(archivo: File | undefined) {
     setErrorFoto(null);
     if (!archivo) return; // Cancelar el selector no borra la foto ya elegida.
     if (!TIPOS_FOTO.includes(archivo.type)) {
       setErrorFoto("La foto debe ser JPG o PNG.");
-    } else if (archivo.size > MAX_FOTO_BYTES) {
-      setErrorFoto("La foto pesa más de 5 MB. Toma una más liviana.");
-    } else {
-      setFoto(archivo);
-      setFotoUrl(URL.createObjectURL(archivo));
+      return;
     }
+    const lista = await prepararFotoTicket(archivo);
+    if ("error" in lista) {
+      setErrorFoto(lista.error);
+      return;
+    }
+    setFoto(lista.archivo);
+    setFotoUrl(URL.createObjectURL(lista.archivo));
   }
 
   const montoAnalizado = analizarMonto(monto);
@@ -454,16 +504,27 @@ export function EscanearPage() {
             {montoAnalizado.error && <span role="alert" className={mensajeError}>{montoAnalizado.error}</span>}
           </label>
           <label className={labelClase}>
-            {foto ? "Foto del comprobante (puedes cambiarla)" : "Foto del comprobante (JPG o PNG, máx. 5 MB)"}
+            {foto ? "Foto del comprobante (puedes cambiarla)" : "Foto del comprobante (que se lea el ticket completo)"}
             <input
               type="file"
               accept="image/jpeg,image/png"
               capture="environment"
+              className="peer sr-only"
               onChange={(e) => {
                 elegirFoto(e.target.files?.[0]);
                 e.target.value = ""; // Permite volver a elegir el mismo archivo.
               }}
             />
+            <span
+              aria-hidden="true"
+              className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-outline-variant px-space-md font-label-md text-label-md text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+            >
+              <span className="material-symbols-outlined">photo_camera</span>
+              {foto ? "Tomar otra foto" : "Tomar foto del ticket"}
+            </span>
+            <span className="font-body-sm text-body-sm font-normal text-on-surface-variant">
+              Que se vea el ticket completo, con buena luz y sin sombras.
+            </span>
             {errorFoto && <span role="alert" className={mensajeError}>{errorFoto}</span>}
           </label>
           {foto && fotoUrl && (

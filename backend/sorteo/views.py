@@ -14,7 +14,7 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, pase, ranking, services
+from . import campanias, canales, compras, historial_pdf, pase, ranking, services
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
 from .permissions import EsCajaDelSorteo, EsTitular, PuedeDevolverCompra, PuedeResolverTarjeta
@@ -343,6 +343,19 @@ class ParticipanteAdminView(_SinCache):
 
     def get(self, request, pk):
         return Response(ranking.ficha(pk, request.query_params.get("campania")))
+
+
+class HistorialPdfAdminView(_SinCache):
+    """Historial de un participante en PDF (compras y fotos de los tickets). Cada descarga queda auditada."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request, pk):
+        contenido, nombre = historial_pdf.generar(request.user, pk, request.query_params.get("campania"))
+        respuesta = HttpResponse(contenido, content_type="application/pdf")
+        respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        return respuesta
 
 
 class PasesReintentarView(_SinCache):

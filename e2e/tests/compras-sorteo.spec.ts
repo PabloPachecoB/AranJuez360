@@ -1,14 +1,12 @@
 // Sorteo Paseo de punta a punta: el cliente crea su tarjeta, el local aprueba sus compras y el cliente ve su punto.
 // Criterio de T1/T2: Bs 150 + Bs 80 aprobados = 1 punto; repetir un comprobante no suma; devolver resta.
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { iniciarSesion, ultimoCodigo, USUARIOS } from '../utilidades/login';
 
-// PNG de 1×1 píxel: la foto del ticket.
-const FOTO = {
-  name: 'ticket.png',
-  mimeType: 'image/png',
-  buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64'),
-};
+// Foto de un ticket de verdad (1200×1700): una foto muy chica se rechaza porque no se leería.
+const FOTO = path.join(__dirname, '..', 'fixtures', 'ticket.jpg');
 
 function enDias(n: number) {
   const d = new Date();
@@ -108,8 +106,17 @@ test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({
   await expect(primero.getByText(/^1 punto · Bs/)).toBeVisible();
   await primero.getByRole('link', { name: 'Ver ficha' }).click();
   await expect(page.getByRole('heading', { name: 'Lucía Prueba Compras' })).toBeVisible();
+  // El historial se descarga en PDF (compras, quién las registró y las fotos de los tickets).
+  const descarga = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar historial en PDF' }).click();
+  const pdf = await descarga;
+  expect(pdf.suggestedFilename()).toBe(`historial-${codigo}.pdf`);
+  const contenido = await fs.readFile((await pdf.path())!);
+  expect(contenido.subarray(0, 4).toString()).toBe('%PDF');
   await page.getByRole('row').filter({ hasText: 'E2E-150' }).getByRole('link', { name: 'Ver comprobante' }).click();
   await expect(page.getByRole('img', { name: /Comprobante E2E-150/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Participantes y ranking' }).click();
+  await expect(page.getByRole('region', { name: 'Va primero' })).toBeVisible();
 
   // Devolver la compra de Bs 80 deja Bs 150: 0 puntos.
   const historial = caja.getByRole('region', { name: 'Historial de este local' });
@@ -118,6 +125,8 @@ test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({
   await fila.getByLabel('Motivo de la devolución').fill('El cliente devolvió el producto');
   await fila.getByRole('button', { name: 'Confirmar devolución' }).click();
   await expect(fila.getByText('Devuelta', { exact: true })).toBeVisible();
+  // El ranking del admin se actualiza solo (sin recargar): con 0 puntos ya nadie «va primero».
+  await expect(page.getByRole('region', { name: 'Va primero' })).toBeHidden({ timeout: 20_000 });
   await cliente.reload();
   await expect(cliente.getByRole('region', { name: 'Tu progreso' }).getByText('0', { exact: true })).toBeVisible();
 });

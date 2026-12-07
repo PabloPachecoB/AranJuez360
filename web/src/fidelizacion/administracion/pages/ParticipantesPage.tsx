@@ -13,7 +13,8 @@ type EstadoCarga =
   | { estado: 'error' }
   | { estado: 'listo'; clave: string; datos: RankingParticipantes }
 
-const TEXTO_ESTADO = { ACTIVA: 'En curso', PAUSADA: 'En pausa', CERRADA: 'Cerrado' } as const
+const REFRESCO_MS = 10_000
+const TEXTO_ESTADO ={ ACTIVA: 'En curso', PAUSADA: 'En pausa', CERRADA: 'Cerrado' } as const
 
 /** Ganador (sorteo cerrado) o quien va primero (sorteo en curso). */
 function Podio({ datos, urlFicha }: { datos: RankingParticipantes; urlFicha: (id: string) => string }) {
@@ -61,16 +62,35 @@ export default function ParticipantesPage() {
   const campania = params.get('campania') ?? ''
   const pagina = Math.max(1, Number(params.get('pagina')) || 1)
   const clave = `${campania}|${query}|${pagina}`
+  const [vuelta, setVuelta] = useState(0)
+  const [actualizado, setActualizado] = useState<Date | null>(null)
+
+  // Tiempo real: cada 10 s mientras la pestaña está a la vista, y al instante cuando el admin vuelve a ella.
+  useEffect(() => {
+    const visible = () => document.visibilityState === 'visible'
+    const reloj = setInterval(() => visible() && setVuelta((v) => v + 1), REFRESCO_MS)
+    const alVolver = () => visible() && setVuelta((v) => v + 1)
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      clearInterval(reloj)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
+  }, [])
 
   useEffect(() => {
     let activo = true
     cargarRanking({ campania, q: query, pagina })
-      .then((datos) => activo && setEstado({ estado: 'listo', clave, datos }))
-      .catch(() => activo && setEstado({ estado: 'error' }))
+      .then((datos) => {
+        if (!activo) return
+        setEstado({ estado: 'listo', clave, datos })
+        setActualizado(new Date())
+      })
+      // Si falla una actualización de fondo, se queda la tabla que ya se ve (no se borra la pantalla).
+      .catch(() => activo && setEstado((previo) => (previo.estado === 'listo' && previo.clave === clave ? previo : { estado: 'error' })))
     return () => {
       activo = false
     }
-  }, [campania, query, pagina, clave])
+  }, [campania, query, pagina, clave, vuelta])
 
   const datos = estado.estado === 'listo' ? estado.datos : null
   const actualizando = estado.estado === 'listo' && estado.clave !== clave
@@ -132,7 +152,15 @@ export default function ParticipantesPage() {
                 ))}
               </select>
             </label>
-            <p className="max-w-xl font-body-sm text-body-sm text-on-surface-variant">{datos.desempate}</p>
+            <div className="max-w-xl">
+              <p className="font-body-sm text-body-sm text-on-surface-variant">{datos.desempate}</p>
+              {actualizado && (
+                <p className="mt-1 flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant">
+                  <span className="size-2 rounded-full bg-tertiary motion-safe:animate-pulse" aria-hidden="true" />
+                  En vivo · actualizado a las {actualizado.toLocaleTimeString('es-BO')}
+                </p>
+              )}
+            </div>
           </section>
 
           <Podio datos={datos} urlFicha={ficha} />

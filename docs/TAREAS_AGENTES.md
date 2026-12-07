@@ -131,6 +131,10 @@ Responsable: frontend admin + backend de fidelización. El menú ya está ordena
 (solo `EsAdmin`; reglas en `backend/sorteo/ranking.py`). Ranking por campaña: más puntos primero; empate en puntos →
 quien compró más; mismo monto → quien llegó primero. El primero es el **ganador** cuando el sorteo está cerrado (con
 0 puntos nadie gana). Búsqueda con el puesto real, ficha con todas sus compras y foto del ticket (bajada con sesión).
+La tabla se actualiza sola cada 10 s (y al volver a la pestaña). La ficha descarga el historial en PDF
+(`sorteo/historial_pdf.py`, reportlab): día, hora, local, quién la registró y la foto de cada ticket a página completa
+sin recomprimir; cada descarga queda auditada (`HISTORIAL_PDF`). La caja achica fotos de más de 5 MB a 3500 px y rechaza
+fotos chicas (< 1000 px) que no se leerían.
 Pruebas: `sorteo/tests/test_ranking.py` y el paso del admin en `e2e/tests/compras-sorteo.spec.ts`.
 **Campañas — hecho (2026-12-06), con API real:** `/fidelizacion/campanias` (`CampaniasPage.tsx`) sobre
 `/api/v1/sorteo/admin/campanias/` (solo `EsAdmin`). Reglas en `backend/sorteo/campanias.py`, las mismas para el admin

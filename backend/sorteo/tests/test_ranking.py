@@ -125,6 +125,55 @@ class RankingTests(SorteoBase):
         sin_compras = self.cuenta("Beto")
         self.assertEqual(self.get(f"{self.RUTA}{sin_compras.pk}/").status_code, 404)
 
+    def _jpeg(self, ancho=1200, alto=1600, orientacion=None):
+        from io import BytesIO
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        salida = BytesIO()
+        img = Image.new("RGB", (ancho, alto), "white")
+        if orientacion:
+            exif = Image.Exif()
+            exif[0x0112] = orientacion
+            img.save(salida, "JPEG", quality=90, exif=exif)
+        else:
+            img.save(salida, "JPEG", quality=90)
+        return SimpleUploadedFile("ticket.jpg", salida.getvalue(), content_type="image/jpeg"), salida.getvalue()
+
+    def test_pdf_del_historial_con_fotos_nitidas_y_auditado(self):
+        import tempfile
+
+        from django.test import override_settings
+
+        from sorteo.models import EventoAuditoria
+
+        ana = self.cuenta("Ana")
+        with tempfile.TemporaryDirectory() as carpeta, override_settings(SORTEO_COMPROBANTES_DIR=carpeta):
+            con_foto = self.compra(ana, "250")
+            archivo, original = self._jpeg()
+            con_foto.foto.save("ticket.jpg", archivo)
+            girada = self.compra(ana, "100", minutos=1)
+            girada.foto.save("ticket.jpg", self._jpeg(orientacion=6)[0])
+            self.compra(ana, "80", minutos=2, estado=CompraSorteo.Estado.DEVUELTA)
+            resp = self.get(f"{self.RUTA}{ana.pk}/pdf/")
+            self.assertEqual(resp.status_code, 200)
+            pdf = b"".join(resp.streaming_content) if resp.streaming else resp.content
+        self.assertEqual(resp["Content-Type"], "application/pdf")
+        self.assertIn('attachment; filename="historial-PA-AAAA', resp["Content-Disposition"])
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertEqual(pdf.count(b"/Type /Page\n") or pdf.count(b"/Type /Page "), 3)  # resumen + 2 fotos
+        self.assertTrue(original in pdf, "la foto JPEG debe ir tal cual se subió (sin perder nitidez)")
+        evento = EventoAuditoria.objects.get(cuenta=ana, tipo=EventoAuditoria.Tipo.HISTORIAL_DESCARGADO)
+        self.assertEqual(evento.actor, self.admin)
+
+    def test_pdf_solo_el_admin_y_sin_compras_404(self):
+        ana = self.cuenta("Ana")
+        self.compra(ana, "250")
+        self.assertEqual(self.get(f"{self.RUTA}{self.cuenta('Beto').pk}/pdf/").status_code, 404)
+        self.client.force_authenticate(self.caja)
+        self.assertEqual(self.get(f"{self.RUTA}{ana.pk}/pdf/").status_code, 403)
+
     def test_solo_el_admin(self):
         self.client.force_authenticate(None)
         self.assertEqual(self.get(self.RUTA).status_code, 401)

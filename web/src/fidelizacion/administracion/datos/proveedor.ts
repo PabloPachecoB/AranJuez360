@@ -1,5 +1,5 @@
 // Datos reales del Sorteo Paseo para el admin (backend/sorteo/ranking.py). Solo el rol ADMIN puede leerlos.
-import { api, ApiError, qs } from "../../../api/client";
+import { api, ApiError, apiBlob, qs } from "../../../api/client";
 import type {
   CampaniaFidelizacion,
   CompraFidelizacion,
@@ -122,6 +122,21 @@ export async function cargarFichaParticipante(id: string, campaniaId = ""): Prom
     if (err instanceof ApiError && err.status === 404) return { estado: "no_encontrado" };
     throw err;
   }
+}
+
+/** Baja el PDF del historial (compras, quién las registró y fotos de los tickets) y lo guarda en el equipo. */
+export async function descargarHistorialPdf(participante: ParticipanteFidelizacion, campaniaId: string) {
+  const blob = await apiBlob(
+    `/sorteo/admin/participantes/${encodeURIComponent(participante.id)}/pdf/${qs({ campania: campaniaId })}`,
+  );
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = `historial-${participante.codigo || participante.id}.pdf`;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 export async function cargarComprobante(participanteId: string, compraId: string, campaniaId = ""): Promise<ResultadoComprobante> {
