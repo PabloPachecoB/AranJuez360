@@ -7,7 +7,31 @@ import type {
   RankingParticipantes,
   ResultadoComprobante,
   ResultadoFichaParticipante,
+  TarjetaParticipante,
 } from "./tipos";
+
+// --- Acciones del admin sobre una tarjeta o una compra (cada una queda en la auditoría con su motivo) ---
+
+/** Bloquear (fraude, duplicado) o desbloquear. Bloqueada: la caja rechaza su QR y sale del ranking. */
+export function cambiarBloqueo(cuentaId: string, bloquear: boolean, motivo: string) {
+  return api<{ estado: TarjetaParticipante["estado"] }>(`/sorteo/admin/cuentas/${encodeURIComponent(cuentaId)}/bloqueo/`, {
+    method: "POST",
+    body: { bloquear, motivo },
+  });
+}
+
+/** Revoca el código de la tarjeta (el QR viejo deja de servir) y emite uno nuevo. */
+export function revocarCodigo(cuentaId: string, motivo: string) {
+  return api<{ codigo: string }>(`/sorteo/admin/cuentas/${encodeURIComponent(cuentaId)}/revocar-codigo/`, {
+    method: "POST",
+    body: { motivo },
+  });
+}
+
+/** Devuelve una compra: deja de sumar puntos y el pase del cliente se actualiza. */
+export function devolverCompra(compraId: string, motivo: string) {
+  return api(`/sorteo/compras/${encodeURIComponent(compraId)}/devolver/`, { method: "POST", body: { motivo } });
+}
 
 interface CampaniaApi {
   id: number;
@@ -108,7 +132,7 @@ export async function cargarRanking(filtros: { campania: string; q: string; pagi
 
 export async function cargarFichaParticipante(id: string, campaniaId = ""): Promise<ResultadoFichaParticipante> {
   try {
-    const datos = await api<{ campania: CampaniaApi; participante: ParticipanteApi; compras: CompraApi[] }>(
+    const datos = await api<{ campania: CampaniaApi; participante: ParticipanteApi; compras: CompraApi[]; cuenta: TarjetaParticipante }>(
       `/sorteo/admin/participantes/${encodeURIComponent(id)}/${qs({ campania: campaniaId })}`,
     );
     const c = String(datos.campania.id);
@@ -117,6 +141,7 @@ export async function cargarFichaParticipante(id: string, campaniaId = ""): Prom
       campania: campania(datos.campania),
       participante: participante(datos.participante, c),
       compras: datos.compras.map((x) => compra(x, id, c)),
+      tarjeta: datos.cuenta,
     };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return { estado: "no_encontrado" };

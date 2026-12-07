@@ -28,6 +28,7 @@ urlpatterns = [
     path("compras/<int:pk>/foto/", views.FotoCompraView.as_view(), name="sorteo-compra-foto"),
     path("compras/<int:pk>/devolver/", views.DevolverCompraView.as_view(), name="sorteo-compra-devolver"),
     path("admin/cuentas/<int:pk>/revocar-codigo/", views.RevocarCodigoView.as_view(), name="sorteo-revocar-codigo"),
+    path("admin/cuentas/<int:pk>/bloqueo/", views.BloqueoCuentaView.as_view(), name="sorteo-admin-bloqueo"),
     path("admin/campanias/", views.CampaniasAdminView.as_view(), name="sorteo-admin-campanias"),
     path("admin/campanias/<int:pk>/", views.CampaniaAdminView.as_view(), name="sorteo-admin-campania"),
     path("admin/campanias/<int:pk>/<str:accion>/", views.CampaniaAccionView.as_view(),
@@ -36,5 +37,7 @@ urlpatterns = [
     path("admin/participantes/<int:pk>/", views.ParticipanteAdminView.as_view(), name="sorteo-admin-participante"),
     path("admin/participantes/<int:pk>/pdf/", views.HistorialPdfAdminView.as_view(),
          name="sorteo-admin-participante-pdf"),
+    path("admin/pases/", views.PasesAdminView.as_view(), name="sorteo-admin-pases"),
     path("admin/pases/reintentar/", views.PasesReintentarView.as_view(), name="sorteo-admin-pases-reintentar"),
+    path("admin/pases/<int:pk>/reintentar/", views.PaseReintentarView.as_view(), name="sorteo-admin-pase-reintentar"),
 ]

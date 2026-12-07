@@ -12,6 +12,7 @@ import {
   type FiltrosActividad as ValoresActividad,
 } from '../datos/consulta'
 import { HistorialCompras } from '../components/HistorialCompras'
+import { AccionesTarjeta } from '../components/AccionesTarjeta'
 import type { ResultadoFichaParticipante } from '../datos/tipos'
 import {
   Encabezado,
@@ -28,6 +29,8 @@ export default function ParticipanteDetallePage() {
   const [params, setParams] = useSearchParams()
   const campaniaId = params.get('campania') ?? ''
   const [pdf, setPdf] = useState<'listo' | 'bajando' | 'error'>('listo')
+  const [aviso, setAviso] = useState('')
+  const [version, setVersion] = useState(0) // sube tras bloquear/revocar para volver a leer la ficha
   const [resultado, setResultado] = useState<{
     id: string
     estado: EstadoCarga
@@ -41,7 +44,7 @@ export default function ParticipanteDetallePage() {
     return () => {
       activo = false
     }
-  }, [id, campaniaId])
+  }, [id, campaniaId, version])
   const estado: EstadoCarga = !id
     ? { estado: 'no_encontrado' }
     : resultado?.id === id
@@ -197,6 +200,19 @@ export default function ParticipanteDetallePage() {
               ))}
             </dl>
           </section>
+          {aviso && (
+            <p role="status" className="mb-space-md rounded-lg bg-secondary-container px-space-md py-space-sm font-body-md text-body-md text-on-secondary-container">
+              {aviso}
+            </p>
+          )}
+          <AccionesTarjeta
+            cuentaId={datos.participante.id}
+            tarjeta={datos.tarjeta}
+            alCambiar={(texto) => {
+              setAviso(texto)
+              setVersion((v) => v + 1)
+            }}
+          />
           <HistorialCompras
             participante={datos.participante.nombre}
             todasLasCompras={todasLasCompras}

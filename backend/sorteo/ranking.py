@@ -14,7 +14,7 @@ from django.db.models import F, Max, OuterRef, Q, Subquery, Sum, Window
 from django.db.models.functions import RowNumber
 
 from .errores import SorteoError
-from .models import Campania, CodigoTarjeta, CompraSorteo, CuentaFidelizacion
+from .models import Campania, CodigoTarjeta, CompraSorteo, CuentaFidelizacion, EventoAuditoria
 
 TAMANO_PAGINA = 10
 DESEMPATE = ("Gana quien tiene más puntos. Con los mismos puntos, quien compró más; con el mismo monto, "
@@ -175,9 +175,19 @@ def ficha(cuenta_id: int, campania_id=None) -> dict:
                .select_related("empresa", "aprobada_por", "devuelta_por").order_by("-aprobada_en", "-pk"))
     if en_ranking is None and not compras:
         raise SorteoError("participante_no_existe", "Ese participante no tiene compras en esta campaña.", 404)
+    from .services import estado_pases  # evita la importación circular services ↔ ranking
+
+    eventos = cuenta.eventos.exclude(tipo=EventoAuditoria.Tipo.RESOLUCION).select_related("actor")[:30]
     return {
         "campania": datos_campania(campania),
         "participante": participante,
+        "cuenta": {
+            "estado": cuenta.estado,
+            "pases": estado_pases(cuenta),
+            # Lo que se hizo con esta tarjeta (sin las consultas en caja, que son muchas): para el admin y el sorteo.
+            "auditoria": [{"tipo": e.tipo, "texto": e.get_tipo_display(), "detalle": e.detalle,
+                           "actor": _persona(e.actor), "fecha": e.creado_en.isoformat()} for e in eventos],
+        },
         "compras": [{
             "id": c.pk,
             "local": c.empresa.nombre,

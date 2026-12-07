@@ -415,6 +415,31 @@ def revocar_codigo(cuenta_id: int, actor, motivo: str) -> CodigoTarjeta:
         return nuevo
 
 
+def cambiar_bloqueo(cuenta_id: int, actor, motivo: str, bloquear: bool) -> CuentaFidelizacion:
+    """Bloquea (fraude, duplicado) o desbloquea una tarjeta. Bloqueada: la caja rechaza su QR, sale del ranking y no
+    puede ganar; su pase de Wallet pasa a INACTIVE. Solo una cuenta ACTIVA se bloquea y solo una BLOQUEADA se
+    desbloquea (una PENDIENTE nunca verificó su contacto: no hay nada que bloquear)."""
+    E = CuentaFidelizacion.Estado
+    motivo = (motivo or "").strip()
+    if len(motivo) < 5:
+        raise SorteoError("motivo_requerido", "Escribe el motivo (al menos 5 letras).", 400)
+    with transaction.atomic():
+        cuenta = CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta_id).first()
+        if cuenta is None:
+            raise SorteoError("cuenta_no_existe", "No se encontró esa tarjeta.", 404)
+        desde, hacia = (E.ACTIVA, E.BLOQUEADA) if bloquear else (E.BLOQUEADA, E.ACTIVA)
+        if cuenta.estado == hacia:
+            return cuenta  # doble clic: ya estaba así
+        if cuenta.estado != desde:
+            raise SorteoError("estado_invalido", "Esta tarjeta no está activa: no se puede cambiar su bloqueo.", 409)
+        cuenta.estado = hacia
+        cuenta.save(update_fields=["estado"])
+        tipo = EventoAuditoria.Tipo.CUENTA_BLOQUEADA if bloquear else EventoAuditoria.Tipo.CUENTA_DESBLOQUEADA
+        _auditar(cuenta, tipo, actor=actor, detalle=motivo)
+        cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+    return cuenta
+
+
 def resolver_codigo(valor: str) -> CuentaFidelizacion:
     """Cuenta a la que pertenece un código activo. Inexistente, revocado o mal formado: misma respuesta."""
     codigo = normalizar_codigo_tarjeta(valor)

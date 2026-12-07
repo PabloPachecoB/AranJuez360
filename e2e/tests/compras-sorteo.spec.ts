@@ -113,6 +113,20 @@ test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({
   expect(pdf.suggestedFilename()).toBe(`historial-${codigo}.pdf`);
   const contenido = await fs.readFile((await pdf.path())!);
   expect(contenido.subarray(0, 4).toString()).toBe('%PDF');
+  // Bloquear con motivo (queda en el historial de la tarjeta) y desbloquear.
+  const tarjeta = page.getByRole('region', { name: 'Tarjeta del sorteo' });
+  await expect(tarjeta.getByText('Activa', { exact: true })).toBeVisible();
+  await tarjeta.getByRole('button', { name: 'Bloquear' }).click();
+  await tarjeta.getByLabel('Motivo (queda en la auditoría)').fill('Prueba de bloqueo e2e');
+  await tarjeta.getByRole('button', { name: 'Bloquear' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Tarjeta bloqueada.' })).toBeVisible();
+  await expect(tarjeta.getByText('Bloqueada', { exact: true })).toBeVisible();
+  await tarjeta.getByText(/Historial de la tarjeta/).click();
+  await expect(tarjeta.getByText('Prueba de bloqueo e2e')).toBeVisible();
+  await tarjeta.getByRole('button', { name: 'Desbloquear' }).click();
+  await tarjeta.getByLabel('Motivo (queda en la auditoría)').fill('Se verificó su identidad');
+  await tarjeta.getByRole('button', { name: 'Desbloquear' }).click();
+  await expect(tarjeta.getByText('Activa', { exact: true })).toBeVisible();
   await page.getByRole('row').filter({ hasText: 'E2E-150' }).getByRole('link', { name: 'Ver comprobante' }).click();
   await expect(page.getByRole('img', { name: /Comprobante E2E-150/ })).toBeVisible();
   await page.getByRole('link', { name: 'Participantes y ranking' }).click();

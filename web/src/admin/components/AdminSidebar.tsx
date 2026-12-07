@@ -8,7 +8,7 @@ interface OpcionNavegacion {
   icono: string;
   to?: string;
   /** Rutas hijas que tienen su propia opción en el menú (no marcan esta como activa). */
-  salvo?: string;
+  salvo?: string[];
 }
 
 interface GrupoNavegacion {
@@ -41,9 +41,9 @@ const GRUPOS: GrupoNavegacion[] = [
     // (docs/TAREAS_AGENTES.md, T11).
     titulo: "Fidelización",
     opciones: [
-      { label: "Participantes y ranking", icono: "leaderboard", to: "/fidelizacion", salvo: "/fidelizacion/campanias" },
+      { label: "Participantes y ranking", icono: "leaderboard", to: "/fidelizacion", salvo: ["/fidelizacion/campanias", "/fidelizacion/pases"] },
       { label: "Campañas del sorteo", icono: "event_available", to: "/fidelizacion/campanias" },
-      { label: "Pases Wallet", icono: "wallet" },
+      { label: "Pases Wallet", icono: "wallet", to: "/fidelizacion/pases" },
       { label: "Paseo Points", icono: "stars", to: "/monedas" },
     ],
   },
@@ -78,7 +78,7 @@ function Icono({ nombre }: { nombre: string }) {
 function Opcion({ opcion }: { opcion: OpcionNavegacion }) {
   const { cerrar } = useSidebar();
   const { pathname } = useLocation();
-  const excluida = Boolean(opcion.salvo && pathname.startsWith(opcion.salvo));
+  const excluida = Boolean(opcion.salvo?.some((ruta) => pathname.startsWith(ruta)));
   const clases = "group relative flex min-h-11 items-center gap-space-sm rounded-lg px-space-sm font-body-md text-body-md transition-colors";
 
   if (!opcion.to) {
@@ -98,6 +98,8 @@ function Opcion({ opcion }: { opcion: OpcionNavegacion }) {
     <NavLink
       to={opcion.to}
       end={opcion.to === "/"}
+      // Una ruta hija con su propia opción: esta no se marca ni se anuncia como la página actual.
+      aria-current={excluida ? false : "page"}
       onClick={cerrar}
       className={({ isActive }) => [
         clases,

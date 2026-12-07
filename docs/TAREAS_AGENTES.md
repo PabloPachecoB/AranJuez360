@@ -143,7 +143,15 @@ extender fechas (solo alargar, con motivo) → cerrar (con motivo si es antes de
 cierre se cierra solo (trabajador `sincronizar_pases`). Cada paso queda en `EventoCampania` y actualiza los pases.
 La pantalla muestra también el estado de las tarjetas Wallet (al día / en cola / con error, con «Reintentar»).
 Pruebas: `sorteo/tests/test_campanias_admin.py` y e2e `e2e/tests/campanias.spec.ts`.
-**Falta:** la pantalla de Pases Wallet por cliente; en la ficha, bloquear/desbloquear y revocar código; OCR del ticket.
+**Acciones del admin y Pases Wallet — hecho (2026-12-07):** en la ficha, «Tarjeta del sorteo» muestra el estado
+(activa/bloqueada), los pases de Google y Apple y el historial de auditoría; bloquear/desbloquear
+(`POST /api/v1/sorteo/admin/cuentas/<id>/bloqueo/`, `services.cambiar_bloqueo`) y revocar código, siempre con motivo.
+En el comprobante, «Devolver compra» con motivo (mismo servicio que la caja). Pantalla `/fidelizacion/pases`
+(`sorteo/pases_admin.py`): resumen por Wallet, filtros, búsqueda y reintentar uno o todos los pases con error (solo
+vuelven a la cola; no se llama a Google en la petición). Índice `sorteo_pase_estado_idx` para el trabajador y los
+filtros; `resumen_pases` ahora cuenta en la base. Pruebas: `test_bloqueo_panel.py`, `test_pases_admin.py`,
+e2e `compras-sorteo.spec.ts` (bloquear/desbloquear) y `pases-wallet.spec.ts`.
+**Falta:** exportar a CSV (ranking y compras); OCR del ticket.
 Reglas: [`FIDELIZACION_EQUIPO.md`](FIDELIZACION_EQUIPO.md), sección «Admin del Paseo: participantes, ranking y
 comprobantes».
 

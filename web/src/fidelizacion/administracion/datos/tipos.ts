@@ -58,8 +58,26 @@ export interface RankingParticipantes {
   desempate: string;
 }
 
+export type EstadoTarjeta = "ACTIVA" | "BLOQUEADA" | "PENDIENTE";
+export type EstadoPase = "SIN_EMITIR" | "PENDIENTE" | "SINCRONIZADO" | "ERROR" | "NO_DISPONIBLE";
+
+export interface EventoTarjeta {
+  tipo: string;
+  texto: string;
+  detalle: string;
+  actor: string | null;
+  fecha: string;
+}
+
+/** Estado de la tarjeta (no de la campaña): bloqueo, pases de Wallet y lo que se hizo con ella. */
+export interface TarjetaParticipante {
+  estado: EstadoTarjeta;
+  pases: { google: EstadoPase; apple: EstadoPase };
+  auditoria: EventoTarjeta[];
+}
+
 export type ResultadoFichaParticipante =
-  | { estado: "disponible"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compras: CompraFidelizacion[] }
+  | { estado: "disponible"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compras: CompraFidelizacion[]; tarjeta: TarjetaParticipante }
   | { estado: "no_encontrado" };
 
 export type ResultadoComprobante =

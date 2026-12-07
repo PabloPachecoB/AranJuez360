@@ -14,7 +14,7 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, historial_pdf, pase, ranking, services
+from . import campanias, canales, compras, historial_pdf, pase, pases_admin, ranking, services
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
 from .permissions import EsCajaDelSorteo, EsTitular, PuedeDevolverCompra, PuedeResolverTarjeta
@@ -358,11 +358,47 @@ class HistorialPdfAdminView(_SinCache):
         return respuesta
 
 
+class PasesAdminView(_SinCache):
+    """Lista de pases de Wallet (Google/Apple) con su estado: al día, en cola o con error."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        p = request.query_params
+        pagina = int(p.get("pagina", "1")) if str(p.get("pagina", "1")).isdigit() else 1
+        return Response(pases_admin.listar(p.get("estado", ""), p.get("plataforma", ""), p.get("q", ""), pagina))
+
+
+class PaseReintentarView(_SinCache):
+    """Vuelve a poner en la cola un pase con error; lo publica el trabajador, no esta petición."""
+
+    permission_classes = [EsAdmin]
+
+    def post(self, request, pk):
+        return Response({"estado": pases_admin.reintentar(pk)})
+
+
 class PasesReintentarView(_SinCache):
     permission_classes = [EsAdmin]
 
     def post(self, request):
         return Response({"reintentados": campanias.reintentar_pases_con_error(), "pases": campanias.resumen_pases()})
+
+
+class BloqueoCuentaView(_SinCache):
+    """Bloquear o desbloquear una tarjeta desde el panel del Paseo, con motivo (queda en la auditoría)."""
+
+    permission_classes = [EsAdmin]
+
+    def post(self, request, pk):
+        bloquear = request.data.get("bloquear")
+        if not isinstance(bloquear, bool):
+            return Response({"bloquear": "Indica true para bloquear o false para desbloquear."}, status=400)
+        cuenta = services.cambiar_bloqueo(pk, request.user, str(request.data.get("motivo", "")), bloquear)
+        # Una sola cuenta y, si es fraude, el pase debe apagarse ya: se publica al confirmar (tope de 12 s); si Google
+        # falla, queda PENDIENTE y el trabajador sincronizar_pases lo reintenta.
+        pase.resincronizar_si_existe(cuenta)
+        return Response({"estado": cuenta.estado, "pases": services.estado_pases(cuenta)})
 
 
 class RevocarCodigoView(_SinCache):

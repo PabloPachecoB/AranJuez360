@@ -17,6 +17,7 @@ Reglas (todas en el servidor, el panel solo las muestra):
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Count
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -303,8 +304,9 @@ def datos_admin(campania) -> dict:
 
 def resumen_pases() -> dict:
     conteo = {(p, s): 0 for p in PaseWallet.Plataforma.values for s in PaseWallet.Sync.values}
-    for fila in PaseWallet.objects.values_list("plataforma", "estado_sync"):
-        conteo[fila] += 1
+    # Contado en la base (antes traía todas las filas a Python: con millones de pases, lento y pesado).
+    for fila in PaseWallet.objects.order_by().values("plataforma", "estado_sync").annotate(n=Count("pk")):
+        conteo[(fila["plataforma"], fila["estado_sync"])] = fila["n"]
     return {
         plataforma.lower(): {estado.lower(): conteo[(plataforma, estado)] for estado in PaseWallet.Sync.values}
         for plataforma in PaseWallet.Plataforma.values

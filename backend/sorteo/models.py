@@ -232,6 +232,9 @@ class PaseWallet(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["cuenta", "plataforma"], name="sorteo_un_pase_por_plataforma"),
         ]
+        # El trabajador busca los PENDIENTE y el panel filtra por estado: sin índice, con millones de pases cada
+        # búsqueda recorrería la tabla entera.
+        indexes = [models.Index(fields=["estado_sync", "plataforma"], name="sorteo_pase_estado_idx")]
 
     def __str__(self):
         return f"{self.get_plataforma_display()} · {self.pase_id} · {self.estado_sync}"
@@ -429,6 +432,8 @@ class EventoAuditoria(models.Model):
         COMPRA_DEVUELTA = "COMPRA_DEVUELTA", "Compra devuelta"
         DATOS_CORREGIDOS = "DATOS_CORREGIDOS", "Datos del cliente corregidos"
         HISTORIAL_DESCARGADO = "HISTORIAL_PDF", "Historial descargado en PDF"
+        CUENTA_BLOQUEADA = "CUENTA_BLOQUEADA", "Cuenta bloqueada"
+        CUENTA_DESBLOQUEADA = "CUENTA_DESBLOQUEADA", "Cuenta desbloqueada"
 
     cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.CASCADE, related_name="eventos")
     tipo = models.CharField(max_length=20, choices=Tipo.choices)

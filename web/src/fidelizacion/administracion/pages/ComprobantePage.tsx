@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { bs, fecha } from "../../../admin/format";
-import { apiBlob } from "../../../api/client";
-import { cargarComprobante } from "../datos/proveedor";
+import { ApiError, apiBlob } from "../../../api/client";
+import { cargarComprobante, devolverCompra } from "../datos/proveedor";
 import type { ResultadoComprobante } from "../datos/tipos";
-import { boton, Encabezado, EstadoCompra, Icono, Mensaje, panel } from "../components/elementosPresentacion";
+import { boton, campo, Encabezado, EstadoCompra, Icono, Mensaje, panel, principal } from "../components/elementosPresentacion";
 
 type EstadoCarga = { estado: "cargando" | "error" } | ResultadoComprobante;
 type EstadoImagen = "pendiente" | "procesando" | "completado" | "fallido";
@@ -26,6 +26,7 @@ export default function ComprobantePage() {
   const [resultado, setResultado] = useState<{ clave: string; estado: EstadoCarga } | null>(null);
   const [imagen, setImagen] = useState<{ compraId: string; estado: EstadoImagen; src: string | null } | null>(null);
   const [zoomGuardado, setZoomGuardado] = useState<{ compraId: string; valor: number } | null>(null);
+  const [version, setVersion] = useState(0); // sube tras devolver para volver a leer la compra
   const clave = id && compraId ? `${id}/${compraId}` : "";
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export default function ComprobantePage() {
       .then((estado) => activo && setResultado({ clave: `${id}/${compraId}`, estado }))
       .catch(() => activo && setResultado({ clave: `${id}/${compraId}`, estado: { estado: "error" } }));
     return () => { activo = false; };
-  }, [id, compraId, campaniaId]);
+  }, [id, compraId, campaniaId, version]);
 
   const estado = useMemo<EstadoCarga>(() => !clave ? { estado: "no_encontrado" }
     : resultado?.clave === clave ? resultado.estado : { estado: "cargando" }, [clave, resultado]);
@@ -109,6 +110,9 @@ export default function ComprobantePage() {
             ].map(([etiqueta, valor]) => <div key={etiqueta} className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-3 py-3 text-body-sm"><dt className="text-on-surface-variant">{etiqueta}</dt><dd className={`wrap-break-words text-right text-on-surface ${etiqueta === "Monto" ? "font-semibold" : ""}`}>{valor}</dd></div>)}
           </dl>
         </section>
+        {estado.compra.estado === "APROBADA" && estado.campania.estado !== "CERRADA" && (
+          <DevolverCompra compraId={estado.compra.id} alDevolver={() => setVersion((v) => v + 1)} />
+        )}
         <section aria-labelledby="lectura-ocr-titulo" className={panel}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant/40 p-space-md">
             <h2 id="lectura-ocr-titulo" className="font-headline-sm text-headline-sm text-on-surface">Lectura del comprobante</h2>
@@ -127,4 +131,55 @@ export default function ComprobantePage() {
       </div>
     </div>}
   </>;
+}
+
+/** El admin devuelve una compra (ticket anulado, monto mal cargado…): deja de sumar y el pase se actualiza. */
+function DevolverCompra({ compraId, alDevolver }: { compraId: string; alDevolver: () => void }) {
+  const [abierto, setAbierto] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  async function devolver(e: React.FormEvent) {
+    e.preventDefault();
+    setEnviando(true);
+    setError(null);
+    try {
+      await devolverCompra(compraId, motivo);
+      alDevolver();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo devolver. Inténtalo de nuevo.");
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <section className={`${panel} p-space-md`} aria-label="Devolver compra">
+      {!abierto ? (
+        <button type="button" className={boton} onClick={() => setAbierto(true)}>
+          <Icono nombre="undo" />
+          Devolver compra
+        </button>
+      ) : (
+        <form onSubmit={devolver} className="flex flex-col gap-space-sm">
+          <p className="font-body-sm text-body-sm text-on-surface-variant">
+            La compra deja de sumar puntos, el ranking y la Wallet del cliente se actualizan, y queda en la auditoría.
+            Si el monto estaba mal, el local puede volver a registrar el mismo ticket con el monto correcto.
+          </p>
+          <label className="flex flex-col gap-1 font-label-md text-label-md text-on-surface">
+            Motivo de la devolución
+            <textarea required minLength={5} maxLength={250} rows={2} className={campo} value={motivo}
+              onChange={(e) => setMotivo(e.target.value)} />
+          </label>
+          {error && <p role="alert" className="font-body-sm text-body-sm text-error">{error}</p>}
+          <div className="flex flex-wrap gap-space-sm">
+            <button type="submit" className={principal} disabled={enviando || motivo.trim().length < 5}>
+              {enviando ? "Devolviendo…" : "Confirmar devolución"}
+            </button>
+            <button type="button" className={boton} onClick={() => setAbierto(false)} disabled={enviando}>Cancelar</button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
 }
