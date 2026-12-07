@@ -312,6 +312,8 @@ class EventoCampania(models.Model):
         EXTENDIDA = "EXTENDIDA", "Fechas extendidas"
         CERRADA = "CERRADA", "Cerrada"
         CERRADA_AUTO = "CERRADA_AUTO", "Cerrada automáticamente al vencer"
+        RANKING_CSV = "RANKING_CSV", "Ranking exportado a CSV"
+        COMPRAS_CSV = "COMPRAS_CSV", "Compras exportadas a CSV"
 
     campania = models.ForeignKey(Campania, on_delete=models.CASCADE, related_name="eventos")
     tipo = models.CharField(max_length=15, choices=Tipo.choices)

@@ -149,19 +149,29 @@ export async function cargarFichaParticipante(id: string, campaniaId = ""): Prom
   }
 }
 
+function guardarArchivo(blob: Blob, nombre: string) {
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = nombre;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 /** Baja el PDF del historial (compras, quién las registró y fotos de los tickets) y lo guarda en el equipo. */
 export async function descargarHistorialPdf(participante: ParticipanteFidelizacion, campaniaId: string) {
   const blob = await apiBlob(
     `/sorteo/admin/participantes/${encodeURIComponent(participante.id)}/pdf/${qs({ campania: campaniaId })}`,
   );
-  const url = URL.createObjectURL(blob);
-  const enlace = document.createElement("a");
-  enlace.href = url;
-  enlace.download = `historial-${participante.codigo || participante.id}.pdf`;
-  document.body.appendChild(enlace);
-  enlace.click();
-  enlace.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  guardarArchivo(blob, `historial-${participante.codigo || participante.id}.pdf`);
+}
+
+/** CSV del ranking o de todas las compras de la campaña (contactos enmascarados; la descarga queda auditada). */
+export async function descargarCsv(tipo: "ranking" | "compras", campaniaId: string) {
+  const blob = await apiBlob(`/sorteo/admin/exportar/${tipo}/${qs({ campania: campaniaId })}`);
+  guardarArchivo(blob, `sorteo-${campaniaId}-${tipo}-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
 export async function cargarComprobante(participanteId: string, compraId: string, campaniaId = ""): Promise<ResultadoComprobante> {

@@ -66,7 +66,7 @@ async function aprobarCompra(page: Page, codigo: string, comprobante: string, mo
 }
 
 test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({ page, browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await asegurarSorteo(page);
 
   const cliente = await browser.newPage();
@@ -131,6 +131,19 @@ test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({
   await expect(page.getByRole('img', { name: /Comprobante E2E-150/ })).toBeVisible();
   await page.getByRole('link', { name: 'Participantes y ranking' }).click();
   await expect(page.getByRole('region', { name: 'Va primero' })).toBeVisible();
+  // Respaldo del día del sorteo: ranking y compras en CSV, sin el correo completo del cliente.
+  const exportar = page.getByRole('region', { name: 'Exportar a Excel' });
+  const bajaRanking = page.waitForEvent('download');
+  await exportar.getByRole('button', { name: 'Ranking (CSV)' }).click();
+  const csvRanking = (await fs.readFile((await (await bajaRanking).path())!)).toString('utf-8');
+  expect(csvRanking).toContain('Puesto;Código;Nombre');
+  expect(csvRanking).toContain(`${codigo};Lucía Prueba Compras`);
+  expect(csvRanking).not.toMatch(/e2e\.compras\.\d+@/);
+  const bajaCompras = page.waitForEvent('download');
+  await exportar.getByRole('button', { name: 'Compras (CSV)' }).click();
+  const csvCompras = (await fs.readFile((await (await bajaCompras).path())!)).toString('utf-8');
+  expect(csvCompras).toContain('E2E-150');
+  await expect(exportar.getByRole('status')).toHaveText('Compras descargadas.');
 
   // Devolver la compra de Bs 80 deja Bs 150: 0 puntos.
   const historial = caja.getByRole('region', { name: 'Historial de este local' });

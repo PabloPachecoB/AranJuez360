@@ -151,7 +151,8 @@ En el comprobante, «Devolver compra» con motivo (mismo servicio que la caja). 
 vuelven a la cola; no se llama a Google en la petición). Índice `sorteo_pase_estado_idx` para el trabajador y los
 filtros; `resumen_pases` ahora cuenta en la base. Pruebas: `test_bloqueo_panel.py`, `test_pases_admin.py`,
 e2e `compras-sorteo.spec.ts` (bloquear/desbloquear) y `pases-wallet.spec.ts`.
-**Falta:** exportar a CSV (ranking y compras); OCR del ticket.
+**Exportar a CSV — hecho (2026-12-07):** «Ranking (CSV)» y «Compras (CSV)» en Participantes y ranking (`sorteo/exportar.py`, `GET /api/v1/sorteo/admin/exportar/{ranking,compras}/`). Contactos enmascarados, formato Excel en español (`;`, coma decimal, BOM), celdas con fórmulas neutralizadas, en partes (sirve con millones de filas) y cada descarga auditada en la campaña. Pruebas: `test_exportar.py` (6) y paso en `compras-sorteo.spec.ts`.
+**Falta:** OCR del ticket.
 Reglas: [`FIDELIZACION_EQUIPO.md`](FIDELIZACION_EQUIPO.md), sección «Admin del Paseo: participantes, ranking y
 comprobantes».
 

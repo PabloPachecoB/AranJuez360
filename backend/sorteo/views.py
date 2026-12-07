@@ -1,7 +1,7 @@
 import logging
 
 from django.conf import settings
-from django.http import FileResponse, HttpResponse
+from django.http import FileResponse, HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from rest_framework import status
@@ -14,7 +14,7 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, historial_pdf, pase, pases_admin, ranking, services
+from . import campanias, canales, compras, exportar, historial_pdf, pase, pases_admin, ranking, services
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
 from .permissions import EsCajaDelSorteo, EsTitular, PuedeDevolverCompra, PuedeResolverTarjeta
@@ -343,6 +343,28 @@ class ParticipanteAdminView(_SinCache):
 
     def get(self, request, pk):
         return Response(ranking.ficha(pk, request.query_params.get("campania")))
+
+
+class _ExportarCsvView(_SinCache):
+    """Descarga CSV (ranking o compras) de una campaña. Contactos enmascarados; cada descarga queda auditada."""
+
+    permission_classes = [EsAdmin]
+    generar = None
+
+    def get(self, request):
+        lineas, nombre = type(self).generar(request.user, request.query_params.get("campania"))
+        respuesta = StreamingHttpResponse(lineas, content_type="text/csv; charset=utf-8")
+        respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        return respuesta
+
+
+class ExportarRankingView(_ExportarCsvView):
+    generar = staticmethod(exportar.ranking_csv)
+
+
+class ExportarComprasView(_ExportarCsvView):
+    generar = staticmethod(exportar.compras_csv)
 
 
 class HistorialPdfAdminView(_SinCache):

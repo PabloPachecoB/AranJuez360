@@ -2,11 +2,11 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { bs, num } from '../../../admin/format'
 import { StatTile } from '../../../admin/components/ui'
-import { cargarRanking } from '../datos/proveedor'
+import { cargarRanking, descargarCsv } from '../datos/proveedor'
 import { actualizarParametroConsulta } from '../datos/consulta'
 import { ListaParticipantes } from '../components/ListaParticipantes'
 import type { ParticipanteFidelizacion, RankingParticipantes } from '../datos/tipos'
-import { campo, Encabezado, Icono, Mensaje, panel, principal } from '../components/elementosPresentacion'
+import { boton, campo, Encabezado, Icono, Mensaje, panel, principal } from '../components/elementosPresentacion'
 
 type EstadoCarga =
   | { estado: 'cargando' }
@@ -17,6 +17,38 @@ const REFRESCO_MS = 10_000
 const TEXTO_ESTADO ={ ACTIVA: 'En curso', PAUSADA: 'En pausa', CERRADA: 'Cerrado' } as const
 
 /** Ganador (sorteo cerrado) o quien va primero (sorteo en curso). */
+// Respaldo del día del sorteo: ranking completo y todas las compras en CSV (se abren en Excel).
+function Exportar({ campaniaId }: { campaniaId: string }) {
+  const [bajando, setBajando] = useState<'' | 'ranking' | 'compras'>('')
+  const [aviso, setAviso] = useState('')
+  async function bajar(tipo: 'ranking' | 'compras') {
+    setBajando(tipo)
+    setAviso('')
+    try {
+      await descargarCsv(tipo, campaniaId)
+      setAviso(tipo === 'ranking' ? 'Ranking descargado.' : 'Compras descargadas.')
+    } catch {
+      setAviso('No se pudo descargar. Intenta de nuevo.')
+    } finally {
+      setBajando('')
+    }
+  }
+  return (
+    <section className={`${panel} mb-space-md flex flex-wrap items-center gap-space-sm p-space-md`} aria-label="Exportar a Excel">
+      <p className="mr-auto max-w-md font-body-sm text-body-sm text-on-surface-variant">
+        Descarga en CSV (se abre en Excel). Los correos y celulares salen ocultos y cada descarga queda registrada.
+      </p>
+      <button type="button" className={boton} disabled={bajando !== ''} onClick={() => bajar('ranking')}>
+        <Icono nombre="download" />{bajando === 'ranking' ? 'Descargando…' : 'Ranking (CSV)'}
+      </button>
+      <button type="button" className={boton} disabled={bajando !== ''} onClick={() => bajar('compras')}>
+        <Icono nombre="receipt_long" />{bajando === 'compras' ? 'Descargando…' : 'Compras (CSV)'}
+      </button>
+      {aviso && <p role="status" className="w-full font-label-sm text-label-sm text-on-surface-variant">{aviso}</p>}
+    </section>
+  )
+}
+
 function Podio({ datos, urlFicha }: { datos: RankingParticipantes; urlFicha: (id: string) => string }) {
   const cerrado = datos.campania?.estado === 'CERRADA'
   const primero: ParticipanteFidelizacion | undefined = cerrado
@@ -162,6 +194,8 @@ export default function ParticipantesPage() {
               )}
             </div>
           </section>
+
+          <Exportar campaniaId={datos.campania.id} />
 
           <Podio datos={datos} urlFicha={ficha} />
 
