@@ -178,9 +178,10 @@ export default function HomeScreen({ navigation }) {
   };
 
   const confirmarSalida = () =>
-    Alert.alert("Cerrar sesión", "¿Quieres salir de tu cuenta?", [
+    Alert.alert("Mi cuenta", "¿Quieres salir de tu cuenta?", [
       { text: "Cancelar", style: "cancel" },
-      { text: "Salir", style: "destructive", onPress: cerrarSesion },
+      { text: "Eliminar mi cuenta", onPress: () => navigation.navigate("EliminarCuenta") },
+      { text: "Cerrar sesión", style: "destructive", onPress: cerrarSesion },
     ]);
 
   // Lo que Jarvis dice en sus globos, con datos reales del usuario.

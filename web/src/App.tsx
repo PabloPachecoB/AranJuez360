@@ -19,6 +19,7 @@ import Activar from "./paseo360/pages/Activar";
 import CajeroApp from "./paseo360/empresa/CajeroApp";
 import { CajaNegocio, FichaNegocio, FotosNegocio, HorariosNegocio, OfertasNegocio, QRNegocio, RecompensasNegocio } from "./paseo360/empresa/ParaNegocio";
 import { PrivacidadPage } from "./legal/PrivacidadPage";
+import { EliminarCuentaPage } from "./legal/EliminarCuentaPage";
 import { EscanearPage } from "./fidelizacion/negocio/EscanearPage";
 import { CartelRegistroPage } from "./fidelizacion/negocio/CartelRegistroPage";
 
@@ -75,6 +76,9 @@ function Contenido() {
   }
   if (pathname === "/privacidad") {
     return <PrivacidadPage />;
+  }
+  if (pathname === "/eliminar-cuenta") {
+    return <EliminarCuentaPage />; // enlace que pide Google Play: borrar la cuenta sin instalar la app
   }
   // Tarjeta del Sorteo Paseo: registro público y vista de progreso del cliente (sesión propia, sin login de paneles).
   // Sin distinguir mayúsculas: quien teclea «/Tarjeta» a mano también llega (las rutas internas ya son así).

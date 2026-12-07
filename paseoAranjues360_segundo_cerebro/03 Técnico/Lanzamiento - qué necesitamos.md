@@ -63,7 +63,7 @@ PostgreSQL 16 y el trabajador de Wallet (`sincronizar_pases --continuo`).
 ## 5. Revisión de la app (Expo)
 
 ### Bloquea la publicación en las tiendas
-- ⬜ **A1 · No existe «Eliminar mi cuenta»** (ni en app, web ni backend). Apple lo exige si la app crea cuentas; Google Play pide además una URL para pedir el borrado. Programar: pantalla + endpoint + qué pasa con puntos y pedidos.
+- ⏳ **A1 · «Eliminar mi cuenta» — hecho en código el 2026-12-06** (commit «usuarios: eliminar mi cuenta»): app (foto de perfil → «Eliminar mi cuenta»), web pública `/eliminar-cuenta` (la URL que pide Google Play) y `POST /api/v1/auth/eliminar-cuenta/`. Solo clientes; anonimiza (pedidos y movimientos quedan sin nombre), cierra todas las sesiones, borra conversaciones de Jarvis y bloquea si hay un pedido en curso. **Falta:** probarlo en un teléfono real y que la tarjeta del sorteo también se pueda dar de baja sola (hoy por correo al Paseo). Antes: no existía. Apple lo exige si la app crea cuentas; Google Play pide además una URL para pedir el borrado. Programar: pantalla + endpoint + qué pasa con puntos y pedidos.
 - ⬜ **A2 · Identificadores personales** `com.pablopacheco.paseoaranjuez360` (`app/app.json`). Cuenta de Google Play **personal y nueva** = prueba cerrada con ≥12 personas durante 14 días antes de publicar; con **cuenta de empresa** no aplica. Decidir ANTES de la primera publicación: el identificador no se cambia después.
 - ⬜ **A3 · Política de privacidad publicada** que explique cámara, micrófono y Face ID/huella (rama `feature/politica-privacidad`; falta `SORTEO_TERMINOS_URL`).
 - ⬜ **A4 · Dirección del backend fija al compilar** (`EXPO_PUBLIC_API_BASE`): tener el dominio https antes de compilar para tiendas.
@@ -90,7 +90,7 @@ PostgreSQL 16 y el trabajador de Wallet (`sincronizar_pases --continuo`).
 6. ⬜ Monitoreo y alertas.
 7. ⬜ Términos y política de privacidad publicados.
 8. ⬜ Cambiar la clave del admin demo en el VPS (lo hace una persona).
-9. ⬜ A1 eliminar cuenta · A6 ocultar lo simulado · A8 menos consultas en Comer.
+9. ⏳ A1 eliminar cuenta (hecho en código; falta teléfono real) · ⬜ A6 ocultar lo simulado · A8 menos consultas en Comer.
 
 ## 7. Costo mensual estimado (etapa 1)
 
@@ -111,4 +111,5 @@ Aparte: Google Play US$ 25 único, equipos de cajas y recepción, comisión banc
 5. Eliminar cuenta (A1) · 6. Decidir cuenta e identificador de tiendas (A2) · 7. Ocultar lo simulado (A5–A6).
 
 ## Historial de revisiones
+- 2026-12-06 — A1 «Eliminar mi cuenta» hecho en código (app, web y backend; 9 pruebas de backend + 1 e2e).
 - 2026-12-06 — primera revisión (servidor, servicios, tiendas y app). Escala a 1M en detalle: «modo titi» → `docs/Auditoria_escala_1M.md` (aún no creada).
