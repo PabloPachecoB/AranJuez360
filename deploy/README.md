@@ -108,6 +108,33 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(50))'
 No guardes `.env` en Git. Las claves de correo, Qwen y el proveedor de voz solo son necesarias
 si se usan esas funciones.
 
+### Llaves del Wallet (Google y Apple)
+
+Las llaves no van en la imagen ni en Git: se copian al VPS en `deploy/secretos/` y el Compose
+las monta en solo lectura como `/app/secretos` (las rutas de `deploy/.env.example` ya apuntan ahí).
+
+```bash
+mkdir -p secretos/apple && chmod 700 secretos
+# desde tu PC: scp google-wallet.json usuario@VPS:~/AranJuez360/deploy/secretos/
+# Apple: pass.cer, pass.key y AppleWWDRCAG4.cer en secretos/apple/
+chmod 600 secretos/*.json secretos/apple/* 2>/dev/null || true
+```
+
+Sin estos archivos el sistema funciona igual: el botón de cada Wallet responde «aún no está
+disponible» y nada más falla.
+
+### Cuentas de administrador
+
+**No ejecutes `cargar_demo` en producción**: crea cuentas con una contraseña que está publicada en
+el repositorio (que es público). Crea el administrador real con:
+
+```bash
+sudo docker compose -f docker-compose.yml exec backend python manage.py createsuperuser
+```
+
+Si un servidor ya tiene las cuentas demo (por ejemplo `admin@paseo.bo`), cámbiales la contraseña
+o desactívalas antes de abrir el sistema al público.
+
 Valida los dos archivos Compose antes de iniciar servicios. `config --quiet` valida
 la configuración Compose (incluidas sus variables), pero **no analiza ni valida el
 Caddyfile**:

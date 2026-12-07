@@ -24,6 +24,7 @@ from django.utils import timezone
 from empresas.models import Empresa, Producto
 from empresas.rubros import normalizar
 from fidelizacion.services import ReglaNegocioError
+from sorteo.red import LimiteDiario, LimiteSorteo
 
 from . import herramientas
 from .agent import get_conversation_service
@@ -44,6 +45,9 @@ from .voz import MAX_CARACTERES, VozError, quitar_emociones, sintetizar
 ACCIONES_SENSIBLES = ()  # p. ej. ("PAGO_", "ANULACION_")
 VIGENCIA_PROPUESTA_MIN = 15
 MAX_FICHAS = 4
+# Jarvis gasta saldo del LLM y de la voz: límite por usuario, por minuto (jarvis) y por día (jarvis_dia),
+# contado entre todos los workers.
+LIMITE_JARVIS = {"throttle_classes": [LimiteSorteo, LimiteDiario], "throttle_scope": "jarvis"}
 
 
 def _empresas_mencionadas(request, texto: str) -> list:
@@ -199,6 +203,7 @@ class AgentActionViewSet(
 ):
     serializer_class = AgentActionSerializer
     permission_classes = [IsAuthenticated]
+    throttle_scope = None  # chat, voz y hablar lo fijan con LIMITE_JARVIS
 
     def get_queryset(self):
         queryset = AgentAction.objects.filter(usuario=self.request.user).select_related("conversacion")
@@ -213,7 +218,7 @@ class AgentActionViewSet(
             queryset = queryset.filter(conversacion_id=conversation_id)
         return queryset
 
-    @action(detail=False, methods=["post"])
+    @action(detail=False, methods=["post"], **LIMITE_JARVIS)
     def chat(self, request):
         serializer = AgentChatRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -242,7 +247,7 @@ class AgentActionViewSet(
         return Response({**result, "conversation_id": conversacion.id,
                          "empresas": empresas, "productos": productos})
 
-    @action(detail=False, methods=["post"], parser_classes=[MultiPartParser, FormParser])
+    @action(detail=False, methods=["post"], parser_classes=[MultiPartParser, FormParser], **LIMITE_JARVIS)
     def voz(self, request):
         """Nota de voz: transcribe con el modelo de audio y responde como `chat`."""
         serializer = AgentVozRequestSerializer(data=request.data)
@@ -287,7 +292,7 @@ class AgentActionViewSet(
         return Response({**result, "conversation_id": conversacion.id, "transcripcion": transcripcion,
                          "empresas": empresas, "productos": productos})
 
-    @action(detail=False, methods=["get"])
+    @action(detail=False, methods=["get"], **LIMITE_JARVIS)
     def hablar(self, request):
         """MP3 con la voz de Jarvis leyendo `?texto=` (la app lo reproduce)."""
         texto = request.query_params.get("texto", "").strip()

@@ -121,7 +121,7 @@ class CuentaAdmin(admin.ModelAdmin):
         if change and "estado" in form.changed_data and obj.pases.exists():
             # Bloquear o desbloquear cambia el estado del pase (INACTIVE / ACTIVE). Se publica al confirmar el
             # guardado, fuera de la transacción del admin; mientras tanto el pase queda PENDIENTE.
-            obj.pases.filter(estado_sync=PaseWallet.Sync.SINCRONIZADO).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+            obj.pases.filter(plataforma=PaseWallet.Plataforma.GOOGLE, estado_sync=PaseWallet.Sync.SINCRONIZADO).update(estado_sync=PaseWallet.Sync.PENDIENTE)
             transaction.on_commit(lambda: pase.resincronizar_si_existe(obj))
             bloqueada = obj.estado == CuentaFidelizacion.Estado.BLOQUEADA
             self.message_user(

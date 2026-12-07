@@ -147,7 +147,7 @@ export function MiTarjetaPage() {
           </p>
         </section>
 
-        <BotonesWallet estadoGoogle={tarjeta.pases.google} onPublicado={recargar} motivoDeshabilitado={motivoSinWallet(campania.estado)} />
+        <BotonesWallet estadoGoogle={tarjeta.pases.google} estadoApple={tarjeta.pases.apple} onPublicado={recargar} motivoDeshabilitado={motivoSinWallet(campania.estado)} />
 
         {botonSalir}
       </div>

@@ -9,12 +9,14 @@ import type {
   CodigoError,
   DatosRegistro,
   Desafio,
+  RespuestaAppleWallet,
   RespuestaGoogleWallet,
   RespuestaVerificar,
   Tarjeta,
 } from "./tipos";
 
-const BASE = `${(import.meta.env.VITE_BACKEND_URL ?? "").replace(/\/$/, "")}/api/v1/sorteo`;
+const BACKEND = (import.meta.env.VITE_BACKEND_URL ?? "").replace(/\/$/, "");
+const BASE = `${BACKEND}/api/v1/sorteo`;
 
 export class SorteoApiError extends Error {
   status: number;
@@ -85,6 +87,10 @@ const real: ApiSorteo = {
   recuperar: (contacto) => pedir<Desafio>("/recuperar/", { metodo: "POST", cuerpo: { contacto } }),
   miTarjeta: () => pedir<Tarjeta>("/mi-tarjeta/", { sesion: true }),
   googleWallet: () => pedir<RespuestaGoogleWallet>("/mi-tarjeta/google-wallet/", { metodo: "POST", sesion: true }),
+  appleWallet: async () => {
+    const { ruta, estado } = await pedir<RespuestaAppleWallet>("/mi-tarjeta/apple-wallet/", { metodo: "POST", sesion: true });
+    return { url: `${BACKEND}${ruta}`, estado };
+  },
   cerrarSesion: () => pedir<void>("/mi-tarjeta/cerrar-sesion/", { metodo: "POST", sesion: true }),
 };
 

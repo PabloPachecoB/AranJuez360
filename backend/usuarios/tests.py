@@ -2,7 +2,7 @@ import re
 from datetime import timedelta
 
 from django.core import mail
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -31,7 +31,8 @@ def _codigo_del_correo():
 
 class RegistroTests(APITestCase):
     def setUp(self):
-        cache.clear()  # reinicia el límite de intentos (throttling)
+        cache.clear()
+        caches["sorteo_throttle"].clear()  # reinicia el límite de intentos (throttling)
 
     def _registrar(self, **cambios):
         return self.client.post("/api/v1/auth/registro/", {**REGISTRO, **cambios}, format="json")
@@ -93,6 +94,7 @@ class RegistroTests(APITestCase):
 class LoginDosPasosTests(APITestCase):
     def setUp(self):
         cache.clear()
+        caches["sorteo_throttle"].clear()
         self.user = Usuario.objects.create_user(
             "ana@correo.com", email="ana@correo.com", password="PaseoSeguro9",
             rol=Usuario.Rol.CLIENTE, email_verificado=True,
@@ -269,3 +271,38 @@ class EdadYOcupacionTests(APITestCase):
         self.assertEqual(edades, {"Menos de 18": 1, "Sin dato": 1})
         self.assertEqual(ocupaciones, {"ESTUDIANTE": 1, "SIN_DATO": 1})
         self.assertEqual(data["edad_promedio"], 15)
+
+
+class CrearSuperusuarioTests(APITestCase):
+    def test_createsuperuser_da_un_admin_del_paseo(self):
+        # `manage.py createsuperuser` en producción debe dar acceso al panel (los permisos miran el rol).
+        admin = Usuario.objects.create_superuser("jefe@paseo.bo", "jefe@paseo.bo", "UnaClaveLarga-2026")
+        self.assertEqual(admin.rol, Usuario.Rol.ADMIN)
+        self.assertTrue(admin.is_superuser and admin.is_staff)
+
+    def test_usuario_normal_sigue_siendo_cliente(self):
+        usuario = Usuario.objects.create_user("ana@correo.com", "ana@correo.com", "UnaClaveLarga-2026")
+        self.assertEqual(usuario.rol, Usuario.Rol.CLIENTE)
+
+class LimiteLoginTests(APITestCase):
+    def setUp(self):
+        caches["sorteo_throttle"].clear()
+        self.addCleanup(caches["sorteo_throttle"].clear)
+
+    @override_settings(SORTEO_IP_HEADER="X-Client-IP")
+    def test_inventar_x_forwarded_for_no_salta_el_limite(self):
+        from unittest import mock
+
+        from rest_framework.throttling import SimpleRateThrottle
+
+        datos = {"email": "nadie@correo.com", "password": "NoExiste123"}
+        with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {"auth": "3/min"}):
+            respuestas = [
+                self.client.post(
+                    "/api/v1/auth/login/", datos, format="json",
+                    HTTP_X_FORWARDED_FOR=f"10.0.0.{i}", HTTP_X_CLIENT_IP="200.87.1.1",
+                ).status_code
+                for i in range(5)
+            ]
+        # Cambiar X-Forwarded-For en cada intento no crea "otro visitante": la IP sale de X-Client-IP.
+        self.assertEqual(respuestas[3:], [429, 429])

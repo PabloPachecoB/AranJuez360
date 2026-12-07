@@ -53,3 +53,14 @@ class LimiteSorteo(ScopedRateThrottle):
 
     def get_ident(self, request):
         return ip_cliente(request)
+
+
+class LimiteDiario(LimiteSorteo):
+    """Segundo límite para la misma vista: usa el alcance `<throttle_scope>_dia` (p. ej. jarvis_dia)."""
+
+    def allow_request(self, request, view):
+        alcance = getattr(view, "throttle_scope", None)
+        if not alcance:
+            return True
+        view_dia = type("VistaDia", (), {"throttle_scope": f"{alcance}_dia"})()
+        return super().allow_request(request, view_dia)

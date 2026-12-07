@@ -4,61 +4,90 @@ import type { EstadoPase } from "../tipos";
 
 interface Props {
   estadoGoogle: EstadoPase;
+  /** «NO_DISPONIBLE» mientras el servidor no tenga los certificados de Apple. */
+  estadoApple: EstadoPase | "NO_DISPONIBLE";
   /** Se llama tras publicar el pase para refrescar el estado de la tarjeta. */
   onPublicado?: () => void;
   /** Sin campaña activa no se puede emitir el pase: el texto explica por qué (vacío = se puede). */
   motivoDeshabilitado?: string;
 }
 
-export function BotonesWallet({ estadoGoogle, onPublicado, motivoDeshabilitado }: Props) {
+type Plataforma = "google" | "apple";
+
+export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDeshabilitado }: Props) {
   const deshabilitado = !!motivoDeshabilitado;
-  const [cargando, setCargando] = useState(false);
+  const [cargando, setCargando] = useState<Plataforma | null>(null);
   const [error, setError] = useState<string | null>(null);
   const enCurso = useRef(false); // el estado no alcanza para frenar dos toques en el mismo instante
 
-  async function guardarGoogle() {
+  async function guardar(plataforma: Plataforma) {
     if (enCurso.current) return;
     enCurso.current = true;
     setError(null);
-    setCargando(true);
+    setCargando(plataforma);
     try {
-      const { url } = await api.googleWallet();
+      const { url } = plataforma === "google" ? await api.googleWallet() : await api.appleWallet();
       onPublicado?.();
       if (SIMULADO) return; // en simulación no hay a dónde ir
+      // Google: abre su página para guardar. Apple: Safari descarga el .pkpass y ofrece agregarlo.
       window.location.assign(url);
     } catch (err) {
       setError(err instanceof SorteoApiError ? err.message : "No pudimos preparar tu tarjeta. Prueba de nuevo.");
     } finally {
       enCurso.current = false;
-      setCargando(false);
+      setCargando(null);
     }
   }
 
-  const yaGuardada = estadoGoogle === "SINCRONIZADO";
+  const appleDisponible = estadoApple !== "NO_DISPONIBLE";
+  const ocupado = cargando !== null || deshabilitado;
   return (
     <div className="flex flex-col gap-3">
       <button
         type="button"
-        onClick={guardarGoogle}
-        disabled={cargando || deshabilitado}
+        onClick={() => guardar("google")}
+        disabled={ocupado}
         aria-describedby={deshabilitado ? "wallet-ayuda" : undefined}
         className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-4 font-label-md text-label-md font-semibold text-on-primary transition-opacity hover:opacity-90 disabled:opacity-60"
       >
         <span className="material-symbols-outlined" aria-hidden="true">
           wallet
         </span>
-        {cargando ? "Preparando…" : yaGuardada ? "Agregar otra vez a Google Wallet" : "Agregar a Google Wallet"}
+        {cargando === "google"
+          ? "Preparando…"
+          : estadoGoogle === "SINCRONIZADO"
+            ? "Agregar otra vez a Google Wallet"
+            : "Agregar a Google Wallet"}
       </button>
-      <button
-        type="button"
-        disabled
-        className="flex h-12 items-center justify-center gap-2 rounded-lg border border-outline-variant bg-surface-container-low px-4 font-label-md text-label-md font-semibold text-on-surface-variant opacity-70"
-      >
-        <span className="material-symbols-outlined" aria-hidden="true">
-          phone_iphone
-        </span>
-        Apple Wallet · pronto
-      </button>
+      {appleDisponible ? (
+        <button
+          type="button"
+          onClick={() => guardar("apple")}
+          disabled={ocupado}
+          aria-describedby={deshabilitado ? "wallet-ayuda" : undefined}
+          className="flex h-12 items-center justify-center gap-2 rounded-lg bg-on-surface px-4 font-label-md text-label-md font-semibold text-surface transition-opacity hover:opacity-90 disabled:opacity-60"
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">
+            phone_iphone
+          </span>
+          {cargando === "apple"
+            ? "Preparando…"
+            : estadoApple === "SINCRONIZADO"
+              ? "Agregar otra vez a Apple Wallet"
+              : "Agregar a Apple Wallet"}
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled
+          className="flex h-12 items-center justify-center gap-2 rounded-lg border border-outline-variant bg-surface-container-low px-4 font-label-md text-label-md font-semibold text-on-surface-variant opacity-70"
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">
+            phone_iphone
+          </span>
+          Apple Wallet · pronto
+        </button>
+      )}
       {deshabilitado && (
         <p id="wallet-ayuda" className="text-center text-on-surface-variant">
           {motivoDeshabilitado}

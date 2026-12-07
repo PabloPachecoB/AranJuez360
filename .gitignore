@@ -26,6 +26,11 @@ build/
 .env
 .env.*
 !.env.example
+# Llaves y certificados del Wallet en el VPS (se montan en el contenedor, nunca en git)
+deploy/secretos/
+*.pkpass
+*.p12
+*.key
 
 # Editores / SO
 .vscode/

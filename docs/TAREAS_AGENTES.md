@@ -1,6 +1,12 @@
 # Tareas pendientes — para el equipo y sus agentes de IA
 
-Actualizado: 2026-12-04. Base: rama `integracion-equipo` (commit `fae1d2d`).
+Actualizado: 2026-12-05 (revisión antes de subir a la nube). Base: rama `feature/apple-wallet`.
+
+**Revisión 2026-12-05:** `check --deploy` sin avisos; pip-audit y npm audit (web, e2e) sin vulnerabilidades tras
+subir `langgraph-checkpoint-sqlite` 3.1.3, `python-dotenv` 1.2.4 y `react-router-dom` 7.18.7. Login/registro
+ahora usan el límite compartido entre workers con la IP de `SORTEO_IP_HEADER` (antes DRF leía `X-Forwarded-For`);
+Jarvis tiene límite por usuario (minuto y día); `createsuperuser` crea rol ADMIN; llaves del Wallet montadas desde
+`deploy/secretos/`. La app Expo (`app/`) tiene avisos de npm en herramientas de compilación de Expo 57 → tarea T10.
 Antes de empezar, el agente debe leer [`AGENTS.md`](../AGENTS.md) (reglas de seguridad) y la sección de su tarea.
 
 Cómo usar este archivo con tu agente:
@@ -70,8 +76,20 @@ como `web/src/fidelizacion/simulacion.ts`).
 
 ### [ ] T3 — Apple Wallet (iOS)
 
-Responsable: Pablo. Bloqueado por H6. Hoy: `sorteo/views.py` `AppleWalletView` → 501; el botón web dice
-"Apple Wallet · pronto" (`web/src/fidelizacion/components/BotonesWallet.tsx`).
+Responsable: Pablo. Rama: `feature/apple-wallet`.
+
+**Fase 1 — hecha (sin probar en iPhone real):** `fidelizacion/wallet_apple.py` genera y firma el `.pkpass`
+(firma verificada con OpenSSL); `POST mi-tarjeta/apple-wallet/` prepara el pase y da un enlace firmado de 5 min;
+`GET pase-apple/<token>/` lo descarga; botón "Agregar a Apple Wallet" en la web. Sin variables `APPLE_WALLET_*`
+el botón sigue en "pronto" (501).
+
+**Fase 2 — hecha (sin probar en iPhone real):** servicio de PassKit en `sorteo/apple_servicio.py`
+(`/api/v1/sorteo/apple/v1/...`: registrar/olvidar dispositivo, pases cambiados, pase nuevo con 304, log) y avisos
+push por APNs con HTTP/2 (`ClienteAPNs`, httpx + h2). `pase.notificar_cambio_apple(cuenta)` marca el pase y avisa;
+ya se llama al revocar el código. **T1 debe llamarla al aprobar o devolver una compra** (idealmente desde la cola, T4).
+
+**Falta:** certificado real (bloqueado por H6), `APPLE_WALLET_WEB_SERVICE_URL=https://<dominio>/api/v1/sorteo/apple`
+con dominio propio, y prueba en iPhone (guardar, revocar el código y ver que el QR cambia solo).
 
 - Generar `.pkpass` firmado (pass.json + imágenes + manifest + firma PKCS#7 con el certificado del Pass Type ID).
   Mismo contenido que el de Google: código opaco en QR, puntos, participaciones, cuánto falta, fecha del sorteo,
@@ -128,5 +146,9 @@ Pruebas: `sorteo/tests/test_pase.py` → `PaseCuentaBloqueadaTests` (bloquear, d
 ## P3 — Calidad
 
 - [ ] T8 — Estabilizar la e2e "1.4 cerrar sesión" (falla a veces por tiempo; esperar al estado, no a un timeout fijo).
+- [ ] T10 — App Expo: `npm audit` marca 14 avisos (node-forge, cross-spawn, ws, zod…) dentro de las herramientas
+  de Expo 57 (`@expo/cli`), no en el código que corre en el celular. Subir Expo a su último parche 57.x con
+  `npx expo install --fix` y probar en Android/iOS antes de publicar en tiendas. No usar `npm audit fix --force`
+  (bajaría Expo a 52).
 - [ ] T9 — Revisar mensualmente dependencias (Django, DRF, Pillow, requests, cryptography, PyJWT) contra avisos de
   seguridad y anotar el resultado en `docs/Revision_seguridad_*.md`.

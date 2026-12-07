@@ -157,3 +157,27 @@ class ChatMuestraPlatosYReintentaTests(APITestCase):
             resultado = graph._presentar(estado)
         self.assertIsNone(resultado["presentation"]["accion"])
         self.assertIn("No logré dejar la solicitud lista", resultado["presentation"]["text"])
+
+
+class LimiteJarvisTests(AgentApiTestMixin, APITestCase):
+    """Jarvis gasta saldo del LLM: un usuario no puede mandarle mensajes sin fin."""
+
+    def test_limite_por_minuto_y_por_dia(self):
+        from django.core.cache import caches
+        from rest_framework.throttling import SimpleRateThrottle
+
+        caches["sorteo_throttle"].clear()
+        self.addCleanup(caches["sorteo_throttle"].clear)
+        self.client.force_authenticate(self.cliente)
+
+        def mandar(n):
+            return [
+                self.client.post("/api/v1/agente/acciones/chat/", {"message": "hola"}, format="json").status_code
+                for _ in range(n)
+            ]
+
+        with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {"jarvis": "3/min", "jarvis_dia": "100/day"}):
+            self.assertEqual(mandar(5), [200, 200, 200, 429, 429])
+        caches["sorteo_throttle"].clear()
+        with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {"jarvis": "100/min", "jarvis_dia": "2/day"}):
+            self.assertEqual(mandar(3), [200, 200, 429])
