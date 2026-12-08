@@ -1,0 +1,37 @@
+{$DOMINIO} {
+	encode gzip
+
+	# Mantenimiento programado: si existe deploy/mantenimiento/ACTIVO, todo el sitio muestra la página
+	# «Estamos trabajando aquí» (y la API responde 503 en JSON). Activar: `touch mantenimiento/ACTIVO`;
+	# terminar: `rm mantenimiento/ACTIVO`. No hace falta reiniciar Caddy.
+	@programado file {
+		root /srv/mantenimiento-estado
+		try_files ACTIVO
+	}
+	handle @programado {
+		error 503
+	}
+
+	handle {
+		reverse_proxy aranjuez360-web:80
+	}
+
+	# La app no responde (se está reconstruyendo) o el mantenimiento está activo: página amigable
+	# para personas y JSON claro para la app y el panel. Retry-After: vuelve a probar en 1 minuto.
+	handle_errors 502 503 504 {
+		header Retry-After 60
+		header Cache-Control no-store
+		@json path /api/* /auth/*
+		handle @json {
+			header Content-Type "application/json; charset=utf-8"
+			respond `{"detail":"Estamos trabajando aquí. Vuelve a intentar en unos minutos.","mantenimiento":true}` 503
+		}
+		handle {
+			root * /srv/mantenimiento
+			rewrite * /mantenimiento.html
+			file_server {
+				status 503
+			}
+		}
+	}
+}

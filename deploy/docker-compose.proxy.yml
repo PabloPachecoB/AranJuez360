@@ -1,0 +1,34 @@
+# Único servicio autorizado a publicar los puertos HTTP/HTTPS del VPS.
+name: shared-proxy
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMINIO: ${DOMINIO}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./proxy/sites:/etc/caddy/sites:ro
+      # Página «Estamos trabajando aquí» (web/public/mantenimiento.html), servida aunque la app esté caída.
+      # Se monta la carpeta y no el archivo: así un `git pull` que lo cambie se ve sin reiniciar.
+      - ../web/public:/srv/mantenimiento:ro
+      # Interruptor del mantenimiento programado: existe ACTIVO → todo el sitio muestra la página.
+      - ./mantenimiento:/srv/mantenimiento-estado:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - proxy
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  proxy:
+    external: true
+    name: proxy

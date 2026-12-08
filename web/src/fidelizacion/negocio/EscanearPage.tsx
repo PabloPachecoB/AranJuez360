@@ -1,0 +1,663 @@
+import { useEffect, useRef, useState } from "react";
+import { devolverCompra, historialLocal, registrarCompra, resolverCodigo } from "./api";
+import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet } from "./tipos";
+import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
+import { QrRegistroCliente } from "./QrRegistroCliente";
+
+type Paso = "buscar" | "formulario" | "confirmar" | "resultado";
+
+const inputClase =
+  "h-12 px-4 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary transition-all";
+const labelClase = "flex flex-col gap-1.5 font-label-md text-label-md text-on-surface font-semibold";
+const botonPrimario =
+  "h-12 px-space-lg rounded-lg bg-primary text-on-primary font-headline-sm text-headline-sm disabled:opacity-60";
+const botonSecundario =
+  "h-12 px-space-lg rounded-lg border-2 border-outline-variant text-on-surface font-label-md text-label-md";
+
+const TIPOS_FOTO = ["image/jpeg", "image/png"];
+const MAX_FOTO_BYTES = 5 * 1024 * 1024;
+/** Por debajo de esto un ticket ya no se lee bien (letras de 1-2 mm). */
+const MIN_LADO_LARGO = 1000;
+/** Si hay que achicar, el lado largo queda en 3500 px: la letra chica del ticket se sigue leyendo. */
+const LADO_REDUCIDO = 3500;
+const MAX_LADO = 6000;
+
+/**
+ * Deja la foto del ticket lista para subir sin perder lo que se lee. Si ya cumple (≤ 5 MB y ≤ 6000 px) se sube
+ * tal cual, sin recomprimir. Si es más pesada o más grande (celulares de 48-200 MP), se achica a 3500 px en JPEG de
+ * calidad alta. Una foto demasiado chica se rechaza: el admin no podría leer el ticket.
+ */
+async function prepararFotoTicket(archivo: File): Promise<{ archivo: File } | { error: string }> {
+  let imagen: ImageBitmap;
+  try {
+    imagen = await createImageBitmap(archivo, { imageOrientation: "from-image" });
+  } catch {
+    return { error: "No se pudo abrir la foto. Toma otra." };
+  }
+  const largo = Math.max(imagen.width, imagen.height);
+  if (largo < MIN_LADO_LARGO) {
+    imagen.close();
+    return { error: "La foto es muy chica y el ticket no se leería. Acércate y toma otra con buena luz." };
+  }
+  if (archivo.size <= MAX_FOTO_BYTES && largo <= MAX_LADO) {
+    imagen.close();
+    return { archivo };
+  }
+  const escala = Math.min(1, LADO_REDUCIDO / largo);
+  const lienzo = document.createElement("canvas");
+  lienzo.width = Math.round(imagen.width * escala);
+  lienzo.height = Math.round(imagen.height * escala);
+  const ctx = lienzo.getContext("2d");
+  if (!ctx) {
+    imagen.close();
+    return { error: "No se pudo preparar la foto. Toma otra." };
+  }
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+  imagen.close();
+  for (const calidad of [0.92, 0.85, 0.78]) {
+    const blob = await new Promise<Blob | null>((ok) => lienzo.toBlob(ok, "image/jpeg", calidad));
+    if (blob && blob.size <= MAX_FOTO_BYTES) {
+      return { archivo: new File([blob], archivo.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) };
+    }
+  }
+  return { error: "La foto pesa demasiado. Toma otra un poco más lejos." };
+}
+
+/** Acepta "150", "150.5" o "150,50" (hasta 2 decimales) y exige un monto mayor que cero. */
+function analizarMonto(texto: string): { valor: number | null; error: string | null } {
+  const limpio = texto.trim().replace(",", ".");
+  if (!limpio) return { valor: null, error: null };
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(limpio)) {
+    return { valor: null, error: "Escribe un monto válido en Bs, con hasta 2 decimales. Ej.: 150 o 150,50." };
+  }
+  const valor = Number(limpio);
+  if (valor <= 0) return { valor: null, error: "El monto debe ser mayor a Bs 0." };
+  return { valor, error: null };
+}
+
+/** «150.5» → «Bs 150,50». */
+function formatearMonto(valor: number): string {
+  return `Bs ${valor.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+const mensajeError = "font-body-sm text-body-sm text-error";
+
+/** Tras rechazar un QR, se ignora ese mismo código durante este tiempo. */
+const PAUSA_TRAS_RECHAZO_MS = 4000;
+
+const botonSobreVideo =
+  "h-10 px-space-md rounded-lg border-2 border-white text-white font-label-md text-label-md";
+
+/** Qué decirle al operador según el estado de la cámara. */
+const MENSAJES_CAMARA: Partial<Record<EstadoCamara, string>> = {
+  "pidiendo-permiso": "Pidiendo permiso de cámara...",
+  "permiso-denegado":
+    "No diste permiso de cámara. Dale permiso desde el candado junto a la dirección del navegador, o usa \"Escribir código\".",
+  "sin-https":
+    "La cámara solo funciona en una página segura (https). Usa \"Escribir código\" o abre la página con https.",
+  "sin-soporte": "Este navegador no permite usar la cámara. Usa \"Escribir código\".",
+  "sin-camara": "No se encontró una cámara en este dispositivo. Usa \"Escribir código\".",
+  ocupada: "La cámara está en uso por otra aplicación. Ciérrala y reintenta, o usa \"Escribir código\".",
+  error: "No se pudo abrir la cámara. Reintenta o usa \"Escribir código\".",
+};
+
+/** Estados en los que volver a intentar puede funcionar (si el permiso está bloqueado, no). */
+const CAMARA_REINTENTABLE: EstadoCamara[] = ["sin-camara", "ocupada", "error"];
+
+/**
+ * Identifica un intento de compra (UUID: el servidor la usa para no registrarla dos veces).
+ * Usa getRandomValues porque randomUUID no existe en http:// (LAN).
+ */
+function nuevaClave(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  const bytes = c?.getRandomValues
+    ? c.getRandomValues(new Uint8Array(16))
+    : Uint8Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const TEXTO_WALLET: Record<EstadoWallet, { texto: string; clase: string }> = {
+  sincronizado: { texto: "Tarjeta al día", clase: "text-secondary" },
+  pendiente: { texto: "La tarjeta Wallet se actualiza sola en unos minutos", clase: "text-on-surface-variant" },
+  sin_wallet: { texto: "El cliente ve sus puntos en su tarjeta web", clase: "text-on-surface-variant" },
+};
+
+/**
+ * Escáner y aprobación de compras del Sorteo Paseo para NEGOCIO y CAJERO (issue #45).
+ * Todo es real (api.ts → backend/sorteo/compras.py): el servidor decide si la compra suma
+ * (sorteo en curso, dentro de sus fechas, comprobante no repetido en el local).
+ */
+export function EscanearPage() {
+  const [paso, setPaso] = useState<Paso>("buscar");
+  const [modoEntrada, setModoEntrada] = useState<"camara" | "manual">("camara");
+  const [verQrRegistro, setVerQrRegistro] = useState(false);
+  const [codigoManual, setCodigoManual] = useState("");
+  const [buscando, setBuscando] = useState(false);
+  const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
+  const [cliente, setCliente] = useState<ClienteResuelto | null>(null);
+
+  const [comprobante, setComprobante] = useState("");
+  const [monto, setMonto] = useState("");
+  const [foto, setFoto] = useState<File | null>(null);
+  const [fotoUrl, setFotoUrl] = useState<string | null>(null);
+  const [errorFoto, setErrorFoto] = useState<string | null>(null);
+
+  const [registrando, setRegistrando] = useState(false);
+  const [errorRegistro, setErrorRegistro] = useState<string | null>(null);
+  // Si el fallo fue de red, la compra pudo guardarse: se reintenta con la misma clave, sin duplicar.
+  const [fallaDeRed, setFallaDeRed] = useState(false);
+  const [resultado, setResultado] = useState<CompraRegistrada | null>(null);
+  const [historial, setHistorial] = useState<CompraRegistrada[]>([]);
+  const [errorHistorial, setErrorHistorial] = useState<string | null>(null);
+  // Devolución: qué compra se está devolviendo, con su motivo.
+  const [devolviendo, setDevolviendo] = useState<number | null>(null);
+  const [motivoDevolucion, setMotivoDevolucion] = useState("");
+  const [enviandoDevolucion, setEnviandoDevolucion] = useState(false);
+
+  const yaDetectado = useRef(false);
+  const rechazado = useRef<{ valor: string; hasta: number }>({ valor: "", hasta: 0 });
+  // La misma clave en cada reintento de la misma compra; cambia al corregir datos o empezar otra.
+  const claveCompra = useRef(nuevaClave());
+  // Candado inmediato contra doble clic: el estado de React tarda un ciclo en reflejarse.
+  const enCurso = useRef(false);
+
+  async function buscarCodigo(codigo: string) {
+    if (!codigo || buscando) return;
+    setBuscando(true);
+    setErrorBusqueda(null);
+    try {
+      const encontrado = await resolverCodigo(codigo.trim());
+      setCliente(encontrado);
+      setPaso("formulario");
+    } catch (err) {
+      setErrorBusqueda(err instanceof Error ? err.message : "No se pudo verificar el código.");
+      // La cámara puede seguir viendo el mismo QR rechazado: no se vuelve a consultar de inmediato
+      // (evita parpadeo del aviso y gastar el límite de consultas del servidor).
+      rechazado.current = { valor: codigo.trim(), hasta: Date.now() + PAUSA_TRAS_RECHAZO_MS };
+      yaDetectado.current = false; // deja que la cámara vuelva a intentar con otro QR
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  const { videoRef, estado: estadoCamara, reintentar: reintentarCamara } = useEscanerQR(
+    paso === "buscar" && modoEntrada === "camara",
+    (valor) => {
+      if (yaDetectado.current) return;
+      if (rechazado.current.valor === valor.trim() && Date.now() < rechazado.current.hasta) return;
+      yaDetectado.current = true;
+      buscarCodigo(valor);
+    },
+  );
+
+  // Al volver a «buscar» se recarga el historial del local (incluye la compra recién aprobada).
+  useEffect(() => {
+    if (paso !== "buscar") return;
+    yaDetectado.current = false;
+    let vigente = true;
+    historialLocal()
+      .then((lista) => {
+        if (!vigente) return;
+        setHistorial(lista);
+        setErrorHistorial(null);
+      })
+      .catch((err: unknown) => {
+        if (vigente) setErrorHistorial(err instanceof Error ? err.message : "No se pudo cargar el historial.");
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [paso]);
+
+  async function confirmarDevolucion(id: number) {
+    if (enviandoDevolucion) return;
+    setEnviandoDevolucion(true);
+    setErrorHistorial(null);
+    try {
+      const devuelta = await devolverCompra(id, motivoDevolucion.trim());
+      setHistorial((h) => h.map((c) => (c.id === id ? devuelta : c)));
+      setDevolviendo(null);
+      setMotivoDevolucion("");
+    } catch (err) {
+      setErrorHistorial(err instanceof Error ? err.message : "No se pudo devolver la compra.");
+    } finally {
+      setEnviandoDevolucion(false);
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      if (fotoUrl) URL.revokeObjectURL(fotoUrl);
+    };
+  }, [fotoUrl]);
+
+  function reiniciar() {
+    setPaso("buscar");
+    setCliente(null);
+    setCodigoManual("");
+    setComprobante("");
+    setMonto("");
+    setFoto(null);
+    setFotoUrl(null);
+    setErrorFoto(null);
+    setErrorRegistro(null);
+    setFallaDeRed(false);
+    setResultado(null);
+    claveCompra.current = nuevaClave();
+  }
+
+  // Elegir una foto: solo JPG o PNG de hasta 5 MB. Si no cumple, no se guarda y se avisa.
+  async function elegirFoto(archivo: File | undefined) {
+    setErrorFoto(null);
+    if (!archivo) return; // Cancelar el selector no borra la foto ya elegida.
+    if (!TIPOS_FOTO.includes(archivo.type)) {
+      setErrorFoto("La foto debe ser JPG o PNG.");
+      return;
+    }
+    const lista = await prepararFotoTicket(archivo);
+    if ("error" in lista) {
+      setErrorFoto(lista.error);
+      return;
+    }
+    setFoto(lista.archivo);
+    setFotoUrl(URL.createObjectURL(lista.archivo));
+  }
+
+  const montoAnalizado = analizarMonto(monto);
+  const comprobanteValido = comprobante.trim().length > 0;
+  const formularioListo = comprobanteValido && montoAnalizado.valor !== null && foto !== null;
+
+  async function confirmarAprobacion() {
+    if (enCurso.current || !cliente || montoAnalizado.valor === null) return;
+    enCurso.current = true;
+    setRegistrando(true);
+    setErrorRegistro(null);
+    setFallaDeRed(false);
+    try {
+      const compra = await registrarCompra({
+        codigo: cliente.codigo,
+        comprobante: comprobante.trim(),
+        monto: montoAnalizado.valor.toFixed(2),
+        clave: claveCompra.current,
+        foto,
+      });
+      setResultado(compra);
+      setPaso("resultado");
+    } catch (err) {
+      setErrorRegistro(err instanceof Error ? err.message : "No se pudo registrar la compra.");
+      setFallaDeRed(err instanceof ErrorRed);
+    } finally {
+      enCurso.current = false;
+      setRegistrando(false);
+    }
+  }
+
+  return (
+    <div className="max-w-md mx-auto flex flex-col gap-space-lg">
+      <h1 className="font-headline-sm text-headline-sm text-primary">Sorteo Paseo · registrar compra</h1>
+
+      {paso === "buscar" && (
+        <div className="flex flex-col gap-space-md">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setModoEntrada("camara")}
+              className={`flex-1 h-10 rounded-lg font-label-md text-label-md ${modoEntrada === "camara" ? "bg-primary text-on-primary" : "bg-surface-container-low text-on-surface-variant"}`}
+            >
+              Escanear QR
+            </button>
+            <button
+              type="button"
+              onClick={() => setModoEntrada("manual")}
+              className={`flex-1 h-10 rounded-lg font-label-md text-label-md ${modoEntrada === "manual" ? "bg-primary text-on-primary" : "bg-surface-container-low text-on-surface-variant"}`}
+            >
+              Escribir código
+            </button>
+          </div>
+
+          {/* Cliente sin tarjeta: se registra en SU celular con este QR (el cajero no escribe sus datos). */}
+          <button
+            type="button"
+            onClick={() => setVerQrRegistro((v) => !v)}
+            aria-expanded={verQrRegistro}
+            className="h-10 rounded-lg border border-outline-variant font-label-md text-label-md text-on-surface"
+          >
+            {verQrRegistro ? "Ocultar QR de registro" : "El cliente no tiene tarjeta"}
+          </button>
+          {verQrRegistro && (
+            <div className="rounded-xl bg-surface-container-low p-space-md">
+              <QrRegistroCliente />
+              <p className="mt-space-sm font-body-sm text-body-sm text-on-surface-variant">
+                Cuando el cliente ya tenga su tarjeta, escanea su QR y registra la compra como siempre: esta compra
+                también le suma.
+              </p>
+            </div>
+          )}
+
+          {modoEntrada === "camara" && (
+            <div className="rounded-xl overflow-hidden bg-black aspect-square flex flex-col items-center justify-center gap-space-sm">
+              {/* El video siempre está en la página para que la cámara pueda conectarse a él;
+                  solo se muestra cuando está activa. */}
+              {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+              <video
+                ref={videoRef}
+                className={estadoCamara === "activa" ? "w-full h-full object-cover" : "hidden"}
+                muted
+                playsInline
+              />
+              {estadoCamara !== "activa" && MENSAJES_CAMARA[estadoCamara] && (
+                <p role="status" className="font-body-sm text-body-sm text-white text-center px-space-md">
+                  {MENSAJES_CAMARA[estadoCamara]}
+                </p>
+              )}
+              {CAMARA_REINTENTABLE.includes(estadoCamara) && (
+                <button type="button" onClick={reintentarCamara} className={botonSobreVideo}>
+                  Reintentar cámara
+                </button>
+              )}
+              {estadoCamara !== "activa" && estadoCamara !== "pidiendo-permiso" && (
+                <button type="button" onClick={() => setModoEntrada("manual")} className={botonSobreVideo}>
+                  Escribir código
+                </button>
+              )}
+            </div>
+          )}
+
+          {modoEntrada === "manual" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                buscarCodigo(codigoManual);
+              }}
+              className="flex flex-col gap-space-md"
+            >
+              <label className={labelClase}>
+                Código del cliente
+                <input
+                  className={inputClase}
+                  required
+                  autoFocus
+                  placeholder="PA-XXXXXXX"
+                  value={codigoManual}
+                  onChange={(e) => setCodigoManual(e.target.value.toUpperCase())}
+                />
+              </label>
+              <button type="submit" disabled={buscando} className={botonPrimario}>
+                {buscando ? "Verificando..." : "Buscar cliente"}
+              </button>
+            </form>
+          )}
+
+          {buscando && modoEntrada === "camara" && (
+            <p className="font-body-sm text-body-sm text-on-surface-variant text-center">Verificando código...</p>
+          )}
+          {errorBusqueda && <p className="font-body-sm text-body-sm text-error text-center">{errorBusqueda}</p>}
+
+          {errorHistorial && <p role="alert" className={mensajeError}>{errorHistorial}</p>}
+          {historial.length > 0 && (
+            <section aria-label="Historial de este local" className="flex flex-col gap-2 mt-space-md">
+              <h2 className="font-label-md text-label-md text-on-surface-variant uppercase">
+                Historial de este local
+              </h2>
+              {historial.map((c) => (
+                <div key={c.id} className="flex flex-col gap-2 p-space-sm bg-surface-container-low rounded-lg">
+                  <div className="flex items-start justify-between gap-space-sm">
+                    <div className="min-w-0">
+                      <p className="font-body-sm text-body-sm text-on-surface">{c.nombreReducido}</p>
+                      <p className="font-body-sm text-body-sm text-on-surface-variant break-all">
+                        Comprobante: {c.comprobante}
+                      </p>
+                      <p className="font-body-sm text-body-sm text-on-surface-variant">
+                        {new Date(c.fecha).toLocaleString("es-BO")}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className={`font-label-md text-label-md ${c.estado === "DEVUELTA" ? "text-on-surface-variant line-through" : "text-on-surface"}`}>
+                        {formatearMonto(c.monto)}
+                      </p>
+                      {c.estado === "DEVUELTA" ? (
+                        <p className="font-body-sm text-body-sm text-error font-semibold">Devuelta</p>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDevolviendo(c.id);
+                            setMotivoDevolucion("");
+                          }}
+                          className="min-h-10 font-label-md text-label-md text-primary underline"
+                        >
+                          Devolver
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {c.estado === "DEVUELTA" && c.motivoDevolucion && (
+                    <p className="font-body-sm text-body-sm text-on-surface-variant">Motivo: {c.motivoDevolucion}</p>
+                  )}
+                  {devolviendo === c.id && (
+                    <form
+                      className="flex flex-col gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        confirmarDevolucion(c.id);
+                      }}
+                    >
+                      <label className={labelClase}>
+                        Motivo de la devolución
+                        <input
+                          className={inputClase}
+                          required
+                          minLength={5}
+                          maxLength={250}
+                          autoFocus
+                          placeholder="Ej.: el cliente devolvió el producto"
+                          value={motivoDevolucion}
+                          onChange={(e) => setMotivoDevolucion(e.target.value)}
+                        />
+                      </label>
+                      <p className="font-body-sm text-body-sm text-on-surface-variant">
+                        La compra deja de sumar puntos al cliente. Queda en el historial.
+                      </p>
+                      <div className="flex gap-space-sm">
+                        <button type="button" onClick={() => setDevolviendo(null)} className={botonSecundario}>
+                          Cancelar
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={enviandoDevolucion || motivoDevolucion.trim().length < 5}
+                          className={botonPrimario}
+                        >
+                          {enviandoDevolucion ? "Devolviendo..." : "Confirmar devolución"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+        </div>
+      )}
+
+      {paso === "formulario" && cliente && (
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!formularioListo) return;
+            setErrorRegistro(null);
+            setPaso("confirmar");
+          }}
+          className="flex flex-col gap-space-md"
+        >
+          <div className="p-space-sm bg-primary-fixed/20 rounded-lg">
+            <p className="font-label-md text-label-md text-on-surface-variant">Cliente</p>
+            <p className="font-headline-sm text-headline-sm text-on-surface">{cliente.nombreReducido}</p>
+          </div>
+          <label className={labelClase}>
+            Número de comprobante
+            <input
+              type="text"
+              required
+              maxLength={30}
+              autoComplete="off"
+              placeholder="Ej.: F-0002"
+              className={inputClase}
+              value={comprobante}
+              onChange={(e) => setComprobante(e.target.value)}
+            />
+          </label>
+          <label className={labelClase}>
+            Monto de la compra (Bs)
+            <input
+              type="text"
+              inputMode="decimal"
+              required
+              autoComplete="off"
+              placeholder="Ej.: 150,50"
+              aria-invalid={montoAnalizado.error !== null}
+              className={inputClase}
+              value={monto}
+              onChange={(e) => setMonto(e.target.value)}
+            />
+            {montoAnalizado.error && <span role="alert" className={mensajeError}>{montoAnalizado.error}</span>}
+          </label>
+          <label className={labelClase}>
+            {foto ? "Foto del comprobante (puedes cambiarla)" : "Foto del comprobante (que se lea el ticket completo)"}
+            <input
+              type="file"
+              accept="image/jpeg,image/png"
+              capture="environment"
+              className="peer sr-only"
+              onChange={(e) => {
+                elegirFoto(e.target.files?.[0]);
+                e.target.value = ""; // Permite volver a elegir el mismo archivo.
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-outline-variant px-space-md font-label-md text-label-md text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+            >
+              <span className="material-symbols-outlined">photo_camera</span>
+              {foto ? "Tomar otra foto" : "Tomar foto del ticket"}
+            </span>
+            <span className="font-body-sm text-body-sm font-normal text-on-surface-variant">
+              Que se vea el ticket completo, con buena luz y sin sombras.
+            </span>
+            {errorFoto && <span role="alert" className={mensajeError}>{errorFoto}</span>}
+          </label>
+          {foto && fotoUrl && (
+            <div className="flex items-center gap-space-sm">
+              <img src={fotoUrl} alt="Foto elegida" className="h-16 w-16 rounded-lg object-cover" />
+              <span className="font-body-sm text-body-sm text-on-surface-variant break-all">{foto.name}</span>
+            </div>
+          )}
+          <div className="flex gap-space-sm">
+            <button type="button" onClick={reiniciar} className={botonSecundario}>
+              Cancelar
+            </button>
+            <button type="submit" disabled={!formularioListo} className={botonPrimario}>
+              Continuar
+            </button>
+          </div>
+        </form>
+      )}
+
+      {paso === "confirmar" && cliente && (
+        <div className="flex flex-col gap-space-md">
+          <h2 className="font-label-md text-label-md text-on-surface-variant uppercase">Confirmar aprobación</h2>
+          <div className="p-space-md bg-surface-container-low rounded-lg flex flex-col gap-2">
+            <div className="flex justify-between">
+              <span className="font-body-md text-body-md text-on-surface-variant">Cliente</span>
+              <span className="font-body-md text-body-md text-on-surface font-semibold">{cliente.nombreReducido}</span>
+            </div>
+            <div className="flex justify-between gap-space-sm">
+              <span className="font-body-md text-body-md text-on-surface-variant">Comprobante</span>
+              <span className="font-body-md text-body-md text-on-surface font-semibold break-all text-right">
+                {comprobante.trim()}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="font-body-md text-body-md text-on-surface-variant">Monto</span>
+              <span className="font-body-md text-body-md text-on-surface font-semibold">
+                {montoAnalizado.valor !== null && formatearMonto(montoAnalizado.valor)}
+              </span>
+            </div>
+            {fotoUrl && <img src={fotoUrl} alt="Comprobante" className="rounded-lg max-h-48 object-cover self-center" />}
+          </div>
+          {errorRegistro && <p role="alert" className={mensajeError}>{errorRegistro}</p>}
+          {fallaDeRed && (
+            <p className="font-body-sm text-body-sm text-on-surface-variant">
+              Puedes reintentar: si la compra ya se guardó, no se registrará dos veces.
+            </p>
+          )}
+          <div className="flex gap-space-sm">
+            <button
+              type="button"
+              onClick={() => {
+                // Los datos pueden cambiar: se trata como una compra nueva.
+                claveCompra.current = nuevaClave();
+                setErrorRegistro(null);
+                setFallaDeRed(false);
+                setPaso("formulario");
+              }}
+              disabled={registrando}
+              className={botonSecundario}
+            >
+              Volver a corregir
+            </button>
+            <button type="button" onClick={confirmarAprobacion} disabled={registrando} className={botonPrimario}>
+              {registrando ? "Aprobando..." : fallaDeRed ? "Reintentar" : "Confirmar aprobación"}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={reiniciar}
+            disabled={registrando}
+            className="self-center font-label-md text-label-md text-on-surface-variant underline"
+          >
+            Cancelar y empezar de nuevo
+          </button>
+        </div>
+      )}
+
+      {paso === "resultado" && resultado && (
+        <div className="flex flex-col items-center gap-space-md text-center">
+          <span aria-hidden="true" className="material-symbols-outlined text-primary text-[48px]">
+            check_circle
+          </span>
+          <p className="font-headline-sm text-headline-sm text-on-surface">
+            {resultado.yaRegistrada ? "Esta compra ya estaba aprobada" : "Compra aprobada"}
+          </p>
+          <p className="font-body-md text-body-md text-on-surface-variant">
+            {resultado.nombreReducido} — {formatearMonto(resultado.monto)}
+          </p>
+          <p className="font-body-sm text-body-sm text-on-surface-variant break-all">
+            Comprobante: {resultado.comprobante}
+          </p>
+          {resultado.yaRegistrada && (
+            <p className="font-body-sm text-body-sm text-on-surface-variant">No se sumó dos veces.</p>
+          )}
+          {resultado.progreso && (
+            <div className="w-full p-space-md bg-tertiary-fixed text-on-tertiary-fixed rounded-lg" role="status">
+              <p className="font-headline-sm text-headline-sm">
+                {resultado.progreso.puntos} punto{resultado.progreso.puntos === 1 ? "" : "s"} en este sorteo
+              </p>
+              <p className="font-body-sm text-body-sm">
+                Le faltan Bs {Number(resultado.progreso.faltan).toLocaleString("es-BO")} para el siguiente punto.
+              </p>
+            </div>
+          )}
+          <p className={`font-body-sm text-body-sm ${TEXTO_WALLET[resultado.wallet].clase}`}>
+            {TEXTO_WALLET[resultado.wallet].texto}
+          </p>
+          <button type="button" onClick={reiniciar} className={botonPrimario}>
+            Registrar otra compra
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
