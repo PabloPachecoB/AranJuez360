@@ -176,6 +176,10 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
     ]
     if estado.aviso:
         reverso.insert(0, {"key": "aviso", "label": "Aviso", "value": estado.aviso})
+    if estado.mensajes:
+        # El mensaje más nuevo del Paseo. Al cambiar, el iPhone lo muestra en la pantalla bloqueada (changeMessage).
+        _, titulo, texto = estado.mensajes[0]
+        reverso.insert(0, {"key": "mensaje", "label": titulo, "value": texto, "changeMessage": "%@"})
     if cfg.sitio_url:
         reverso.append({"key": "sitio", "label": "Paseo Aranjuez", "value": cfg.sitio_url})
     if cfg.reglas_url:

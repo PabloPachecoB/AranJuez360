@@ -30,6 +30,7 @@ class _ClienteFalso:
     def __init__(self, cfg, sesion=None, **opciones):
         self.cfg, self.opciones = cfg, opciones
         self.clase, self.pases, self.plazos = 0, [], []
+        self.aviso_rechazado = False
         type(self).instancias.append(self)
 
     def plazo(self, segundos):
@@ -39,15 +40,25 @@ class _ClienteFalso:
     def publicar_clase(self):
         self.clase += 1
 
-    def publicar_pase(self, estado):
+    def publicar_pase(self, estado, *, avisar=False):
         if _ClienteFalso.fallar:
             raise WalletErrorAPI("Google rechazó el pase (400)", estado=400)
+        self.aviso_rechazado = avisar and _ClienteFalso.rechazar_aviso
         self.pases.append(estado)
         _ClienteFalso.publicados.append(estado)
+        _ClienteFalso.avisos.append(avisar)
+
+    def agregar_mensaje(self, id_pase, mensaje_id, titulo, texto, *, avisar):
+        error = _ClienteFalso.error_mensaje.pop(0) if _ClienteFalso.error_mensaje else None
+        if error is not None:
+            raise error
+        _ClienteFalso.mensajes.append((id_pase, mensaje_id, titulo, texto, avisar))
 
 
 def _preparar():
     _ClienteFalso.instancias, _ClienteFalso.publicados, _ClienteFalso.fallar = [], [], False
+    _ClienteFalso.avisos, _ClienteFalso.mensajes, _ClienteFalso.error_mensaje = [], [], []
+    _ClienteFalso.rechazar_aviso = False
     pase.olvidar_estado_proceso()
 
 
