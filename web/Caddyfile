@@ -52,4 +52,23 @@
 		try_files {path} /index.html
 		file_server
 	}
+
+	# El backend no responde (se reinicia en una actualización): la API dice «mantenimiento» en JSON
+	# (el panel muestra la página amigable encima, sin perder lo escrito) y el admin de Django la página.
+	handle_errors 502 503 504 {
+		header Retry-After 60
+		header Cache-Control no-store
+		@json path /api/* /auth/*
+		handle @json {
+			header Content-Type "application/json; charset=utf-8"
+			respond `{"detail":"Estamos trabajando aquí. Vuelve a intentar en unos minutos.","mantenimiento":true}` 503
+		}
+		handle {
+			root * /srv/web
+			rewrite * /mantenimiento.html
+			file_server {
+				status 503
+			}
+		}
+	}
 }

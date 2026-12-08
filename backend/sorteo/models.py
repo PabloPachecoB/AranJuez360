@@ -1,9 +1,15 @@
+import os
 import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.files.storage import FileSystemStorage
+from django.utils.deconstruct import deconstructible
+from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.db.models import Q
+
+from paseo_erp.validadores import validar_imagen_subida
 
 from .texto import correo_canonico, iniciales_apellidos
 
@@ -91,6 +97,9 @@ class CuentaFidelizacion(models.Model):
         PENDIENTE = "PENDIENTE", "Pendiente de verificar"
         ACTIVA = "ACTIVA", "Activa"
         BLOQUEADA = "BLOQUEADA", "Bloqueada"
+        # El titular la dio de baja: datos de contacto borrados, QR y pase anulados; sus compras quedan sin
+        # datos personales para la auditoría del sorteo. No se reactiva (puede registrarse de nuevo).
+        BAJA = "BAJA", "Dada de baja por el titular"
 
     referencia = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nombres = models.CharField(max_length=80)
@@ -219,12 +228,23 @@ class PaseWallet(models.Model):
     sincronizado_en = models.DateTimeField(null=True, blank=True)
     intentos = models.PositiveIntegerField(default=0)
     ultimo_error = models.CharField(max_length=300, blank=True)
+    # Fallos pasajeros de Google seguidos (429, 5xx, red): el pase sigue en la cola y espera más cada vez
+    # (`proximo_intento`). Vuelven a 0 al publicarse bien. Pasado el tope, queda en ERROR.
+    fallos_seguidos = models.PositiveSmallIntegerField(default=0)
+    proximo_intento = models.DateTimeField(null=True, blank=True)
     # Cuándo cambió por última vez lo que muestra el pase (Apple lo usa para saber qué pases bajar de nuevo).
     actualizado_en = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["cuenta", "plataforma"], name="sorteo_un_pase_por_plataforma"),
+        ]
+        # El trabajador busca los PENDIENTE y el panel filtra por estado: sin índice, con millones de pases cada
+        # búsqueda recorrería la tabla entera.
+        indexes = [
+            models.Index(fields=["estado_sync", "plataforma"], name="sorteo_pase_estado_idx"),
+            # La cola del trabajador: PENDIENTE cuyo próximo intento ya llegó.
+            models.Index(fields=["estado_sync", "proximo_intento"], name="sorteo_pase_cola_idx"),
         ]
 
     def __str__(self):
@@ -291,6 +311,124 @@ class DesafioContacto(models.Model):
         return f"{self.canal} {self.destino} ({self.proposito})"
 
 
+class EventoCampania(models.Model):
+    """Quién hizo qué con una campaña y por qué (crear, lanzar, pausar, extender, cerrar…). Se conserva siempre."""
+
+    class Tipo(models.TextChoices):
+        CREADA = "CREADA", "Creada como borrador"
+        EDITADA = "EDITADA", "Editada"
+        LANZADA = "LANZADA", "Lanzada"
+        PAUSADA = "PAUSADA", "Puesta en pausa"
+        REANUDADA = "REANUDADA", "Reanudada"
+        EXTENDIDA = "EXTENDIDA", "Fechas extendidas"
+        CERRADA = "CERRADA", "Cerrada"
+        CERRADA_AUTO = "CERRADA_AUTO", "Cerrada automáticamente al vencer"
+        RANKING_CSV = "RANKING_CSV", "Ranking exportado a CSV"
+        COMPRAS_CSV = "COMPRAS_CSV", "Compras exportadas a CSV"
+
+    campania = models.ForeignKey(Campania, on_delete=models.CASCADE, related_name="eventos")
+    tipo = models.CharField(max_length=15, choices=Tipo.choices)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    detalle = models.CharField(max_length=300, blank=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-creado_en", "-pk"]
+        verbose_name = "evento de campaña"
+        verbose_name_plural = "eventos de campaña"
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} · {self.campania_id}"
+
+
+@deconstructible
+class AlmacenComprobantes(FileSystemStorage):
+    """Carpeta privada (no se sirve en /media): las fotos solo salen por la API, con permiso.
+
+    Lee la carpeta en cada uso (no al arrancar), para que cada entorno y cada prueba usen la suya.
+    """
+
+    @property
+    def base_location(self):
+        return settings.SORTEO_COMPROBANTES_DIR
+
+    @property
+    def location(self):
+        return os.path.abspath(self.base_location)
+
+    @property
+    def base_url(self):
+        return None
+
+
+def almacen_comprobantes():
+    return AlmacenComprobantes()
+
+
+def ruta_comprobante(compra, nombre):
+    """Nombre imposible de adivinar; la extensión ya viene validada (jpg/png)."""
+    extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else "jpg"
+    return f"{compra.empresa_id}/{uuid.uuid4().hex}.{extension}"
+
+
+class CompraSorteo(models.Model):
+    """Compra que un local verificó y aprobó para el sorteo. Suma solo en la campaña en la que se registró.
+
+    El negocio la aprueba al registrarla (revisa el ticket delante del cliente). Una devolución no la borra:
+    la marca DEVUELTA y deja de sumar, con quién y por qué. Montos siempre en Decimal.
+    """
+
+    class Estado(models.TextChoices):
+        APROBADA = "APROBADA", "Aprobada"
+        DEVUELTA = "DEVUELTA", "Devuelta"
+
+    cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.PROTECT, related_name="compras")
+    campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="compras")
+    empresa = models.ForeignKey("empresas.Empresa", on_delete=models.PROTECT, related_name="compras_sorteo")
+    # Código de tarjeta escaneado (opaco, sin datos de la persona): para el historial del local.
+    codigo_tarjeta = models.CharField(max_length=12)
+    # Número de factura o ticket en mayúsculas y sin espacios sobrantes: único dentro del local.
+    comprobante = models.CharField(max_length=40)
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    foto = models.ImageField(
+        upload_to=ruta_comprobante, storage=almacen_comprobantes, blank=True,
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"]), validar_imagen_subida],
+    )
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.APROBADA, db_index=True)
+    # La envía la caja: reintentar la misma compra (doble clic, corte de red) no la registra dos veces.
+    clave_idempotencia = models.UUIDField(unique=True)
+    aprobada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    aprobada_en = models.DateTimeField(auto_now_add=True)
+    devuelta_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    devuelta_en = models.DateTimeField(null=True, blank=True)
+    motivo_devolucion = models.CharField(max_length=250, blank=True)
+
+    class Meta:
+        ordering = ["-aprobada_en", "-pk"]
+        verbose_name = "compra del sorteo"
+        verbose_name_plural = "compras del sorteo"
+        constraints = [
+            # Solo entre compras APROBADAS: si la caja devolvió un ticket (p. ej. por un monto mal escrito),
+            # puede volver a registrarlo bien. Dos aprobadas con el mismo ticket en un local, nunca.
+            models.UniqueConstraint(
+                fields=["empresa", "comprobante"], condition=Q(estado="APROBADA"),
+                name="sorteo_comprobante_unico_por_local",
+                violation_error_message="Ese comprobante ya fue registrado en este local.",
+            ),
+            models.CheckConstraint(check=Q(monto__gt=0), name="sorteo_compra_monto_positivo"),
+        ]
+        indexes = [models.Index(fields=["cuenta", "campania", "estado"], name="sorteo_compra_saldo_idx")]
+
+    def __str__(self):
+        return f"{self.comprobante} · Bs {self.monto} · {self.estado}"
+
+
 class EventoAuditoria(models.Model):
     class Tipo(models.TextChoices):
         REGISTRO = "REGISTRO", "Registro"
@@ -303,6 +441,13 @@ class EventoAuditoria(models.Model):
         RESOLUCION = "RESOLUCION", "Tarjeta consultada en caja"
         SESION_CERRADA = "SESION_CERRADA", "Sesión cerrada por el titular"
         ENVIOS_DESBLOQUEADOS = "ENVIOS_DESBLOQUEADOS", "Envíos de código desbloqueados"
+        COMPRA_APROBADA = "COMPRA_APROBADA", "Compra aprobada"
+        COMPRA_DEVUELTA = "COMPRA_DEVUELTA", "Compra devuelta"
+        DATOS_CORREGIDOS = "DATOS_CORREGIDOS", "Datos del cliente corregidos"
+        HISTORIAL_DESCARGADO = "HISTORIAL_PDF", "Historial descargado en PDF"
+        CUENTA_BLOQUEADA = "CUENTA_BLOQUEADA", "Cuenta bloqueada"
+        CUENTA_DESBLOQUEADA = "CUENTA_DESBLOQUEADA", "Cuenta desbloqueada"
+        CUENTA_BAJA = "CUENTA_BAJA", "Tarjeta dada de baja por el titular"
 
     cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.CASCADE, related_name="eventos")
     tipo = models.CharField(max_length=20, choices=Tipo.choices)

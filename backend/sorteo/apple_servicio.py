@@ -64,8 +64,14 @@ class _ServicioApple(_ConLimite):
             raise SorteoError("no_encontrado", "No encontrado.", 404)
         return cfg
 
-    def _pase_autenticado(self, request, pass_type: str, serial: str) -> PaseWallet:
-        """El pase del serial, solo si la cabecera trae su token. Cualquier fallo de autenticación = 401."""
+    def _pase_autenticado(self, request, pass_type: str, serial: str, *, bloqueada_ok: bool = False) -> PaseWallet:
+        """El pase del serial, solo si la cabecera trae su token. Cualquier fallo de autenticación = 401.
+
+        `bloqueada_ok`: una cuenta bloqueada todavía puede bajar su pase (llega anulado, `voided`) y dar de baja
+        el iPhone, pero no registrar dispositivos nuevos."""
+        permitidos = {CuentaFidelizacion.Estado.ACTIVA}
+        if bloqueada_ok:
+            permitidos.update({CuentaFidelizacion.Estado.BLOQUEADA, CuentaFidelizacion.Estado.BAJA})
         cfg = self._cfg_o_404(pass_type)
         cabecera = request.headers.get("Authorization", "")
         presentado = cabecera[len("ApplePass "):] if cabecera.startswith("ApplePass ") else ""
@@ -73,7 +79,7 @@ class _ServicioApple(_ConLimite):
             raise SorteoError("no_autorizado", "No autorizado.", 401)
         pase = (PaseWallet.objects.select_related("cuenta")
                 .filter(pase_id=serial, plataforma=PaseWallet.Plataforma.APPLE).first())
-        if pase is None or pase.cuenta.estado != CuentaFidelizacion.Estado.ACTIVA:
+        if pase is None or pase.cuenta.estado not in permitidos:
             raise SorteoError("no_autorizado", "No autorizado.", 401)
         return pase
 
@@ -93,7 +99,7 @@ class RegistroDispositivoView(_ServicioApple):
         return Response(status=status.HTTP_201_CREATED if creado else status.HTTP_200_OK)
 
     def delete(self, request, dispositivo, pass_type, serial):
-        pase = self._pase_autenticado(request, pass_type, serial)
+        pase = self._pase_autenticado(request, pass_type, serial, bloqueada_ok=True)
         RegistroPaseApple.objects.filter(dispositivo__identificador=dispositivo, pase=pase).delete()
         DispositivoApple.objects.filter(identificador=dispositivo, registros__isnull=True).delete()
         return Response(status=status.HTTP_200_OK)
@@ -116,7 +122,7 @@ class PasesCambiadosView(_ServicioApple):
 
 class PaseActualizadoView(_ServicioApple):
     def get(self, request, pass_type, serial):
-        pase = self._pase_autenticado(request, pass_type, serial)
+        pase = self._pase_autenticado(request, pass_type, serial, bloqueada_ok=True)
         modificado = pase.actualizado_en or pase.sincronizado_en
         if modificado is not None:
             visto = parse_http_date_safe(request.headers.get("If-Modified-Since", ""))

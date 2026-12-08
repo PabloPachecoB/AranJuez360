@@ -3,8 +3,10 @@
 import io
 import json
 import zipfile
+from datetime import timedelta
 from unittest import mock
 
+from django.utils import timezone
 from django.utils.http import http_date
 
 from fidelizacion.test_wallet_apple import config_de_prueba
@@ -101,9 +103,16 @@ class ServicioAppleTests(SorteoBase):
     def test_push_token_invalido_es_400(self):
         self.assertEqual(self.registrar_dispositivo(push="no-hex").status_code, 400)
 
-    def test_cuenta_bloqueada_es_401(self):
+    def test_cuenta_bloqueada_no_registra_y_recibe_el_pase_anulado(self):
         CuentaFidelizacion.objects.update(estado=CuentaFidelizacion.Estado.BLOQUEADA)
         self.assertEqual(self.registrar_dispositivo().status_code, 401)
+        resp = self.bajar_pase()
+        self.assertEqual(resp.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(resp.content)) as archivo:
+            self.assertIs(json.loads(archivo.read("pass.json"))["voided"], True)
+
+    def test_cuenta_pendiente_no_baja_el_pase(self):
+        CuentaFidelizacion.objects.update(estado=CuentaFidelizacion.Estado.PENDIENTE)
         self.assertEqual(self.bajar_pase().status_code, 401)
 
     def test_olvidar_el_registro(self):
@@ -141,7 +150,9 @@ class ServicioAppleTests(SorteoBase):
     # --- avisos push --------------------------------------------------------------------------
     def test_notificar_avisa_a_los_dispositivos_y_olvida_los_muertos(self):
         self.registrar_dispositivo()
-        antes = PaseWallet.objects.get(pk=self.registro.pk).actualizado_en
+        # Hora anterior fija: en Windows dos timezone.now() seguidos pueden dar el mismo valor.
+        antes = timezone.now() - timedelta(seconds=1)
+        PaseWallet.objects.filter(pk=self.registro.pk).update(actualizado_en=antes)
         _APNsFalso.muertos = {PUSH}
         pase.notificar_cambio_apple(self.cuenta)
         self.assertEqual(_APNsFalso.avisados, [PUSH])

@@ -14,7 +14,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F, Q
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from . import canales
@@ -25,7 +25,15 @@ from .codigos import (
     nuevo_codigo_verificacion,
 )
 from .errores import SorteoError
-from .models import Campania, CodigoTarjeta, CuentaFidelizacion, DesafioContacto, EventoAuditoria, PaseWallet
+from .models import (
+    Campania,
+    CodigoTarjeta,
+    CompraSorteo,
+    CuentaFidelizacion,
+    DesafioContacto,
+    EventoAuditoria,
+    PaseWallet,
+)
 from .red import hash_ip
 from .texto import correo_canonico
 
@@ -40,6 +48,14 @@ _MENSAJE_AYUDA = "Si necesitas ayuda, pídela en el mostrador."
 
 def campania_activa() -> Campania | None:
     return Campania.objects.filter(estado=Campania.Estado.ACTIVA).first()
+
+
+def campania_del_pase() -> Campania | None:
+    """La campaña que muestra el pase: la activa o, entre sorteos, la última lanzada (en pausa o terminada)."""
+    return campania_activa() or (
+        Campania.objects.exclude(estado=Campania.Estado.BORRADOR)
+        .order_by(F("lanzada_en").desc(nulls_last=True), "-creada_en", "-pk").first()
+    )
 
 
 def normalizar_correo(valor: str) -> str | None:
@@ -399,6 +415,65 @@ def revocar_codigo(cuenta_id: int, actor, motivo: str) -> CodigoTarjeta:
         return nuevo
 
 
+def cambiar_bloqueo(cuenta_id: int, actor, motivo: str, bloquear: bool) -> CuentaFidelizacion:
+    """Bloquea (fraude, duplicado) o desbloquea una tarjeta. Bloqueada: la caja rechaza su QR, sale del ranking y no
+    puede ganar; su pase de Wallet pasa a INACTIVE. Solo una cuenta ACTIVA se bloquea y solo una BLOQUEADA se
+    desbloquea (una PENDIENTE nunca verificó su contacto: no hay nada que bloquear)."""
+    E = CuentaFidelizacion.Estado
+    motivo = (motivo or "").strip()
+    if len(motivo) < 5:
+        raise SorteoError("motivo_requerido", "Escribe el motivo (al menos 5 letras).", 400)
+    with transaction.atomic():
+        cuenta = CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta_id).first()
+        if cuenta is None:
+            raise SorteoError("cuenta_no_existe", "No se encontró esa tarjeta.", 404)
+        desde, hacia = (E.ACTIVA, E.BLOQUEADA) if bloquear else (E.BLOQUEADA, E.ACTIVA)
+        if cuenta.estado == hacia:
+            return cuenta  # doble clic: ya estaba así
+        if cuenta.estado != desde:
+            raise SorteoError("estado_invalido", "Esta tarjeta no está activa: no se puede cambiar su bloqueo.", 409)
+        cuenta.estado = hacia
+        cuenta.save(update_fields=["estado"])
+        tipo = EventoAuditoria.Tipo.CUENTA_BLOQUEADA if bloquear else EventoAuditoria.Tipo.CUENTA_DESBLOQUEADA
+        _auditar(cuenta, tipo, actor=actor, detalle=motivo)
+        cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+    return cuenta
+
+
+CONFIRMACION_BAJA = "DAR DE BAJA"
+
+
+def dar_de_baja(cuenta_id: int, confirmacion: str) -> None:
+    """El titular da de baja su tarjeta (derecho a la supresión de sus datos).
+
+    - Borra su nombre, correo y celular (quedan libres: puede volver a registrarse) y desvincula la app.
+    - Anula sus códigos y cierra todas sus sesiones; el pase de Wallet pasa a INACTIVE (trabajador).
+    - Sus compras se conservan sin datos personales (auditoría del sorteo y de los locales).
+    - Sale del ranking de los sorteos en curso; en uno ya cerrado el resultado no cambia.
+    """
+    if (confirmacion or "").strip().upper() != CONFIRMACION_BAJA:
+        raise SorteoError("confirmacion_requerida", f"Escribe {CONFIRMACION_BAJA} para confirmar.", 400)
+    with transaction.atomic():
+        cuenta = CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta_id).first()
+        if cuenta is None or cuenta.estado != CuentaFidelizacion.Estado.ACTIVA:
+            raise SorteoError("estado_invalido", "Esta tarjeta ya no está activa.", 409)
+        cuenta.estado = CuentaFidelizacion.Estado.BAJA
+        cuenta.nombres, cuenta.apellidos = "Tarjeta", "dada de baja"
+        cuenta.correo = f"baja-{cuenta.pk}@tarjeta-dada-de-baja.invalid"
+        cuenta.correo_canonico = ""
+        cuenta.celular = ""
+        cuenta.correo_verificado_en = cuenta.celular_verificado_en = None
+        cuenta.usuario = None
+        cuenta.version_sesion = F("version_sesion") + 1  # cierra la sesión en todos los dispositivos
+        cuenta.save(update_fields=["estado", "nombres", "apellidos", "correo", "correo_canonico", "celular",
+                                   "correo_verificado_en", "celular_verificado_en", "usuario", "version_sesion"])
+        cuenta.codigos.filter(activo=True).update(activo=False)
+        DesafioContacto.objects.filter(cuenta=cuenta).delete()  # guardan el correo o celular de destino
+        _auditar(cuenta, EventoAuditoria.Tipo.CUENTA_BAJA)
+        cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(
+            estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0, proximo_intento=None)
+
+
 def resolver_codigo(valor: str) -> CuentaFidelizacion:
     """Cuenta a la que pertenece un código activo. Inexistente, revocado o mal formado: misma respuesta."""
     codigo = normalizar_codigo_tarjeta(valor)
@@ -413,8 +488,10 @@ def resolver_codigo(valor: str) -> CuentaFidelizacion:
 # --- progreso ---------------------------------------------------------------------------------
 
 def total_aprobado(cuenta: CuentaFidelizacion, campania: Campania) -> Decimal:
-    """Compras aprobadas netas de devoluciones. Aún no existe el registro de compras (entrega 2): 0."""
-    return Decimal("0")
+    """Compras aprobadas de esa campaña, sin las devueltas. Las de otros sorteos no cuentan."""
+    total = (CompraSorteo.objects.filter(cuenta=cuenta, campania=campania, estado=CompraSorteo.Estado.APROBADA)
+             .aggregate(t=Sum("monto"))["t"])
+    return total or Decimal("0")
 
 
 def calcular_progreso(total, bs_por_punto, pendientes: int = 0) -> dict:

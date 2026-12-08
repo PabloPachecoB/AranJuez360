@@ -109,4 +109,6 @@ export interface ApiSorteo {
   appleWallet(): Promise<{ url: string; estado: EstadoPase }>;
   /** Cierra la sesión en el servidor (en todos los dispositivos). */
   cerrarSesion(): Promise<void>;
+  /** Da de baja la tarjeta: borra los datos, anula el QR y el pase. Pide escribir «DAR DE BAJA». */
+  darDeBaja(confirmacion: string): Promise<void>;
 }

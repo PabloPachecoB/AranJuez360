@@ -3,6 +3,7 @@
 
 import { sesionSimulada } from "./simulacion";
 import { sesionTarjeta } from "./sesion";
+import { avisarSiMantenimiento } from "../api/mantenimiento";
 import type {
   ApiSorteo,
   CampaniaPublica,
@@ -57,6 +58,7 @@ async function pedir<T>(ruta: string, opciones: { metodo?: "GET" | "POST"; cuerp
 
   if (res.status === 204) return undefined as T;
   if (res.ok) return (await res.json()) as T;
+  avisarSiMantenimiento(res.status);
 
   let datos: Record<string, unknown> = {};
   try {
@@ -92,6 +94,8 @@ const real: ApiSorteo = {
     return { url: `${BACKEND}${ruta}`, estado };
   },
   cerrarSesion: () => pedir<void>("/mi-tarjeta/cerrar-sesion/", { metodo: "POST", sesion: true }),
+  darDeBaja: (confirmacion: string) =>
+    pedir<void>("/mi-tarjeta/dar-de-baja/", { metodo: "POST", sesion: true, cuerpo: { confirmacion } }),
 };
 
 /** Solo en desarrollo y con VITE_SORTEO_SIMULADO=1: datos de ejemplo sin backend. */

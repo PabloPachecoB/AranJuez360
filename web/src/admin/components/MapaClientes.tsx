@@ -13,7 +13,7 @@ const MEDIDAS: { clave: Medida; nombre: string }[] = [
   { clave: 'monto', nombre: 'Mayor consumo' },
   { clave: 'consumo_por_comprador', nombre: 'Gasto por comprador' },
 ];
-const COLORES = ['#e5ebed', '#d3ece9', '#91cfc5', '#48aa9b', '#217d71', '#105347'];
+const COLORES = ['#e8eaf4', '#cdeaf7', '#8fd3f1', '#5bc0eb', '#2d3a8c', '#1e2766'];
 const dinero = (n: unknown) => `Bs ${Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const valor = (n: unknown, medida: Medida) => medida === 'clientes' ? num(n) : dinero(n);
 

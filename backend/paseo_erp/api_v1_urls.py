@@ -2,7 +2,10 @@
 
 from django.urls import include, path
 
+from .salud import salud
+
 urlpatterns = [
+    path("salud/", salud, name="salud"),
     path("", include("usuarios.api_v1_urls")),
     path("", include("empresas.api_v1_urls")),
     path("", include("fidelizacion.api_v1_urls")),

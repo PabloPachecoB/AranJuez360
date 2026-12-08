@@ -133,6 +133,22 @@ class PaseAppleTests(SimpleTestCase):
         for prohibido in ("@", "celular", "telefono", "teléfono", "email", "correo", "josé"):
             self.assertNotIn(prohibido, texto)
 
+    def test_cuenta_bloqueada_anula_el_pase(self):
+        self.assertNotIn("voided", contenido_pase(config_de_prueba(), ESTADO))
+        bloqueada = EstadoTarjeta(**{**ESTADO.__dict__, "activo": False})
+        self.assertIs(contenido_pase(config_de_prueba(), bloqueada)["voided"], True)
+
+    def test_entre_sorteos_el_iphone_muestra_el_aviso(self):
+        self.assertNotIn("aviso", json.dumps(contenido_pase(config_de_prueba(), ESTADO)))
+        terminado = EstadoTarjeta(**{**ESTADO.__dict__, "fecha_sorteo": "Terminado", "aviso": "Este sorteo terminó."})
+        pase = contenido_pase(config_de_prueba(), terminado)
+        reverso = pase["storeCard"]["backFields"]
+        self.assertEqual((reverso[0]["key"], reverso[0]["value"]), ("aviso", "Este sorteo terminó."))
+        sorteo = {c["key"]: c for c in pase["storeCard"]["secondaryFields"]}["sorteo"]
+        # El iPhone avisa en la pantalla bloqueada al cambiar de sorteo.
+        self.assertEqual((sorteo["value"], sorteo["changeMessage"]), ("Terminado", "Sorteo: %@"))
+        self.assertNotIn("voided", pase)  # la tarjeta sigue sirviendo para el próximo sorteo
+
     def test_sin_nombre_no_hay_campo_titular(self):
         sin = EstadoTarjeta(**{**ESTADO.__dict__, "primer_nombre": ""})
         self.assertNotIn("auxiliaryFields", contenido_pase(config_de_prueba(), sin)["storeCard"])

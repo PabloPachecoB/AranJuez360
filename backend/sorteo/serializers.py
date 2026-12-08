@@ -1,4 +1,9 @@
+from decimal import Decimal
+
+from django.core.validators import FileExtensionValidator
 from rest_framework import serializers
+
+from paseo_erp.validadores import validar_imagen_subida
 
 from . import services
 from .models import DesafioContacto
@@ -76,6 +81,51 @@ class RecuperarSerializer(serializers.Serializer):
         max_length=254,
         error_messages={"blank": "Escribe tu correo o tu celular.", "required": "Escribe tu correo o tu celular."},
     )
+
+
+class CampaniaSerializer(serializers.Serializer):
+    """Datos de una campaña al crearla o editarla desde el panel del admin."""
+
+    nombre = serializers.CharField(
+        min_length=3, max_length=80, trim_whitespace=True,
+        error_messages={"blank": "Ponle un nombre.", "required": "Ponle un nombre.",
+                        "min_length": "El nombre es muy corto."},
+    )
+    bs_por_punto = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("1"), max_value=Decimal("100000"),
+        error_messages={"min_value": "Debe ser al menos Bs 1.", "max_value": "Es demasiado alto.",
+                        "invalid": "Escribe un monto, por ejemplo 200."},
+    )
+    inicio = serializers.DateField(required=False, allow_null=True)
+    cierre = serializers.DateField(required=False, allow_null=True)
+    fecha_sorteo = serializers.DateField(required=False, allow_null=True)
+
+
+class AccionCampaniaSerializer(serializers.Serializer):
+    motivo = serializers.CharField(required=False, allow_blank=True, max_length=250)
+    cierre = serializers.DateField(required=False, allow_null=True)
+    fecha_sorteo = serializers.DateField(required=False, allow_null=True)
+
+
+class CompraSerializer(serializers.Serializer):
+    """Compra que registra la caja. El monto se valida en `compras` (Decimal, Bs con hasta 2 decimales)."""
+
+    codigo = serializers.CharField(max_length=20, error_messages={"blank": "Escanea la tarjeta del cliente."})
+    comprobante = serializers.CharField(max_length=40, error_messages={
+        "blank": "Escribe el número de factura o ticket.", "max_length": "El comprobante es demasiado largo."})
+    monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto del ticket."})
+    clave = serializers.UUIDField(error_messages={"invalid": "Clave de la compra no válida."})
+    # Foto del ticket: JPG o PNG, con los mismos topes de tamaño que toda imagen subida.
+    foto = serializers.ImageField(
+        required=False, allow_null=True,
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message="La foto debe ser JPG o PNG."),
+                    validar_imagen_subida],
+        error_messages={"invalid_image": "La foto no es una imagen válida. Toma otra."},
+    )
+
+
+class DevolucionSerializer(serializers.Serializer):
+    motivo = serializers.CharField(max_length=250, required=False, allow_blank=True)
 
 
 class RevocarSerializer(serializers.Serializer):

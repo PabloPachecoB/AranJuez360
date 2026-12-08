@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { qs } from "../../api/client";
 import MapaClientes from "../components/MapaClientes";
@@ -95,6 +95,17 @@ const td = "border-b border-outline-variant/30 px-space-sm py-space-sm align-mid
 const etiqueta = "inline-flex rounded-full bg-surface-container px-space-sm py-0.5 font-label-sm text-label-sm font-semibold text-on-surface-variant";
 const tituloSeccion = "font-headline-sm text-headline-sm text-on-surface";
 
+function GrupoIndicadores({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section aria-label={titulo} className="min-w-0">
+      <h2 className="mb-space-xs font-label-sm text-label-sm font-semibold uppercase tracking-[0.12em] text-on-surface-variant">
+        {titulo}
+      </h2>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(112px,1fr))] gap-space-sm">{children}</div>
+    </section>
+  );
+}
+
 function rango(dias: number) {
   const hasta = new Date();
   const desde = new Date();
@@ -167,15 +178,22 @@ export default function Dashboard() {
 
       <Estado cargando={resumen.cargando && !actual} error={resumen.error}>
         {actual && anterior && (
-          <div className="mb-space-md grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-space-md">
-            <StatTile label="Visitas" value={actual.visitas} anterior={anterior.visitas} />
-            <StatTile label="Clientes distintos" value={actual.clientes_distintos} anterior={anterior.clientes_distintos} />
-            <StatTile label="Clientes nuevos" value={actual.clientes_nuevos} anterior={anterior.clientes_nuevos} />
-            <StatTile label="Compras registradas" value={actual.compras} anterior={anterior.compras} />
-            <StatTile label="Monto registrado" value={actual.monto_total} anterior={anterior.monto_total} formato={bs} />
-            <StatTile label="Monedas entregadas" value={actual.puntos_entregados} anterior={anterior.puntos_entregados} />
-            <StatTile label="Monedas en circulación" value={resumen.data?.puntos_en_circulacion} />
-            <StatTile label="Solicitudes pendientes" value={resumen.data?.solicitudes_pendientes} />
+          // Agrupados por tema (antes 8 tarjetas sueltas): quién vino, qué compró y cómo va Paseo Points.
+          <div className="mb-space-md grid grid-cols-1 gap-space-md xl:grid-cols-[3fr_2fr_3fr]">
+            <GrupoIndicadores titulo="Visitantes">
+              <StatTile label="Visitas" value={actual.visitas} anterior={anterior.visitas} />
+              <StatTile label="Clientes distintos" value={actual.clientes_distintos} anterior={anterior.clientes_distintos} />
+              <StatTile label="Clientes nuevos" value={actual.clientes_nuevos} anterior={anterior.clientes_nuevos} />
+            </GrupoIndicadores>
+            <GrupoIndicadores titulo="Compras en caja">
+              <StatTile label="Compras registradas" value={actual.compras} anterior={anterior.compras} />
+              <StatTile label="Monto registrado" value={actual.monto_total} anterior={anterior.monto_total} formato={bs} />
+            </GrupoIndicadores>
+            <GrupoIndicadores titulo="Paseo Points">
+              <StatTile label="Monedas entregadas" value={actual.puntos_entregados} anterior={anterior.puntos_entregados} />
+              <StatTile label="Monedas en circulación" value={resumen.data?.puntos_en_circulacion} />
+              <StatTile label="Solicitudes pendientes" value={resumen.data?.solicitudes_pendientes} />
+            </GrupoIndicadores>
           </div>
         )}
       </Estado>

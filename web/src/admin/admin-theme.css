@@ -4,59 +4,59 @@
  * .admin-shell so the employee panel keeps using the shared theme unchanged.
  */
 @theme static {
-  --color-admin-primary: #00324b;
+  --color-admin-primary: #2d3a8c;
   --color-admin-on-primary: #ffffff;
-  --color-admin-primary-container: #1b4965;
-  --color-admin-on-primary-container: #8eb8d8;
-  --color-admin-inverse-primary: #a1cced;
-  --color-admin-primary-fixed: #c9e6ff;
-  --color-admin-primary-fixed-dim: #a1cced;
-  --color-admin-on-primary-fixed: #001e2f;
-  --color-admin-on-primary-fixed-variant: #1d4b67;
-  --color-admin-secondary: #1c6586;
+  --color-admin-primary-container: #3f4da6;
+  --color-admin-on-primary-container: #dee0ff;
+  --color-admin-inverse-primary: #bac3ff;
+  --color-admin-primary-fixed: #dee0ff;
+  --color-admin-primary-fixed-dim: #bac3ff;
+  --color-admin-on-primary-fixed: #00105c;
+  --color-admin-on-primary-fixed-variant: #2d3a8c;
+  --color-admin-secondary: #0b6e99;
   --color-admin-on-secondary: #ffffff;
-  --color-admin-secondary-container: #9bdaff;
-  --color-admin-on-secondary-container: #136081;
-  --color-admin-secondary-fixed: #c4e7ff;
-  --color-admin-secondary-fixed-dim: #8fcef4;
-  --color-admin-on-secondary-fixed: #001e2c;
-  --color-admin-on-secondary-fixed-variant: #004c69;
-  --color-admin-tertiary: #3e2c00;
+  --color-admin-secondary-container: #c7ecfb;
+  --color-admin-on-secondary-container: #00455f;
+  --color-admin-secondary-fixed: #c7ecfb;
+  --color-admin-secondary-fixed-dim: #5bc0eb;
+  --color-admin-on-secondary-fixed: #001f2b;
+  --color-admin-on-secondary-fixed-variant: #004d6b;
+  --color-admin-tertiary: #3f5a00;
   --color-admin-on-tertiary: #ffffff;
-  --color-admin-tertiary-container: #5a4100;
-  --color-admin-on-tertiary-container: #e0aa26;
-  --color-admin-tertiary-fixed: #ffdea0;
-  --color-admin-tertiary-fixed-dim: #f6be3b;
-  --color-admin-on-tertiary-fixed: #261900;
-  --color-admin-on-tertiary-fixed-variant: #5c4300;
+  --color-admin-tertiary-container: #a6d83b;
+  --color-admin-on-tertiary-container: #1e2b00;
+  --color-admin-tertiary-fixed: #e1f4b3;
+  --color-admin-tertiary-fixed-dim: #a6d83b;
+  --color-admin-on-tertiary-fixed: #141f00;
+  --color-admin-on-tertiary-fixed-variant: #3f5a00;
   --color-admin-error: #ba1a1a;
   --color-admin-on-error: #ffffff;
   --color-admin-error-container: #ffdad6;
   --color-admin-on-error-container: #93000a;
-  --color-admin-background: #f7f9ff;
-  --color-admin-on-background: #181c20;
-  --color-admin-surface: #f7f9ff;
-  --color-admin-surface-dim: #d7dadf;
-  --color-admin-surface-bright: #f7f9ff;
-  --color-admin-surface-tint: #386380;
-  --color-admin-surface-variant: #e0e3e8;
-  --color-admin-on-surface: #181c20;
-  --color-admin-on-surface-variant: #41474d;
-  --color-admin-inverse-surface: #2d3135;
-  --color-admin-inverse-on-surface: #eef1f6;
+  --color-admin-background: #f7f8fd;
+  --color-admin-on-background: #1a1b24;
+  --color-admin-surface: #f7f8fd;
+  --color-admin-surface-dim: #d9dae6;
+  --color-admin-surface-bright: #f7f8fd;
+  --color-admin-surface-tint: #4a57a8;
+  --color-admin-surface-variant: #dfe0eb;
+  --color-admin-on-surface: #1a1b24;
+  --color-admin-on-surface-variant: #444659;
+  --color-admin-inverse-surface: #2e3040;
+  --color-admin-inverse-on-surface: #eff0fa;
   --color-admin-surface-container-lowest: #ffffff;
-  --color-admin-surface-container-low: #f1f4f9;
-  --color-admin-surface-container: #ebeef3;
-  --color-admin-surface-container-high: #e5e8ee;
-  --color-admin-surface-container-highest: #e0e3e8;
-  --color-admin-outline: #72787e;
-  --color-admin-outline-variant: #c1c7ce;
-  --color-admin-sidebar-bg: #212529;
-  --color-admin-sidebar-fg: #fcfaf6;
-  --color-admin-sidebar-muted: #b5b8ba;
-  --color-admin-sidebar-active: #1b4965;
-  --color-admin-sidebar-accent: #daa520;
-  --color-admin-sidebar-divider: #45494d;
+  --color-admin-surface-container-low: #f1f2fa;
+  --color-admin-surface-container: #ebecf5;
+  --color-admin-surface-container-high: #e5e6f0;
+  --color-admin-surface-container-highest: #dfe0eb;
+  --color-admin-outline: #747684;
+  --color-admin-outline-variant: #c4c6d4;
+  --color-admin-sidebar-bg: #1a2050;
+  --color-admin-sidebar-fg: #f7f8fd;
+  --color-admin-sidebar-muted: #b9bedf;
+  --color-admin-sidebar-active: #3f4da6;
+  --color-admin-sidebar-accent: #a6d83b;
+  --color-admin-sidebar-divider: #343b70;
   --font-admin-display: "Manrope", sans-serif;
   --font-admin-body: "Inter", sans-serif;
   --spacing-admin-xs: 0.25rem;
@@ -202,14 +202,14 @@
 
 .mapa-espacio:hover,
 .mapa-espacio:focus-visible {
-  fill: rgba(28, 101, 134, 0.22);
-  stroke: #1c6586;
+  fill: rgba(11, 110, 153, 0.22);
+  stroke: #0b6e99;
   outline: none;
 }
 
 .mapa-espacio[data-selected="true"] {
-  fill: rgba(28, 101, 134, 0.34);
-  stroke: #00324b;
+  fill: rgba(11, 110, 153, 0.34);
+  stroke: #2d3a8c;
 }
 
 .mapa-espacio-atenuado {
@@ -218,13 +218,13 @@
 
 .mapa-etiqueta {
   fill: rgba(255, 255, 255, 0.94);
-  stroke: #9aaeb7;
+  stroke: #a9afd0;
   stroke-width: 2;
 }
 
 .mapa-etiqueta-activa {
-  fill: #00324b;
-  stroke: #00324b;
+  fill: #2d3a8c;
+  stroke: #2d3a8c;
   stroke-width: 2;
 }
 
@@ -235,9 +235,9 @@
   font-weight: 800;
 }
 
-.mapa-numero { fill: #00324b; }
+.mapa-numero { fill: #2d3a8c; }
 .mapa-numero-activo { fill: #ffffff; }
-.mapa-vinculado { fill: #daa520; stroke: #ffffff; stroke-width: 2; }
+.mapa-vinculado { fill: #a6d83b; stroke: #ffffff; stroke-width: 2; }
 
 .mapa-control {
   display: grid;
