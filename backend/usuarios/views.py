@@ -1,4 +1,8 @@
+import uuid
+
 from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth import authenticate
 from django.db import transaction
 from django.db.models import Q
@@ -9,13 +13,14 @@ from rest_framework.decorators import action, api_view, permission_classes, thro
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
 # Límite compartido por los workers e IP solo de SORTEO_IP_HEADER (nunca X-Forwarded-For).
 from sorteo.red import LimiteSorteo
 
 from . import eliminar_cuenta as borrar_cuenta
-from . import services, verificacion
+from . import avisos, services, verificacion
 from .models import CodigoVerificacion, Usuario
 from .permissions import EsAdmin
 from .serializers import (
@@ -23,6 +28,8 @@ from .serializers import (
     CambiarPasswordSerializer,
     DesafioSerializer,
     LoginSerializer,
+    RecuperarPasswordSerializer,
+    RestablecerPasswordSerializer,
     VerificarCodigoSerializer,
     PorteroSerializer,
     UsuarioAdminSerializer,
@@ -96,6 +103,8 @@ def verificar_codigo(request):
     refresh = RefreshToken.for_user(user)
     user.last_login = timezone.now()
     user.save(update_fields=["last_login"])
+    if user.rol == Usuario.Rol.ADMIN:
+        avisos.inicio_admin(user, request)
     return Response({
         "access": str(refresh.access_token),
         "refresh": str(refresh),
@@ -110,11 +119,62 @@ def reenviar_codigo(request):
     entrada = DesafioSerializer(data=request.data)
     entrada.is_valid(raise_exception=True)
     nuevo = _codigo_error(verificacion.reenviar_codigo, entrada.validated_data["desafio"])
-    paso = "verificar_correo" if nuevo.proposito == CodigoVerificacion.Proposito.VERIFICAR_EMAIL else "codigo_login"
+    paso = {
+        CodigoVerificacion.Proposito.VERIFICAR_EMAIL: "verificar_correo",
+        CodigoVerificacion.Proposito.RECUPERAR: "codigo_recuperar",
+    }.get(nuevo.proposito, "codigo_login")
     return Response(_paso_codigo(nuevo, paso))
 
 
-for _vista in (registro, login, verificar_codigo, reenviar_codigo):
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([LimiteSorteo])
+def recuperar_password(request):
+    """¿Olvidaste tu contraseña? Manda un código al correo. La respuesta es igual exista o no la cuenta
+    (no revela qué correos están registrados)."""
+    entrada = RecuperarPasswordSerializer(data=request.data)
+    entrada.is_valid(raise_exception=True)
+    email = entrada.validated_data["email"].strip().lower()
+    user = Usuario.objects.filter(username=email, is_active=True).first()
+    if user is None:
+        return Response({
+            "paso": "codigo_recuperar", "desafio": str(uuid.uuid4()), "email": email,
+            "vence_en_minutos": settings.CODIGO_VERIFICACION_MINUTOS,
+        })
+    codigo = verificacion.emitir_codigo(user, CodigoVerificacion.Proposito.RECUPERAR)
+    return Response(_paso_codigo(codigo, "codigo_recuperar"))
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([LimiteSorteo])
+def restablecer_password(request):
+    """Código del correo + contraseña nueva. Cierra las sesiones abiertas; luego se entra con el login normal."""
+    entrada = RestablecerPasswordSerializer(data=request.data)
+    entrada.is_valid(raise_exception=True)
+    datos = entrada.validated_data
+    # La contraseña se valida antes de gastar el código: si es débil, la persona corrige sin pedir otro.
+    dueno = verificacion.usuario_del_desafio(datos["desafio"], CodigoVerificacion.Proposito.RECUPERAR)
+    if dueno is not None:
+        try:
+            validate_password(datos["password_nueva"], dueno)
+        except DjangoValidationError as exc:
+            raise ValidationError({"password_nueva": list(exc.messages)})
+    user = _codigo_error(
+        verificacion.verificar_codigo, datos["desafio"], datos["codigo"], (CodigoVerificacion.Proposito.RECUPERAR,)
+    )
+    with transaction.atomic():
+        user.set_password(datos["password_nueva"])
+        user.debe_cambiar_password = False
+        user.save(update_fields=["password", "debe_cambiar_password"])
+        # Quien tenía la contraseña anterior pierde su sesión.
+        for token in OutstandingToken.objects.filter(user=user):
+            BlacklistedToken.objects.get_or_create(token=token)
+        avisos.password_cambiada(user, request)
+    return Response({"status": "ok"})
+
+
+for _vista in (registro, login, verificar_codigo, reenviar_codigo, recuperar_password, restablecer_password):
     _vista.cls.throttle_scope = "auth"
 
 
@@ -179,7 +239,8 @@ def cambiar_password(request):
     user.set_password(serializer.validated_data["password_nueva"])
     user.debe_cambiar_password = False
     user.save(update_fields=["password", "debe_cambiar_password"])
-    return Response({"status": "ok"})
+    avisos.password_cambiada(user, request)
+    return Response({"status": "ok", "usuario": UsuarioSerializer(user).data})
 
 
 class PorteroAdminViewSet(

@@ -1,7 +1,7 @@
 // Diseño del acceso tomado de la rama ux/ui (Ricardo, oct-2026): video del Paseo en dron, logo grande y tarjeta
 // animada. Se mantienen los flujos de esta rama: iniciar sesión, registrar negocio y código de 6 dígitos.
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { autorregistroHabilitado, iniciarLogin, registrarNegocio, verificarCodigo, type TipoEmpresa } from "../api/auth";
+import { autorregistroHabilitado, iniciarLogin, pedirRecuperacion, registrarNegocio, restablecerPassword, verificarCodigo, type TipoEmpresa } from "../api/auth";
 import { listarCategorias, type CategoriaApi } from "../api/categorias";
 import { ApiError } from "../api/client";
 import { useAuth } from "./AuthContext";
@@ -14,7 +14,7 @@ const botonClase =
   "mt-1 flex motion-safe:transition-transform motion-safe:hover:-translate-y-px motion-safe:active:scale-[0.99] min-h-[54px] items-center justify-center gap-3 rounded-md bg-[#0B1F3A] px-4 py-3 text-[0.95rem] font-bold text-white transition-colors hover:bg-[#06142a] disabled:cursor-wait disabled:opacity-65";
 const enlaceClase = "self-center text-[0.82rem] font-bold text-[#686779] hover:text-[#0B1F3A] hover:underline";
 
-type Paso = "credenciales" | "registro" | "codigo";
+type Paso = "credenciales" | "registro" | "codigo" | "recuperar" | "restablecer";
 
 /** Si la persona pidió menos movimiento en su sistema: sin video ni animaciones. */
 const consultaMovimiento = "(prefers-reduced-motion: reduce)";
@@ -82,6 +82,8 @@ const TEXTOS: Record<Paso, { antetitulo: string; titulo: string; bajada: string 
   credenciales: { antetitulo: "Bienvenido de nuevo", titulo: "Inicia sesión", bajada: "Panel de administración, negocios y oficinas." },
   registro: { antetitulo: "Registro", titulo: "Registra tu negocio", bajada: "Completa los datos de tu establecimiento." },
   codigo: { antetitulo: "Verificación segura", titulo: "Confirma tu acceso", bajada: "Un paso más y estarás dentro." },
+  recuperar: { antetitulo: "Recuperar acceso", titulo: "¿Olvidaste tu contraseña?", bajada: "Te enviaremos un código a tu correo para crear una nueva." },
+  restablecer: { antetitulo: "Recuperar acceso", titulo: "Crea tu nueva contraseña", bajada: "Escribe el código que te llegó y tu contraseña nueva." },
 };
 
 export function LoginPage() {
@@ -89,7 +91,8 @@ export function LoginPage() {
   const reducirMovimiento = useMenosMovimiento();
   const [paso, setPaso] = useState<Paso>("credenciales");
 
-  const [email, setEmail] = useState("");
+  // Recién activada la cuenta por invitación, el correo llega ya escrito (ver paseo360/pages/Activar.jsx).
+  const [email, setEmail] = useState(() => sessionStorage.getItem("paseo:email-login") ?? "");
   const [password, setPassword] = useState("");
   const [verClave, setVerClave] = useState(false);
 
@@ -104,6 +107,10 @@ export function LoginPage() {
   const [emailPendiente, setEmailPendiente] = useState("");
   const [desafio, setDesafio] = useState("");
   const [codigo, setCodigo] = useState("");
+
+  const [passwordNueva, setPasswordNueva] = useState("");
+  const [passwordNuevaConf, setPasswordNuevaConf] = useState("");
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -124,6 +131,7 @@ export function LoginPage() {
 
   function ir(siguiente: Paso) {
     setError(null);
+    setAviso(null);
     setPaso(siguiente);
   }
 
@@ -171,6 +179,33 @@ export function LoginPage() {
   function enviarCodigo(e: FormEvent) {
     e.preventDefault();
     void enviar(async () => setUsuario(await verificarCodigo(desafio, codigo)), "Código inválido.");
+  }
+
+  function enviarRecuperar(e: FormEvent) {
+    e.preventDefault();
+    void enviar(async () => {
+      const resp = await pedirRecuperacion(email);
+      setDesafio(resp.desafio);
+      setEmailPendiente(resp.email);
+      setCodigo("");
+      setPasswordNueva("");
+      setPasswordNuevaConf("");
+      setPaso("restablecer");
+    }, "No se pudo enviar el código.");
+  }
+
+  function enviarRestablecer(e: FormEvent) {
+    e.preventDefault();
+    if (passwordNueva !== passwordNuevaConf) {
+      setError("Las dos contraseñas no coinciden.");
+      return;
+    }
+    void enviar(async () => {
+      await restablecerPassword(desafio, codigo, passwordNueva);
+      setPassword("");
+      setPaso("credenciales");
+      setAviso("Listo: tu contraseña cambió. Inicia sesión con la nueva.");
+    }, "No se pudo cambiar la contraseña.");
   }
 
   const texto = TEXTOS[paso];
@@ -232,6 +267,14 @@ export function LoginPage() {
                   </label>
                   <CampoClave etiqueta="Contraseña" valor={password} cambiar={setPassword} ver={verClave}
                     alternar={() => setVerClave((v) => !v)} autoComplete="current-password" />
+                  <button type="button" className={`${enlaceClase} -mt-2 self-end`} onClick={() => ir("recuperar")}>
+                    ¿Olvidaste tu contraseña?
+                  </button>
+                  {aviso && (
+                    <p role="status" className="rounded border-l-[3px] border-[#b9e12f] bg-[#f5f9ec] px-3 py-2.5 text-[0.82rem] leading-5 text-[#2f4a10]">
+                      {aviso}
+                    </p>
+                  )}
                   {error && <AvisoError>{error}</AvisoError>}
                   <button type="submit" disabled={cargando} className={botonClase}>
                     {cargando ? "Enviando…" : "Continuar"}
@@ -299,6 +342,47 @@ export function LoginPage() {
                     {!cargando && <Icono nombre="flecha" className="h-5 w-5 text-[#b9e12f]" />}
                   </button>
                   <button type="button" className={enlaceClase} onClick={() => ir("credenciales")}>Ya tengo cuenta — volver</button>
+                </form>
+              )}
+
+              {paso === "recuperar" && (
+                <form onSubmit={enviarRecuperar} className="flex flex-col gap-4">
+                  <label className={labelClase}>
+                    Correo de tu cuenta
+                    <input type="email" required autoFocus className={inputClase} value={email}
+                      onChange={(e) => setEmail(e.target.value)} placeholder="tucorreo@ejemplo.com" autoComplete="username" />
+                  </label>
+                  {error && <AvisoError>{error}</AvisoError>}
+                  <button type="submit" disabled={cargando} className={botonClase}>
+                    {cargando ? "Enviando…" : "Enviarme un código"}
+                    {!cargando && <Icono nombre="flecha" className="h-5 w-5 text-[#b9e12f]" />}
+                  </button>
+                  <button type="button" className={enlaceClase} onClick={() => ir("credenciales")}>Volver</button>
+                </form>
+              )}
+
+              {paso === "restablecer" && (
+                <form onSubmit={enviarRestablecer} className="flex flex-col gap-4">
+                  <p className="rounded border-l-[3px] border-[#b9e12f] bg-[#f5f9ec] px-4 py-3 text-sm leading-6 text-[#4a4a5c]">
+                    Si <strong>{emailPendiente}</strong> tiene una cuenta, te llegó un código de 6 dígitos. Revisa también la carpeta de spam.
+                  </p>
+                  <label className={labelClase}>
+                    Código
+                    <input required autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                      className={`${inputClase} h-[62px] text-center text-2xl font-extrabold tracking-[0.3em]`}
+                      value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+                  </label>
+                  <CampoClave etiqueta="Nueva contraseña" valor={passwordNueva} cambiar={setPasswordNueva} ver={verClave}
+                    alternar={() => setVerClave((v) => !v)} autoComplete="new-password" />
+                  <CampoClave etiqueta="Repite la nueva contraseña" valor={passwordNuevaConf} cambiar={setPasswordNuevaConf} ver={verClave}
+                    alternar={() => setVerClave((v) => !v)} autoComplete="new-password" />
+                  <p className="text-xs leading-5 text-[#686779]">Al menos 8 caracteres, con letras y números.</p>
+                  {error && <AvisoError>{error}</AvisoError>}
+                  <button type="submit" disabled={cargando} className={botonClase}>
+                    {cargando ? "Guardando…" : "Cambiar contraseña"}
+                    {!cargando && <Icono nombre="flecha" className="h-5 w-5 text-[#b9e12f]" />}
+                  </button>
+                  <button type="button" className={enlaceClase} onClick={() => ir("recuperar")}>No me llegó: pedir otro código</button>
                 </form>
               )}
 
