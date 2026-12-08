@@ -39,7 +39,7 @@ from cryptography.hazmat.primitives.serialization import pkcs7
 from .wallet_google import EstadoTarjeta, WalletNoConfigurado
 
 TIPO_CONTENIDO = "application/vnd.apple.pkpass"
-COLOR_FONDO = "rgb(11, 31, 58)"  # mismo azul marino que el pase de Google (#0B1F3A)
+COLOR_FONDO = "rgb(11, 31, 58)"  # azul del Paseo Aranjuez, igual que el pase de Google (#0B1F3A)
 COLOR_TEXTO = "rgb(255, 255, 255)"
 COLOR_ETIQUETA = "rgb(176, 196, 222)"
 _PASS_TYPE = re.compile(r"^pass\.[A-Za-z0-9.-]+$")
@@ -174,6 +174,8 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
                   "es 1 punto y 1 participación; lo que sobra se guarda para la siguiente compra."},
         {"key": "codigo", "label": "Tu código", "value": estado.codigo},
     ]
+    if estado.aviso:
+        reverso.insert(0, {"key": "aviso", "label": "Aviso", "value": estado.aviso})
     if cfg.sitio_url:
         reverso.append({"key": "sitio", "label": "Paseo Aranjuez", "value": cfg.sitio_url})
     if cfg.reglas_url:
@@ -187,7 +189,8 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
         "secondaryFields": [
             {"key": "faltan", "label": "Te faltan", "value": f"Bs {estado.faltan_bs}"},
             {"key": "pendientes", "label": "Pendientes", "value": pendientes},
-            {"key": "sorteo", "label": "Sorteo", "value": estado.fecha_sorteo},
+            # Al cerrar o lanzar un sorteo el iPhone avisa en la pantalla bloqueada («Sorteo: Terminado»).
+            {"key": "sorteo", "label": "Sorteo", "value": estado.fecha_sorteo, "changeMessage": "Sorteo: %@"},
         ],
         "backFields": reverso,
     }
@@ -210,6 +213,9 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
                       "messageEncoding": "iso-8859-1", "altText": estado.codigo}],
         "storeCard": tarjeta,
     }
+    if not estado.activo:
+        # Cuenta bloqueada: el iPhone muestra la tarjeta anulada (equivale al INACTIVE de Google).
+        pase["voided"] = True
     if cfg.web_service_url:
         pase["webServiceURL"] = cfg.web_service_url
         pase["authenticationToken"] = token_autenticacion(cfg, serial)

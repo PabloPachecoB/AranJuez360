@@ -1,0 +1,85 @@
+export interface CampaniaFidelizacion {
+  id: string;
+  nombre: string;
+  estado?: "ACTIVA" | "PAUSADA" | "CERRADA";
+  fechaSorteo?: string | null;
+}
+
+export interface ParticipanteFidelizacion {
+  id: string;
+  /** Puesto en el ranking de toda la campaña (también al buscar). Sin compras vigentes: null. */
+  puesto?: number | null;
+  nombre: string;
+  correo: string;
+  celular: string;
+  codigo: string;
+  puntos: number;
+  participaciones: number;
+  montoAprobadoBs: number;
+  sobranteBs: number;
+  campaniaId: string;
+}
+
+export type EstadoCompraFidelizacion = "PENDIENTE" | "APROBADA" | "RECHAZADA" | "DEVUELTA";
+export type EstadoImagenComprobante = "disponible" | "fallida";
+export type EstadoOcrComprobante = "PENDIENTE" | "PROCESANDO" | "COMPLETADO" | "FALLIDO";
+
+export interface CompraFidelizacion {
+  id: string;
+  participanteId: string;
+  campaniaId: string;
+  localNombre: string;
+  fecha: string;
+  numeroComprobante: string;
+  montoBs: number;
+  estado: EstadoCompraFidelizacion;
+  imagenEstado: EstadoImagenComprobante;
+  ocrEstado: EstadoOcrComprobante;
+  ocrTexto: string | null;
+  operador: string | null;
+  fechaAprobacion: string | null;
+  /** Ruta del API para bajar la foto (con la sesión del admin). Sin foto: null. */
+  fotoRuta: string | null;
+  motivoDevolucion: string;
+}
+
+export interface RankingParticipantes {
+  campanias: CampaniaFidelizacion[];
+  campania: CampaniaFidelizacion | null;
+  participantes: ParticipanteFidelizacion[];
+  total: number;
+  pagina: number;
+  paginas: number;
+  resumen: { participantes: number; puntos: number; montoBs: number };
+  /** Solo cuando el sorteo cerró: el primero del ranking. */
+  ganador: ParticipanteFidelizacion | null;
+  /** El primero y el segundo tienen los mismos puntos: decidió el desempate. */
+  empateEnPuntos: boolean;
+  desempate: string;
+}
+
+export type EstadoTarjeta = "ACTIVA" | "BLOQUEADA" | "PENDIENTE" | "BAJA";
+export type EstadoPase = "SIN_EMITIR" | "PENDIENTE" | "SINCRONIZADO" | "ERROR" | "NO_DISPONIBLE";
+
+export interface EventoTarjeta {
+  tipo: string;
+  texto: string;
+  detalle: string;
+  actor: string | null;
+  fecha: string;
+}
+
+/** Estado de la tarjeta (no de la campaña): bloqueo, pases de Wallet y lo que se hizo con ella. */
+export interface TarjetaParticipante {
+  estado: EstadoTarjeta;
+  pases: { google: EstadoPase; apple: EstadoPase };
+  auditoria: EventoTarjeta[];
+}
+
+export type ResultadoFichaParticipante =
+  | { estado: "disponible"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compras: CompraFidelizacion[]; tarjeta: TarjetaParticipante }
+  | { estado: "no_encontrado" };
+
+export type ResultadoComprobante =
+  | { estado: "disponible"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compra: CompraFidelizacion }
+  | { estado: "no_encontrado" };

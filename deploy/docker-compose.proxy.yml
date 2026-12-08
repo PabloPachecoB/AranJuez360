@@ -14,6 +14,11 @@ services:
     volumes:
       - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./proxy/sites:/etc/caddy/sites:ro
+      # Página «Estamos trabajando aquí» (web/public/mantenimiento.html), servida aunque la app esté caída.
+      # Se monta la carpeta y no el archivo: así un `git pull` que lo cambie se ve sin reiniciar.
+      - ../web/public:/srv/mantenimiento:ro
+      # Interruptor del mantenimiento programado: existe ACTIVO → todo el sitio muestra la página.
+      - ./mantenimiento:/srv/mantenimiento-estado:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:

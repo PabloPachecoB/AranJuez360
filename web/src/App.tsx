@@ -5,6 +5,7 @@ import { Header } from "./empleado/components/Header";
 import { ProductosPage } from "./empleado/pages/ProductosPage";
 import { PedidosPage } from "./empleado/pages/PedidosPage";
 import { NegocioPage } from "./empleado/pages/NegocioPage";
+import { CajerosPage } from "./empleado/pages/CajerosPage";
 import { LoginPage } from "./auth/LoginPage";
 import { PedidosProvider } from "./empleado/context/PedidosContext";
 import { NegocioProvider } from "./empleado/context/NegocioContext";
@@ -17,6 +18,10 @@ import EmpresaApp from "./paseo360/empresa/EmpresaApp";
 import Activar from "./paseo360/pages/Activar";
 import CajeroApp from "./paseo360/empresa/CajeroApp";
 import { CajaNegocio, FichaNegocio, FotosNegocio, HorariosNegocio, OfertasNegocio, QRNegocio, RecompensasNegocio } from "./paseo360/empresa/ParaNegocio";
+import { PrivacidadPage } from "./legal/PrivacidadPage";
+import { EliminarCuentaPage } from "./legal/EliminarCuentaPage";
+import { EscanearPage } from "./fidelizacion/negocio/EscanearPage";
+import { CartelRegistroPage } from "./fidelizacion/negocio/CartelRegistroPage";
 
 const Recepcion = lazy(() => import("./recepcion/Recepcion"));
 const TarjetaApp = lazy(() => import("./fidelizacion/TarjetaApp"));
@@ -37,6 +42,7 @@ function PanelAutenticado() {
                 <Route path="/productos" element={<ProductosPage />} />
                 <Route path="/pedidos" element={<PedidosPage />} />
                 <Route path="/negocio" element={<NegocioPage />} />
+                <Route path="/cajeros" element={<CajerosPage />} />
                 {/* Paseo 360: lo que se ve en la app del Paseo y en la página pública del negocio */}
                 <Route path="/caja" element={<CajaNegocio />} />
                 <Route path="/mi-qr" element={<QRNegocio />} />
@@ -45,6 +51,9 @@ function PanelAutenticado() {
                 <Route path="/ofertas" element={<OfertasNegocio />} />
                 <Route path="/fotos" element={<FotosNegocio />} />
                 <Route path="/ficha" element={<FichaNegocio />} />
+                {/* Sorteo Paseo (Wallet): escanear y aprobar compras de clientes */}
+                <Route path="/fidelizacion/escanear" element={<EscanearPage />} />
+                <Route path="/fidelizacion/cartel" element={<CartelRegistroPage />} />
               </Routes>
             </main>
           </div>
@@ -64,6 +73,12 @@ function Contenido() {
   }
   if (pathname.startsWith("/activar/")) {
     return <Paseo360><Routes><Route path="/activar/:token" element={<Activar />} /></Routes></Paseo360>;
+  }
+  if (pathname === "/privacidad") {
+    return <PrivacidadPage />;
+  }
+  if (pathname === "/eliminar-cuenta") {
+    return <EliminarCuentaPage />; // enlace que pide Google Play: borrar la cuenta sin instalar la app
   }
   // Tarjeta del Sorteo Paseo: registro público y vista de progreso del cliente (sesión propia, sin login de paneles).
   // Sin distinguir mayúsculas: quien teclea «/Tarjeta» a mano también llega (las rutas internas ya son así).
@@ -88,7 +103,25 @@ function Contenido() {
   // Oficinas: ficha, horario de atención, servicios, fotos y visitas (Paseo 360).
   if (usuario.rol === "OFICINA") return <Paseo360><EmpresaApp /></Paseo360>;
   // Cajeros: aprueban o rechazan las compras que los clientes registran con el QR de caja.
-  if (usuario.rol === "CAJERO") return <CajeroApp />;
+  if (usuario.rol === "CAJERO") {
+    if (pathname === "/fidelizacion/escanear") {
+      return (
+        <Paseo360>
+          <div className="cajero">
+            <header className="cajero-barra">
+              <div>
+                <strong>{usuario.empresa_nombre || "Mi negocio"}</strong>
+                <span className="muted"> · Sorteo Paseo</span>
+              </div>
+              <a className="btn ghost small" href="/">Volver a Caja</a>
+            </header>
+            <main className="main"><EscanearPage /></main>
+          </div>
+        </Paseo360>
+      );
+    }
+    return <CajeroApp />;
+  }
   if (usuario.rol === "CLIENTE") return <ClienteApp />;
 
   return (

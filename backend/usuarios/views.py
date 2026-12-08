@@ -14,6 +14,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 # Límite compartido por los workers e IP solo de SORTEO_IP_HEADER (nunca X-Forwarded-For).
 from sorteo.red import LimiteSorteo
 
+from . import eliminar_cuenta as borrar_cuenta
 from . import services, verificacion
 from .models import CodigoVerificacion, Usuario
 from .permissions import EsAdmin
@@ -149,6 +150,24 @@ def yo(request):
 def procedencias(request):
     """Opciones de procedencia para el registro de la app: provincias de Cochabamba u Otro."""
     return Response([{"valor": v, "nombre": n} for v, n in Usuario.Procedencia.choices])
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def eliminar_cuenta(request):
+    """El cliente elimina su cuenta (exigido por Apple y Google Play). Pide la contraseña otra vez y la palabra
+    ELIMINAR, para que un teléfono prestado o un toque accidental no borre la cuenta."""
+    datos = request.data or {}
+    if str(datos.get("confirmacion", "")).strip().upper() != "ELIMINAR":
+        raise ValidationError({"confirmacion": "Escribe ELIMINAR para confirmar."})
+    try:
+        borrar_cuenta.eliminar(request.user, datos.get("password", ""))
+    except borrar_cuenta.NoSePuedeEliminar as exc:
+        return Response({"codigo": exc.codigo, "detail": exc.mensaje}, status=exc.status)
+    return Response({"status": "cuenta eliminada"})
+
+
+eliminar_cuenta.cls.throttle_scope = "auth"  # adivinar la contraseña aquí tiene el mismo límite que en el login
 
 
 @api_view(["POST"])

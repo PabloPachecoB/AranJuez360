@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#eaf6fd">
+<title>Estamos trabajando aquí · Paseo Aranjuez 360</title>
+<!--
+  Página de mantenimiento de Paseo 360. Autocontenida a propósito (sin fuentes, imágenes ni scripts
+  externos): la sirve el Caddy compartido cuando la app está caída o en mantenimiento programado,
+  así que no puede depender de nada más del sitio.
+  - Abierta sola: revisa cada 15 s /api/v1/salud/ y recarga cuando el sistema vuelve.
+  - Dentro del panel (?embebida=1): avisa a la página madre con postMessage y no recarga, para no
+    perder lo que el cajero estaba escribiendo.
+-->
+<style>
+  :root {
+    --tinta: #14151c;
+    --texto: #3b3f52;
+    --suave: #5d6278;
+    --cielo: #eaf6fd;
+    --cielo-2: #c7ecfb;
+    --azul: #2d3a8c;
+    --lima: #d6ff00;
+    --casco: #ffc21a;
+    --casco-sombra: #e09a00;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--texto);
+    background:
+      radial-gradient(1200px 600px at 50% -10%, #fff 0%, transparent 60%),
+      linear-gradient(180deg, var(--cielo) 0%, var(--cielo-2) 100%);
+    display: grid;
+    place-items: center;
+    padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+    min-height: 100dvh;
+  }
+  main {
+    width: 100%;
+    max-width: 560px;
+    text-align: center;
+  }
+  .escena { width: min(260px, 62vw); margin: 0 auto 8px; display: block; overflow: visible; }
+  h1 {
+    margin: 8px 0 10px;
+    color: var(--tinta);
+    font-size: clamp(1.7rem, 5.5vw, 2.5rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+  .disculpa {
+    margin: 0 auto 6px;
+    max-width: 42ch;
+    font-size: clamp(1.02rem, 3.4vw, 1.18rem);
+    line-height: 1.55;
+  }
+  .disculpa strong { color: var(--tinta); }
+  .estado {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 22px 0 18px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .75);
+    color: var(--suave);
+    font-size: .95rem;
+    text-align: left;
+  }
+  .puntos { display: inline-flex; gap: 5px; }
+  .puntos i {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--azul);
+    animation: saltito 1.2s infinite ease-in-out;
+  }
+  .puntos i:nth-child(2) { animation-delay: .15s; }
+  .puntos i:nth-child(3) { animation-delay: .3s; }
+  button {
+    display: block;
+    margin: 0 auto;
+    min-height: 48px;
+    padding: 12px 26px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--tinta);
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { background: #2a2c38; }
+  button:focus-visible { outline: 3px solid var(--azul); outline-offset: 3px; }
+  footer {
+    margin-top: 34px;
+    font-size: .82rem;
+    color: var(--suave);
+  }
+  footer b { color: var(--tinta); }
+
+  /* La U: flota, parpadea y la llave trabaja. */
+  .u-cuerpo { animation: flotar 3.2s ease-in-out infinite; transform-origin: 130px 150px; }
+  .ojo { animation: parpadeo 4.5s infinite; transform-box: fill-box; transform-origin: center; }
+  .llave { animation: ajustar 1.4s ease-in-out infinite; transform-origin: 214px 168px; }
+  .chispa { animation: chispa 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; opacity: 0; }
+  .chispa.b { animation-delay: .2s; }
+  .sombra { animation: sombra 3.2s ease-in-out infinite; transform-origin: 130px 236px; }
+
+  @keyframes flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+  @keyframes sombra { 0%, 100% { transform: scaleX(1); opacity: .18; } 50% { transform: scaleX(.86); opacity: .11; } }
+  @keyframes parpadeo { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+  @keyframes ajustar { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-24deg); } }
+  @keyframes chispa { 0% { opacity: 0; transform: scale(.4); } 45% { opacity: 1; } 100% { opacity: 0; transform: scale(1.3); } }
+  @keyframes saltito { 0%, 80%, 100% { transform: translateY(0); opacity: .45; } 40% { transform: translateY(-5px); opacity: 1; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; }
+  }
+  /* PC: un poco más de aire. */
+  @media (min-width: 900px) {
+    .escena { width: 290px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <svg class="escena" viewBox="0 0 260 250" role="img" aria-labelledby="titulo-u">
+    <title id="titulo-u">La U de ThinkÜSoft con casco, trabajando con una llave</title>
+    <ellipse class="sombra" cx="130" cy="236" rx="72" ry="9" fill="#14151c" opacity=".15"/>
+    <g class="u-cuerpo">
+      <!-- Carita U (logo de ThinkÜSoft) -->
+      <circle cx="130" cy="140" r="86" fill="#14151c"/>
+      <path d="M92 124v26a38 38 0 0 0 76 0v-26" fill="none" stroke="#fff" stroke-width="19" stroke-linecap="round"/>
+      <circle class="ojo" cx="92" cy="101" r="10" fill="#fff"/>
+      <circle class="ojo" cx="168" cy="101" r="10" fill="#fff"/>
+      <!-- Casco de obra -->
+      <path d="M58 74a72 64 0 0 1 144 0z" fill="#ffc21a"/>
+      <rect x="46" y="70" width="168" height="14" rx="7" fill="#e09a00"/>
+      <rect x="122" y="18" width="16" height="54" rx="6" fill="#e09a00"/>
+      <!-- Mano con llave -->
+      <g class="llave">
+        <path d="M196 176l34-34" stroke="#2d3a8c" stroke-width="11" stroke-linecap="round"/>
+        <path d="M226 128a15 15 0 1 0 18 18l-9-3-6-6z" fill="#2d3a8c"/>
+        <circle cx="196" cy="176" r="13" fill="#14151c" stroke="#fff" stroke-width="4"/>
+      </g>
+      <g fill="#d6ff00">
+        <path class="chispa" d="M244 112l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/>
+        <path class="chispa b" d="M252 160l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/>
+      </g>
+    </g>
+  </svg>
+
+  <h1>¡Estamos trabajando aquí!</h1>
+  <p class="disculpa"><strong>Mil disculpas por la demora.</strong> Estamos mejorando Paseo 360 para ti; en unos minutos todo vuelve a funcionar.</p>
+  <p class="disculpa">Tus puntos, tu tarjeta y tus compras están a salvo.</p>
+
+  <div class="estado" role="status" aria-live="polite">
+    <span class="puntos" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span id="estado">Esta página se actualiza sola cuando terminemos.</span>
+  </div>
+
+  <button type="button" id="reintentar">Reintentar ahora</button>
+
+  <footer>Paseo Aranjuez 360 · hecho con cariño por <b>ThinkÜSoft</b></footer>
+</main>
+<script>
+  (function () {
+    var embebida = /[?&]embebida=1/.test(location.search);
+    var estado = document.getElementById('estado');
+    var boton = document.getElementById('reintentar');
+    var revisando = false;
+
+    function listo() {
+      if (embebida && window.parent !== window) {
+        window.parent.postMessage({ tipo: 'paseo:sistema-listo' }, location.origin);
+      } else {
+        location.reload();
+      }
+    }
+
+    function revisar(manual) {
+      if (revisando) return;
+      revisando = true;
+      if (manual) estado.textContent = 'Revisando…';
+      fetch('/api/v1/salud/?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) {
+          if (r.ok) { estado.textContent = '¡Listo! Volviendo…'; listo(); return; }
+          if (manual) estado.textContent = 'Todavía estamos en eso. Probamos de nuevo en unos segundos.';
+        })
+        .catch(function () {
+          if (manual) estado.textContent = 'Todavía estamos en eso. Probamos de nuevo en unos segundos.';
+        })
+        .then(function () { revisando = false; });
+    }
+
+    boton.addEventListener('click', function () { revisar(true); });
+    setInterval(function () { revisar(false); }, 15000);
+  })();
+</script>
+</body>
+</html>

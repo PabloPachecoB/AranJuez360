@@ -61,8 +61,9 @@ function start(name, executable, args, cwd, interactive = false) {
   const log = interactive ? null : openSync(join(folder, `${name}.log`), 'a');
   const child = spawn(executable, args, {
     cwd, windowsHide: true, stdio: interactive ? 'inherit' : ['ignore', log, log],
-    env: { ...process.env, EXPO_PUBLIC_API_BASE: base, REACT_NATIVE_PACKAGER_HOSTNAME: ip,
-      VITE_BACKEND_URL: 'http://127.0.0.1:8001' },
+    // Sin VITE_BACKEND_URL: Vite la expone al navegador y el celular llamaría a su propio 127.0.0.1.
+    // El proxy de vite.config.ts ya apunta a 127.0.0.1:8001 y la web usa rutas relativas.
+    env: { ...process.env, EXPO_PUBLIC_API_BASE: base, REACT_NATIVE_PACKAGER_HOSTNAME: ip },
   });
   if (log !== null) closeSync(log);
   owned.push(child);

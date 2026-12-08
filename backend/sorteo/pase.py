@@ -9,10 +9,13 @@ import json
 import logging
 import os
 import threading
+import time
+from datetime import timedelta
 from decimal import ROUND_CEILING, Decimal
 
 from django.conf import settings
 from django.core import signing
+from django.db.models import Q
 from django.utils import timezone
 from requests import RequestException
 
@@ -42,6 +45,28 @@ PLAZO_PETICION_SEGUNDOS = 12
 REINTENTOS_EN_PETICION = 2
 ESPERA_MAX_EN_PETICION = 3.0
 TIMEOUT_EN_PETICION = 8.0
+
+# Cola del trabajador ante fallos pasajeros de Google (429, 5xx, red): el pase sigue PENDIENTE y espera
+# cada vez más (30 s, 1 min, 2 min… hasta 1 h). Recién al fallar FALLOS_PASAJEROS_MAX veces seguidas queda
+# en ERROR. Un 429 además frena toda la tanda: Google está pidiendo bajar el ritmo a todos.
+FALLOS_PASAJEROS_MAX = 8
+ESPERA_COLA_BASE_SEGUNDOS = 30
+ESPERA_COLA_MAX_SEGUNDOS = 3600
+PAUSA_POR_LIMITE_MAX_SEGUNDOS = 300
+
+
+class GoogleSaturado(Exception):
+    """Google respondió 429: el trabajador debe pausar toda la cola `espera` segundos."""
+
+    def __init__(self, espera: float):
+        super().__init__(f"Google Wallet pidió esperar {espera:.0f} s")
+        self.espera = espera
+
+
+def _espera_cola(fallos: int, pedido: float | None) -> float:
+    exponencial = min(ESPERA_COLA_BASE_SEGUNDOS * 2 ** max(fallos - 1, 0), ESPERA_COLA_MAX_SEGUNDOS)
+    return max(exponencial, min(pedido or 0, ESPERA_COLA_MAX_SEGUNDOS))
+
 
 # Un cliente por hilo (reutiliza el token de Google y las conexiones) y la huella de las
 # clases ya publicadas por este proceso: la clase se publica una vez, no una por usuario.
@@ -93,9 +118,22 @@ def olvidar_estado_proceso() -> None:
     _config_apple_cache.clear()
 
 
+# Entre sorteos el pase sigue en el teléfono (no hay que volver a guardarlo): muestra los puntos finales de la
+# última campaña y un aviso. Al lanzar la siguiente, el trabajador lo pasa a 0 puntos con la regla nueva.
+_SORTEO_EN_PAUSA = ("En pausa", "El sorteo está en pausa: por ahora las compras no suman puntos. "
+                                "Te avisaremos aquí cuando siga.")
+_SORTEO_TERMINADO = ("Terminado", "Este sorteo terminó. Guarda esta tarjeta: sirve para el próximo sorteo "
+                                  "y aquí verás cuando empiece.")
+
+
 def estado_tarjeta(cuenta: CuentaFidelizacion, campania, pase_id: str) -> EstadoTarjeta:
     progreso = services.calcular_progreso(services.total_aprobado(cuenta, campania), campania.bs_por_punto)
     faltan = Decimal(progreso["faltan"])
+    fecha, aviso = fecha_corta(campania.fecha_sorteo), ""
+    if campania.estado == campania.Estado.PAUSADA:
+        fecha, aviso = _SORTEO_EN_PAUSA
+    elif campania.estado == campania.Estado.CERRADA:
+        fecha, aviso = _SORTEO_TERMINADO
     return EstadoTarjeta(
         codigo=services.asegurar_codigo(cuenta).codigo,
         pase_id=pase_id,
@@ -103,9 +141,12 @@ def estado_tarjeta(cuenta: CuentaFidelizacion, campania, pase_id: str) -> Estado
         participaciones=progreso["participaciones"],
         faltan_bs=int(faltan.to_integral_value(rounding=ROUND_CEILING)),
         pendientes=progreso["pendientes"],
-        fecha_sorteo=fecha_corta(campania.fecha_sorteo),
+        fecha_sorteo=fecha,
         primer_nombre=cuenta.primer_nombre,
         bs_por_punto=monto_corto(campania.bs_por_punto),
+        # Cuenta bloqueada: el pase queda INACTIVE en el teléfono (en caja el QR ya se rechaza).
+        activo=cuenta.estado == CuentaFidelizacion.Estado.ACTIVA,
+        aviso=aviso,
     )
 
 
@@ -119,9 +160,13 @@ def _config():
         ) from exc
 
 
-def publicar_google(cuenta: CuentaFidelizacion) -> tuple[PaseWallet, str]:
-    """Crea o actualiza el pase de Google y devuelve el enlace «Agregar a Google Wallet»."""
-    campania = services.campania_activa()
+def publicar_google(cuenta: CuentaFidelizacion, entre_sorteos: bool = False) -> tuple[PaseWallet, str]:
+    """Crea o actualiza el pase de Google y devuelve el enlace «Agregar a Google Wallet».
+
+    Un pase nuevo solo se emite con un sorteo activo. `entre_sorteos=True` (actualizar un pase que ya existe)
+    acepta también la última campaña en pausa o terminada, para que el teléfono muestre ese aviso.
+    """
+    campania = services.campania_del_pase() if entre_sorteos else services.campania_activa()
     if campania is None:
         raise SorteoError("campania_inactiva", "El sorteo aún no está activo.", 409)
     cfg = _config()
@@ -136,20 +181,37 @@ def publicar_google(cuenta: CuentaFidelizacion) -> tuple[PaseWallet, str]:
             _asegurar_clase(cliente, cfg)
             cliente.publicar_pase(estado)
     except (WalletErrorAPI, RequestException, ValueError) as exc:
-        pase.estado_sync = PaseWallet.Sync.ERROR
-        pase.ultimo_error = "Error de conexión con Google Wallet." if isinstance(exc, RequestException) else str(exc)[:300]
-        pase.intentos += 1
-        pase.save(update_fields=["estado_sync", "ultimo_error", "intentos"])
-        services._auditar(cuenta, EventoAuditoria.Tipo.WALLET_ERROR, detalle=pase.ultimo_error)
+        _registrar_fallo(pase, cuenta, exc)
         raise SorteoError("wallet_error", "No pudimos preparar tu tarjeta. Prueba de nuevo.", 503) from exc
 
     pase.estado_sync = PaseWallet.Sync.SINCRONIZADO
     pase.sincronizado_en = timezone.now()
     pase.ultimo_error = ""
     pase.intentos += 1
-    pase.save(update_fields=["estado_sync", "sincronizado_en", "ultimo_error", "intentos"])
+    pase.fallos_seguidos = 0
+    pase.proximo_intento = None
+    pase.save(update_fields=["estado_sync", "sincronizado_en", "ultimo_error", "intentos", "fallos_seguidos",
+                             "proximo_intento"])
     services._auditar(cuenta, EventoAuditoria.Tipo.WALLET_PUBLICADO, detalle=pase.pase_id)
     return pase, enlace_guardar_existente(cfg, pase.pase_id)
+
+
+def _registrar_fallo(pase: PaseWallet, cuenta: CuentaFidelizacion, exc: Exception) -> None:
+    """Fallo pasajero: el pase sigue en la cola con espera creciente. Permanente (o demasiados): ERROR."""
+    pasajero = isinstance(exc, RequestException) or (isinstance(exc, WalletErrorAPI) and exc.transitorio)
+    pase.ultimo_error = "Error de conexión con Google Wallet." if isinstance(exc, RequestException) else str(exc)[:300]
+    pase.intentos += 1
+    pase.fallos_seguidos += 1
+    if pasajero and pase.fallos_seguidos < FALLOS_PASAJEROS_MAX:
+        pase.estado_sync = PaseWallet.Sync.PENDIENTE
+        espera = _espera_cola(pase.fallos_seguidos, getattr(exc, "reintentar_en", None))
+        pase.proximo_intento = timezone.now() + timedelta(seconds=espera)
+    else:
+        pase.estado_sync = PaseWallet.Sync.ERROR
+        pase.proximo_intento = None
+        # Solo el fallo definitivo va a la auditoría: un pico de 429 no debe llenarla de millones de filas.
+        services._auditar(cuenta, EventoAuditoria.Tipo.WALLET_ERROR, detalle=pase.ultimo_error)
+    pase.save(update_fields=["estado_sync", "ultimo_error", "intentos", "fallos_seguidos", "proximo_intento"])
 
 
 # --- Apple Wallet -----------------------------------------------------------------------------
@@ -191,8 +253,11 @@ _config_apple = config_apple
 
 
 def pkpass_de(pase: PaseWallet) -> bytes:
-    """El .pkpass con el estado actual de la cuenta (para la descarga y para el servicio de actualización)."""
-    campania = services.campania_activa()
+    """El .pkpass con el estado actual de la cuenta (para la descarga y para el servicio de actualización).
+
+    Entre sorteos el iPhone sigue bajando el pase: muestra la última campaña con su aviso.
+    """
+    campania = services.campania_del_pase()
     if campania is None:
         raise SorteoError("campania_inactiva", "El sorteo aún no está activo.", 409)
     return wallet_apple.generar_pkpass(config_apple(), estado_tarjeta(pase.cuenta, campania, pase.pase_id))
@@ -265,11 +330,60 @@ def pkpass_por_token(token: str) -> bytes:
 
 
 def resincronizar_si_existe(cuenta: CuentaFidelizacion) -> None:
-    """Tras revocar el código: actualiza el QR de los pases. Un fallo no debe impedir la revocación."""
+    """Vuelve a publicar los pases de la cuenta tras un cambio hecho por el Paseo.
+
+    Se usa al revocar el código (cambia el QR) y al bloquear o desbloquear la cuenta (el pase pasa a INACTIVE o
+    vuelve a ACTIVE). Un fallo con Google o Apple no debe impedir el cambio: el pase queda en ERROR o PENDIENTE.
+    """
     notificar_cambio_apple(cuenta)
     if not cuenta.pases.filter(plataforma=PaseWallet.Plataforma.GOOGLE).exists():
         return
     try:
-        publicar_google(cuenta)
+        publicar_google(cuenta, entre_sorteos=True)
     except SorteoError as exc:
-        logger.warning("No se pudo actualizar el pase de la cuenta %s tras revocar: %s", cuenta.pk, exc.codigo)
+        logger.warning("No se pudo actualizar el pase de la cuenta %s: %s", cuenta.pk, exc.codigo)
+
+
+# --- Cambio de sorteo: actualización de todos los pases en segundo plano ------------------------------
+# Lanzar, pausar o cerrar una campaña cambia lo que muestran TODOS los pases. Nunca se publican dentro de
+# la petición del admin (serían miles de llamadas a Google): se marcan PENDIENTE y el trabajador
+# `python manage.py sincronizar_pases --continuo` los actualiza por lotes.
+
+def marcar_pases_pendientes() -> int:
+    """Marca para actualizar todos los pases ya emitidos. Devuelve cuántos."""
+    return (PaseWallet.objects.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR)
+            .update(estado_sync=PaseWallet.Sync.PENDIENTE))
+
+
+def procesar_pendientes(lote: int = 100, por_segundo: float = 0) -> int:
+    """Actualiza hasta `lote` pases PENDIENTE cuyo turno ya llegó (Google: se publica; Apple: aviso al iPhone).
+
+    - `por_segundo` (> 0) limita el ritmo de llamadas a Google, para no pasar su cuota.
+    - Fallo pasajero: el pase vuelve a la cola con espera (ver _registrar_fallo); permanente: ERROR.
+    - Si Google responde 429, corta la tanda y lanza GoogleSaturado para que el trabajador pause.
+    Devuelve cuántos procesó.
+    """
+    turno = Q(proximo_intento__isnull=True) | Q(proximo_intento__lte=timezone.now())
+    pases = list(PaseWallet.objects.filter(turno, estado_sync=PaseWallet.Sync.PENDIENTE)
+                 .select_related("cuenta").order_by("pk")[:lote])
+    intervalo = 1 / por_segundo if por_segundo > 0 else 0
+    for pase in pases:
+        if pase.plataforma == PaseWallet.Plataforma.APPLE:
+            notificar_cambio_apple(pase.cuenta)  # marca actualizado_en: el iPhone baja el pase nuevo
+            PaseWallet.objects.filter(pk=pase.pk).update(
+                estado_sync=PaseWallet.Sync.SINCRONIZADO, sincronizado_en=timezone.now(), ultimo_error="")
+            continue
+        inicio = time.monotonic()
+        try:
+            publicar_google(pase.cuenta, entre_sorteos=True)
+        except SorteoError as exc:
+            causa = exc.__cause__
+            if isinstance(causa, WalletErrorAPI) and causa.limite_de_google:
+                raise GoogleSaturado(_espera_cola(1, causa.reintentar_en)) from exc
+            if not isinstance(causa, (WalletErrorAPI, RequestException, ValueError)):
+                # Faltó configuración o campaña (publicar_google no llegó a Google): no se arregla esperando.
+                PaseWallet.objects.filter(pk=pase.pk, estado_sync=PaseWallet.Sync.PENDIENTE).update(
+                    estado_sync=PaseWallet.Sync.ERROR, ultimo_error=exc.mensaje[:300], proximo_intento=None)
+        if intervalo:
+            time.sleep(max(0.0, intervalo - (time.monotonic() - inicio)))
+    return len(pases)

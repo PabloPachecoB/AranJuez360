@@ -23,6 +23,7 @@ edge-tts==7.2.8          # voz de Jarvis (voces neuronales, sin API key)
 python-dotenv==1.2.4
 requests==2.34.2
 cryptography==51.0.1       # firma RS256 de los pases de Google Wallet (PyJWT)
-PyJWT==2.15.1              # JWT de los pases de Google Wallet (firma RS256)
+reportlab==5.1.3          # PDF del historial de un participante (CVE conocidos corregidos desde 3.6.13)
+PyJWT==2.15.1             # JWT de los pases de Google Wallet (firma RS256)
 httpx==0.28.1              # avisos push de Apple Wallet (APNs exige HTTP/2); ya lo usa openai
 h2==4.4.1                  # HTTP/2 para httpx (>=4.3.0 corrige CVE-2025-57804)

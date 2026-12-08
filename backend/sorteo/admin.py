@@ -1,43 +1,81 @@
 from django import forms
 from django.contrib import admin, messages
-from django.db import IntegrityError
+from django.db import transaction
 from django.db.models import Count, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
-from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 
-from . import pase, services
-from .models import Campania, CodigoTarjeta, CuentaFidelizacion, EventoAuditoria, PaseWallet
+from . import campanias, pase, services
+from .errores import SorteoError
+from .models import (
+    Campania,
+    CodigoTarjeta,
+    CompraSorteo,
+    CuentaFidelizacion,
+    EventoAuditoria,
+    EventoCampania,
+    PaseWallet,
+)
 from .texto import limpiar_nombre
+
+
+class EventoCampaniaInline(admin.TabularInline):
+    model = EventoCampania
+    extra = 0
+    can_delete = False
+    readonly_fields = ("tipo", "actor", "detalle", "creado_en")
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Campania)
 class CampaniaAdmin(admin.ModelAdmin):
+    """Admin técnico. El personal usa el panel web (Fidelización › Campañas); ambos pasan por `campanias.py`."""
+
     list_display = ("nombre", "estado", "bs_por_punto", "inicio", "cierre", "fecha_sorteo", "lanzada_en")
     list_filter = ("estado",)
-    readonly_fields = ("lanzada_por", "lanzada_en")
-    actions = ["lanzar", "pausar", "cerrar"]
+    readonly_fields = ("estado", "lanzada_por", "lanzada_en")
+    inlines = [EventoCampaniaInline]
+    actions = ["lanzar", "pausar", "reanudar", "cerrar"]
+    MOTIVO = "Desde el admin técnico de Django"
+
+    def get_inline_instances(self, request, obj=None):
+        return super().get_inline_instances(request, obj) if obj else []  # una campaña nueva no tiene historial
+
+    def _aplicar(self, request, queryset, accion, mensaje):
+        hechas = 0
+        for pk in queryset.values_list("pk", flat=True):
+            try:
+                accion(pk)
+                hechas += 1
+            except (SorteoError, ValidationError) as exc:
+                self.message_user(request, getattr(exc, "mensaje", None) or str(exc.detail), messages.ERROR)
+        if hechas:
+            self.message_user(
+                request,
+                f"{mensaje} {campanias.pases_emitidos()} pase(s) de Wallet se actualizarán en los próximos minutos.",
+                messages.SUCCESS,
+            )
 
     @admin.action(description="Lanzar campaña (las reglas quedan fijas)")
     def lanzar(self, request, queryset):
-        for campania in queryset.filter(estado__in=[Campania.Estado.BORRADOR, Campania.Estado.PAUSADA]):
-            primera = campania.estado == Campania.Estado.BORRADOR
-            campania.estado = Campania.Estado.ACTIVA
-            if primera:
-                campania.lanzada_por, campania.lanzada_en = request.user, timezone.now()
-            try:
-                campania.save()
-            except IntegrityError:
-                self.message_user(request, "Ya hay otra campaña activa: páusala o ciérrala primero.", messages.ERROR)
-                return
-        self.message_user(request, "Campaña lanzada.", messages.SUCCESS)
+        self._aplicar(request, queryset, lambda pk: campanias.lanzar(pk, request.user), "Campaña lanzada.")
 
     @admin.action(description="Pausar (deja de registrar compras nuevas)")
     def pausar(self, request, queryset):
-        queryset.filter(estado=Campania.Estado.ACTIVA).update(estado=Campania.Estado.PAUSADA)
+        self._aplicar(request, queryset.filter(estado=Campania.Estado.ACTIVA),
+                      lambda pk: campanias.pausar(pk, request.user, self.MOTIVO), "Campaña en pausa.")
+
+    @admin.action(description="Reanudar una campaña en pausa")
+    def reanudar(self, request, queryset):
+        self._aplicar(request, queryset.filter(estado=Campania.Estado.PAUSADA),
+                      lambda pk: campanias.reanudar(pk, request.user), "Campaña reanudada.")
 
     @admin.action(description="Cerrar campaña")
     def cerrar(self, request, queryset):
-        queryset.exclude(estado=Campania.Estado.CERRADA).update(estado=Campania.Estado.CERRADA)
+        self._aplicar(request, queryset.exclude(estado__in=[Campania.Estado.CERRADA, Campania.Estado.BORRADOR]),
+                      lambda pk: campanias.cerrar(pk, request.user, self.MOTIVO), "Campaña cerrada.")
 
 
 class CodigoInline(admin.TabularInline):
@@ -48,6 +86,11 @@ class CodigoInline(admin.TabularInline):
 
     def has_add_permission(self, request, obj=None):
         return False
+
+
+def _a_la_cola(cuenta) -> None:
+    """Marca sus pases para que sincronizar_pases --continuo los publique (regla 6: nada de Google en la petición)."""
+    cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(estado_sync=PaseWallet.Sync.PENDIENTE)
 
 
 class CuentaForm(forms.ModelForm):
@@ -95,13 +138,23 @@ class CuentaForm(forms.ModelForm):
 
 @admin.register(CuentaFidelizacion)
 class CuentaAdmin(admin.ModelAdmin):
+    """Corregir los datos personales de un cliente es solo del responsable técnico (superusuario), no del
+    personal del Paseo: es la identidad de quien puede ganar el sorteo. Cada corrección queda auditada."""
+
     form = CuentaForm
+    DATOS_PERSONALES = ("nombres", "apellidos", "correo", "celular")
     list_display = ("nombres", "apellidos", "correo", "celular", "estado", "duplicados", "creada_en")
     list_filter = ("estado",)
     search_fields = ("nombres", "apellidos", "correo", "celular", "codigos__codigo")
     readonly_fields = ("referencia", "correo_verificado_en", "celular_verificado_en", "version_sesion", "creada_en")
     inlines = [CodigoInline]
     actions = ["revocar_codigo", "desbloquear_envios"]
+
+    def get_readonly_fields(self, request, obj=None):
+        campos = super().get_readonly_fields(request, obj)
+        if obj is not None and not request.user.is_superuser:
+            return (*campos, *self.DATOS_PERSONALES)
+        return campos
 
     def get_queryset(self, request):
         # «Posibles duplicados» en una sola consulta (antes, una por fila del listado).
@@ -118,6 +171,27 @@ class CuentaAdmin(admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
+        corregidos = [c for c in self.DATOS_PERSONALES if change and c in form.changed_data]
+        if corregidos:
+            # Solo qué campos cambiaron (no los valores): la auditoría no guarda datos personales de más.
+            EventoAuditoria.objects.create(cuenta=obj, tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS, actor=request.user,
+                                           detalle=f"Corrigió: {', '.join(corregidos)} (admin técnico)")
+        if "nombres" in corregidos and "estado" not in form.changed_data and obj.pases.exists():
+            # El pase muestra el primer nombre: lo vuelve a publicar el trabajador sincronizar_pases.
+            _a_la_cola(obj)
+            self.message_user(request, f"El pase de Wallet de {obj} se actualizará con el nombre corregido.", messages.INFO)
+        if change and "estado" in form.changed_data and obj.pases.exists():
+            # Bloquear o desbloquear cambia el estado del pase (INACTIVE / ACTIVE). Es una sola cuenta y, si es
+            # fraude, el pase debe apagarse ya: se publica al confirmar el guardado (con el tope de 12 s de
+            # publicar_google); si Google falla, el pase queda en ERROR/PENDIENTE y el trabajador lo reintenta.
+            _a_la_cola(obj)
+            transaction.on_commit(lambda: pase.resincronizar_si_existe(obj))
+            bloqueada = obj.estado == CuentaFidelizacion.Estado.BLOQUEADA
+            self.message_user(
+                request,
+                f"Se actualizará el pase de Wallet de {obj}: quedará {'INACTIVO' if bloqueada else 'ACTIVO'} en su teléfono.",
+                messages.INFO,
+            )
         quitados = getattr(obj, "contactos_desverificados", [])
         if quitados:
             self.message_user(
@@ -137,7 +211,7 @@ class CuentaAdmin(admin.ModelAdmin):
     def revocar_codigo(self, request, queryset):
         for cuenta in queryset:
             nuevo = services.revocar_codigo(cuenta.pk, request.user, "Revocado desde el admin")
-            pase.resincronizar_si_existe(cuenta)
+            _a_la_cola(cuenta)  # el QR cambió: el trabajador vuelve a publicar el pase (nunca en la petición)
             self.message_user(request, f"{cuenta}: nuevo código {nuevo.codigo}", messages.SUCCESS)
 
 
@@ -146,6 +220,25 @@ class PaseWalletAdmin(admin.ModelAdmin):
     list_display = ("pase_id", "cuenta", "plataforma", "estado_sync", "sincronizado_en", "intentos")
     list_filter = ("plataforma", "estado_sync")
     readonly_fields = ("pase_id", "ultimo_error")
+
+
+@admin.register(CompraSorteo)
+class CompraSorteoAdmin(admin.ModelAdmin):
+    """Solo lectura: las compras las registra la caja y las devuelve la caja o el panel (con auditoría)."""
+
+    list_display = ("aprobada_en", "comprobante", "monto", "estado", "empresa", "cuenta", "campania", "aprobada_por")
+    list_filter = ("estado", "campania", "empresa")
+    search_fields = ("comprobante", "codigo_tarjeta")
+    list_select_related = ("empresa", "cuenta", "campania", "aprobada_por")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(EventoAuditoria)
@@ -158,3 +251,6 @@ class EventoAuditoriaAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # la auditoría no se borra

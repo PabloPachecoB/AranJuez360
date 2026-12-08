@@ -273,3 +273,113 @@ class BannerProgresoTests(SimpleTestCase):
         from .wallet_banner import generar_banner
         with self.assertRaises(ValueError):
             generar_banner(1, 10, monto_por_punto=0)
+
+    def test_usa_el_valor_por_punto_de_la_campania(self):
+        from .wallet_banner import _bs, generar_banner
+        for monto in ("150", "150,50", "1000"):
+            with self.subTest(monto=monto):
+                self.assertTrue(generar_banner(2, 40, monto_por_punto=monto).startswith(b"\x89PNG"))
+        from decimal import Decimal
+        self.assertEqual((_bs(Decimal("150")), _bs(Decimal("150.5"))), ("150", "150,50"))
+
+    def test_el_texto_del_banner_usa_la_campania(self):
+        from unittest import mock
+
+        from . import wallet_banner
+        with mock.patch.object(wallet_banner, "_texto", wraps=wallet_banner._texto) as texto:
+            wallet_banner.generar_banner(1, 50, monto_por_punto="150")
+        escritos = [c.args[2] for c in texto.call_args_list]
+        self.assertIn("Bs 100 / 150", escritos)
+        self.assertIn("Bs 50", escritos)
+        self.assertFalse(any("/ 200" in t for t in escritos))
+
+
+class BannerPorClienteTests(SimpleTestCase):
+    """El pase de cada cliente lleva su banner de progreso servido por el backend."""
+
+    BASE = "https://ejemplo.bo/api/v1/sorteo-paseo/wallet/banner"
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        llave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        pem = llave.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                  serialization.NoEncryption()).decode()
+        cls.dir = tempfile.TemporaryDirectory()
+        ruta = Path(cls.dir.name) / "llave.json"
+        ruta.write_text(json.dumps({"client_email": "prueba@proyecto.iam.gserviceaccount.com",
+                                    "private_key": pem}), encoding="utf-8")
+        cls.entorno = {"GOOGLE_WALLET_ISSUER_ID": "3388000000000000000",
+                       "GOOGLE_WALLET_KEY_PATH": str(ruta),
+                       "GOOGLE_WALLET_LOGO_URL": "https://ejemplo.bo/logo.png"}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+        super().tearDownClass()
+
+    def test_sin_base_no_pone_banner_propio(self):
+        self.assertNotIn("heroImage", objeto_lealtad(cargar_config(self.entorno), ESTADO))
+
+    def test_base_debe_ser_https(self):
+        with self.assertRaises(WalletNoConfigurado):
+            cargar_config({**self.entorno, "GOOGLE_WALLET_BANNER_BASE_URL": "http://ejemplo.bo/b"})
+
+    def test_pase_lleva_banner_firmado_sin_datos_del_cliente(self):
+        cfg = cargar_config({**self.entorno, "GOOGLE_WALLET_BANNER_BASE_URL": self.BASE + "/"})
+        url = objeto_lealtad(cfg, ESTADO)["heroImage"]["sourceUri"]["uri"]
+        self.assertTrue(url.startswith(self.BASE + "/") and url.endswith(".png"))
+        self.assertNotIn("PA-TEST01", url)
+
+    def test_vista_sirve_el_png_del_estado(self):
+        from .wallet_banner import firmar_banner
+        token = firmar_banner(6, 70, 6, "20 dic")
+        r = self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{token}.png")
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
+        self.assertTrue(r.content.startswith(b"\x89PNG"))
+
+    def test_el_pase_firma_el_valor_por_punto_de_la_campania(self):
+        from dataclasses import replace
+
+        from .wallet_banner import leer_banner
+        cfg = cargar_config({**self.entorno, "GOOGLE_WALLET_BANNER_BASE_URL": self.BASE})
+        url = objeto_lealtad(cfg, replace(ESTADO, bs_por_punto="150,50"))["heroImage"]["sourceUri"]["uri"]
+        token = url.rsplit("/", 1)[1].removesuffix(".png")
+        self.assertEqual(leer_banner(token)["bs_por_punto"], "150,50")
+        r = self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{token}.png")
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
+
+    def test_banners_ya_publicados_siguen_funcionando(self):
+        from django.core import signing
+
+        from .wallet_banner import _SAL_BANNER, leer_banner
+        viejo = signing.dumps({"p": 6, "f": 70, "pa": 6, "s": "20 dic"}, salt=_SAL_BANNER, compress=True)
+        self.assertEqual(leer_banner(viejo)["bs_por_punto"], "200")
+        self.assertEqual(self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{viejo}.png").status_code, 200)
+
+    def test_vista_rechaza_token_alterado(self):
+        from .wallet_banner import firmar_banner
+        token = firmar_banner(6, 70, 6, "20 dic")
+        r = self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{token[:-2]}xx.png")
+        self.assertEqual(r.status_code, 404)
+
+
+class LimiteBannerTests(SimpleTestCase):
+    """El banner es público: repetir su URL no debe costar CPU sin límite."""
+
+    def test_limite_por_ip_y_dibujo_en_cache(self):
+        from django.core.cache import caches
+
+        from . import wallet_banner_views as vista
+        from .wallet_banner import firmar_banner
+
+        caches["sorteo_throttle"].clear()
+        self.addCleanup(caches["sorteo_throttle"].clear)
+        vista._banner_png.cache_clear()
+        token = firmar_banner(3, 120, 3, "20/12")
+        url = f"/api/v1/sorteo-paseo/wallet/banner/{token}.png"
+        with mock.patch.object(vista, "LIMITE_POR_MINUTO", 3), \
+                mock.patch.object(vista, "generar_banner", wraps=vista.generar_banner) as dibujo:
+            codigos = [self.client.get(url).status_code for _ in range(5)]
+        self.assertEqual(codigos, [200, 200, 200, 429, 429])
+        self.assertEqual(dibujo.call_count, 1)  # la misma imagen se dibuja una sola vez

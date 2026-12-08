@@ -29,6 +29,11 @@ export async function verificarCodigo(desafio, codigo) {
   return data.usuario;
 }
 
+/** Elimina (anonimiza) la cuenta del cliente. El backend pide la contraseña y la palabra ELIMINAR. */
+export function eliminarCuenta(password, confirmacion) {
+  return post("/auth/eliminar-cuenta/", { password, confirmacion: confirmacion.trim().toUpperCase() });
+}
+
 export function reenviarCodigo(desafio) {
   return post("/auth/reenviar-codigo/", { desafio });
 }

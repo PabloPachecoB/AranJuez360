@@ -193,6 +193,27 @@ Los dos últimos comandos son opcionales. Abre `https://aranjuez.midominio.com`.
 Para las cuentas de demo, configura `CODIGOS_DEMO_EN_LOG=True` en `.env` y reinicia
 solo la app con `sudo docker compose up -d` desde este directorio.
 
+## Mantenimiento: «Estamos trabajando aquí»
+
+La página `web/public/mantenimiento.html` (la U de ThinkÜSoft con casco) aparece sola, sin hacer nada,
+para clientes, negocios y admin, en celular y PC:
+
+- **Mientras se reconstruye la app** (`up -d --build`): el Caddy compartido la muestra si la web no
+  responde, y el Caddy interno si el backend se está reiniciando. La API responde 503 en JSON
+  (`"mantenimiento": true`) para que la app y el panel lo digan claro.
+- **En el panel ya abierto**, la página aparece encima sin borrar lo que se estaba escribiendo y se cierra
+  sola cuando `GET /api/v1/salud/` vuelve a responder.
+
+Para un **mantenimiento programado** (por ejemplo, restaurar un respaldo), desde `AranJuez360/deploy`:
+
+```bash
+touch mantenimiento/ACTIVO   # todo el sitio muestra la página (no hace falta reiniciar)
+# ... trabajo ...
+rm mantenimiento/ACTIVO      # vuelve a la normalidad
+```
+
+Buenas prácticas: actualizar de madrugada (2:00–5:00), nunca en día de sorteo, y siempre con respaldo antes.
+
 ## Añadir otra aplicación de prueba
 
 Cada app debe tener su propio Compose, sus volúmenes y su red privada. Publica solo
@@ -311,6 +332,18 @@ antiguas (la auditoría de registro, verificación y revocación se conserva):
 
 ```bash
 sudo docker compose -f docker-compose.yml exec -T backend python manage.py limpiar_sorteo
+```
+
+### Cambio de sorteo y pases de Wallet
+
+El servicio `wallet` (sube con `docker compose up -d`) actualiza los pases en segundo plano. Al lanzar, pausar o
+cerrar una campaña en `/admin/` → Sorteo Paseo → Campañas, los pases quedan marcados y se actualizan en los minutos
+siguientes: entre sorteos muestran «Terminado» con los puntos finales; al lanzar el siguiente, 0 puntos con la regla
+nueva. Las reglas de una campaña lanzada no cambian: para otro valor de Bs por punto se crea una campaña nueva.
+
+```bash
+sudo docker compose -f docker-compose.yml logs -f wallet                                        # ver el avance
+sudo docker compose -f docker-compose.yml exec wallet python manage.py sincronizar_pases --reintentar-errores
 ```
 
 ### Quien quedó bloqueado por pedir demasiados códigos
