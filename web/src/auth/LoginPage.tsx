@@ -104,9 +104,6 @@ export function LoginPage() {
   const [emailPendiente, setEmailPendiente] = useState("");
   const [desafio, setDesafio] = useState("");
   const [codigo, setCodigo] = useState("");
-  // Administración: el código sale de la app de autenticación (o de un código de respaldo), no del correo.
-  const [conApp, setConApp] = useState(false);
-  const [usarRespaldo, setUsarRespaldo] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -148,8 +145,6 @@ export function LoginPage() {
       const resp = await iniciarLogin(email, password);
       setDesafio(resp.desafio);
       setEmailPendiente(resp.email);
-      setConApp(resp.paso === "codigo_app");
-      setUsarRespaldo(false);
       setCodigo("");
       setPaso("codigo");
     }, "No se pudo iniciar sesión.");
@@ -310,35 +305,15 @@ export function LoginPage() {
               {paso === "codigo" && (
                 <form onSubmit={enviarCodigo} className="flex flex-col gap-4">
                   <p className="rounded border-l-[3px] border-[#b9e12f] bg-[#f5f9ec] px-4 py-3 text-sm leading-6 text-[#4a4a5c]">
-                    {conApp ? (
-                      usarRespaldo
-                        ? <>Escribe uno de tus <strong>códigos de respaldo</strong> (cada uno sirve una sola vez).</>
-                        : <>Abre <strong>Google Authenticator</strong> o <strong>Microsoft Authenticator</strong> y escribe el código de 6 dígitos de Paseo Aranjuez 360.</>
-                    ) : (
-                      <>
-                        Enviamos un código de 6 dígitos a <strong>{emailPendiente}</strong>.
-                        {import.meta.env.DEV && " En desarrollo se imprime en la consola del servidor (no llega un correo real)."}
-                      </>
-                    )}
+                    Enviamos un código de 6 dígitos a <strong>{emailPendiente}</strong>.
+                    {import.meta.env.DEV && " En desarrollo se imprime en la consola del servidor (no llega un correo real)."}
                   </p>
                   <label className={labelClase}>
-                    {usarRespaldo ? "Código de respaldo" : "Código"}
-                    {usarRespaldo ? (
-                      <input required autoFocus autoComplete="off" maxLength={11} placeholder="abcde-fghjk"
-                        className={`${inputClase} h-[62px] text-center font-mono text-xl font-bold tracking-[0.15em]`}
-                        value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 11))} />
-                    ) : (
-                      <input required autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-                        className={`${inputClase} h-[62px] text-center text-2xl font-extrabold tracking-[0.3em]`}
-                        value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 6))} />
-                    )}
+                    Código
+                    <input required autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                      className={`${inputClase} h-[62px] text-center text-2xl font-extrabold tracking-[0.3em]`}
+                      value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 6))} />
                   </label>
-                  {conApp && (
-                    <button type="button" className={enlaceClase}
-                      onClick={() => { setUsarRespaldo((v) => !v); setCodigo(""); setError(null); }}>
-                      {usarRespaldo ? "Usar el código de la app" : "¿Perdiste tu celular? Usa un código de respaldo"}
-                    </button>
-                  )}
                   {error && <AvisoError>{error}</AvisoError>}
                   <button type="submit" disabled={cargando} className={botonClase}>
                     {cargando ? "Verificando…" : "Ingresar"}

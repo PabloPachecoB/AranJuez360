@@ -1,9 +1,7 @@
-// Pasos obligatorios antes de entrar al panel:
-// 1) si la cuenta tiene contraseña temporal (llegó por correo), crear una propia;
-// 2) si es administración, activar la doble verificación con app (Google/Microsoft Authenticator).
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { QRCodeSVG } from "qrcode.react";
-import { activarMfa, cambiarPassword, iniciarMfa, type Usuario } from "../api/auth";
+// Paso obligatorio antes de entrar al panel: si la cuenta tiene la contraseña temporal que llegó por correo,
+// la persona crea una propia. (El segundo paso de cada inicio de sesión es el código que llega a su correo.)
+import { useState, type FormEvent, type ReactNode } from "react";
+import { cambiarPassword, type Usuario } from "../api/auth";
 import { ApiError } from "../api/client";
 import { useAuth } from "./AuthContext";
 
@@ -111,98 +109,13 @@ function CambiarClave({ alTerminar, salir }: { alTerminar: (u: Usuario) => void;
   );
 }
 
-function ActivarApp({ alTerminar, salir }: { alTerminar: (u: Usuario) => void; salir: () => void }) {
-  const [datos, setDatos] = useState<{ secreto: string; uri: string } | null>(null);
-  const [codigo, setCodigo] = useState("");
-  const [respaldo, setRespaldo] = useState<{ codigos: string[]; usuario: Usuario } | null>(null);
-  const [guardados, setGuardados] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [cargando, setCargando] = useState(false);
-
-  useEffect(() => {
-    iniciarMfa().then(setDatos).catch((err) => setError(mensaje(err, "No se pudo preparar el código QR.")));
-  }, []);
-
-  async function enviar(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setCargando(true);
-    try {
-      const r = await activarMfa(codigo);
-      setRespaldo({ codigos: r.codigos_respaldo, usuario: r.usuario });
-    } catch (err) {
-      setError(mensaje(err, "El código no coincide."));
-    } finally {
-      setCargando(false);
-    }
-  }
-
-  if (respaldo) {
-    return (
-      <Tarjeta antetitulo="Doble verificación activa" titulo="Guarda tus códigos de respaldo"
-        bajada="Si pierdes tu celular, cada uno de estos códigos te deja entrar una vez. Solo se muestran ahora.">
-        <div className="flex flex-col gap-4">
-          <ol className="grid grid-cols-2 gap-2 rounded-md bg-[#f1f4f9] p-4 font-mono text-base font-bold text-[#0B1F3A]">
-            {respaldo.codigos.map((c) => <li key={c}>{c}</li>)}
-          </ol>
-          <button type="button" className={enlaceClase}
-            onClick={() => void navigator.clipboard?.writeText(respaldo.codigos.join("\n"))}>
-            Copiar los códigos
-          </button>
-          <label className="flex items-start gap-3 text-sm text-[#2c2b40]">
-            <input type="checkbox" className="mt-1 accent-[#0B1F3A]" checked={guardados} onChange={(e) => setGuardados(e.target.checked)} />
-            Los guardé en un lugar seguro (no en este mismo correo).
-          </label>
-          <button type="button" disabled={!guardados} className={botonClase} onClick={() => alTerminar(respaldo.usuario)}>
-            Entrar al panel
-          </button>
-        </div>
-      </Tarjeta>
-    );
-  }
-
-  return (
-    <Tarjeta antetitulo="Seguridad de administración" titulo="Activa tu doble verificación"
-      bajada="Para entrar al panel de administración necesitas un código de tu celular, además de tu contraseña.">
-      <form onSubmit={enviar} className="flex flex-col gap-4">
-        <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm leading-6 text-[#41474d]">
-          <li>Instala <strong>Google Authenticator</strong> o <strong>Microsoft Authenticator</strong> en tu celular.</li>
-          <li>En la app toca <strong>«+»</strong> → <strong>«Escanear un código QR»</strong> y apunta a este código.</li>
-          <li>Escribe abajo el código de 6 números que te muestra la app.</li>
-        </ol>
-        <div className="grid place-items-center rounded-md border border-[#e1e0e9] bg-white p-4">
-          {datos ? <QRCodeSVG value={datos.uri} size={196} level="M" /> : <span className="text-sm text-[#686779]">Preparando…</span>}
-        </div>
-        {datos && (
-          <details className="text-xs text-[#686779]">
-            <summary className="cursor-pointer font-bold">¿No puedes escanear? Escribe esta clave en la app</summary>
-            <code className="mt-2 block break-all rounded bg-[#f1f4f9] p-2 font-mono text-sm text-[#0B1F3A]">{datos.secreto}</code>
-          </details>
-        )}
-        <label className={labelClase}>
-          Código de la app
-          <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-            className={`${inputClase} h-[62px] text-center text-2xl font-extrabold tracking-[0.3em]`}
-            value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 6))} />
-        </label>
-        {error && <AvisoError>{error}</AvisoError>}
-        <button type="submit" disabled={cargando || !datos || codigo.length !== 6} className={botonClase}>
-          {cargando ? "Verificando…" : "Activar"}
-        </button>
-        <button type="button" className={enlaceClase} onClick={salir}>Cerrar sesión</button>
-      </form>
-    </Tarjeta>
-  );
-}
-
 export function PasosSeguridad() {
   const { usuario, setUsuario, cerrarSesion } = useAuth();
   if (!usuario) return null;
-  if (usuario.debe_cambiar_password) return <CambiarClave alTerminar={setUsuario} salir={cerrarSesion} />;
-  return <ActivarApp alTerminar={setUsuario} salir={cerrarSesion} />;
+  return <CambiarClave alTerminar={setUsuario} salir={cerrarSesion} />;
 }
 
-/** ¿Debe pasar por estos pasos antes de ver su panel? */
+/** ¿Debe crear su contraseña antes de ver su panel? */
 export function faltaSeguridad(usuario: Usuario) {
-  return Boolean(usuario.debe_cambiar_password || usuario.mfa_requerido);
+  return Boolean(usuario.debe_cambiar_password);
 }

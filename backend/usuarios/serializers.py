@@ -23,7 +23,6 @@ class UsuarioSerializer(serializers.ModelSerializer):
     procedencia_texto = serializers.CharField(read_only=True)
     edad = serializers.IntegerField(read_only=True)
     empresa_nombre = serializers.CharField(source="empresa.nombre", read_only=True, default=None)
-    mfa_requerido = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Usuario
@@ -31,7 +30,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
             "id", "username", "first_name", "last_name", "email", "celular", "ci", "nit",
             "fecha_nacimiento", "email_verificado", "rol", "empresa", "empresa_nombre",
             "puntos_saldo", "debe_cambiar_password", "procedencia", "ciudad_otra", "procedencia_texto",
-            "ocupacion", "edad", "mfa_activo", "mfa_requerido",
+            "ocupacion", "edad",
         ]
         read_only_fields = fields
 
@@ -149,11 +148,7 @@ class DesafioSerializer(serializers.Serializer):
 
 
 class VerificarCodigoSerializer(DesafioSerializer):
-    # 6 dígitos (correo o app) o un código de respaldo de la doble verificación (xxxxx-xxxxx).
-    codigo = serializers.RegexField(
-        r"^(\d{6}|[A-Za-z0-9]{5}-?[A-Za-z0-9]{5})$",
-        error_messages={"invalid": "El código tiene 6 dígitos (o es un código de respaldo como abcde-fghjk)."},
-    )
+    codigo = serializers.RegexField(r"^\d{6}$", error_messages={"invalid": "El código tiene 6 dígitos."})
 
 
 class CambiarPasswordSerializer(serializers.Serializer):
@@ -168,10 +163,6 @@ class CambiarPasswordSerializer(serializers.Serializer):
             raise serializers.ValidationError({"password_nueva": "La contraseña nueva debe ser distinta de la actual."})
         validate_password(attrs["password_nueva"], user)
         return attrs
-
-
-class MfaCodigoSerializer(serializers.Serializer):
-    codigo = serializers.RegexField(r"^\d{6}$", error_messages={"invalid": "El código tiene 6 dígitos."})
 
 
 class PorteroSerializer(serializers.ModelSerializer):

@@ -97,7 +97,7 @@ function Contenido() {
   }
 
   if (!usuario) return <LoginPage />;
-  // Contraseña temporal o admin sin doble verificación: primero eso, después el panel.
+  // Contraseña temporal (llegó por correo): primero crear una propia, después el panel.
   if (faltaSeguridad(usuario)) return <PasosSeguridad />;
   if (usuario.rol === "PORTERO") return <Suspense fallback={<p>Cargando recepción…</p>}><Recepcion /></Suspense>;
   if (pathname === "/recepcion") return <main style={{ padding: 40 }}><h1>Recepción virtual</h1><p>Esta pantalla requiere una cuenta de portería.</p><button onClick={cerrarSesion}>Cambiar de cuenta</button></main>;

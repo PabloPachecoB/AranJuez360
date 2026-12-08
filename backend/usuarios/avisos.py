@@ -77,12 +77,6 @@ def password_cambiada(usuario: Usuario, request=None):
     _enviar([usuario], "Tu contraseña cambió", [f"La contraseña de tu cuenta se cambió el {_cuando()}."] + _desde(request))
 
 
-def mfa_activada(usuario: Usuario, request=None):
-    _enviar([usuario], "Activaste la doble verificación",
-            [f"Desde el {_cuando()} tu cuenta pide el código de tu app de autenticación para entrar.",
-             "Guarda tus códigos de respaldo en un lugar seguro."] + _desde(request))
-
-
 def inicio_admin(usuario: Usuario, request=None):
     _enviar([usuario], "Nuevo inicio de sesión en el panel",
             [f"Se inició sesión con tu cuenta de administración el {_cuando()}."] + _desde(request))

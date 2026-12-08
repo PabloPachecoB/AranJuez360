@@ -16,7 +16,5 @@ urlpatterns = [
     path("auth/yo/", views.yo, name="yo"),
     path("auth/procedencias/", views.procedencias, name="procedencias"),
     path("auth/cambiar-password/", views.cambiar_password, name="cambiar-password"),
-    path("auth/mfa/iniciar/", views.mfa_iniciar, name="mfa-iniciar"),
-    path("auth/mfa/activar/", views.mfa_activar, name="mfa-activar"),
     path("auth/eliminar-cuenta/", views.eliminar_cuenta, name="eliminar-cuenta"),
 ] + router.urls

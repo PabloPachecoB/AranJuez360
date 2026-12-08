@@ -80,17 +80,14 @@ def _enviar(usuario: Usuario, codigo: str, proposito: str):
 @transaction.atomic
 def emitir_codigo(usuario: Usuario, proposito: str) -> CodigoVerificacion:
     usuario.codigos.filter(proposito=proposito, usado=False).update(usado=True)
-    app = proposito == CodigoVerificacion.Proposito.MFA_APP
-    # Con app (TOTP) no se manda nada: el código lo genera el celular de la persona.
-    codigo = "" if app else f"{secrets.randbelow(1_000_000):06d}"
+    codigo = f"{secrets.randbelow(1_000_000):06d}"
     registro = CodigoVerificacion.objects.create(
         usuario=usuario,
         proposito=proposito,
-        codigo_hash="" if app else _hash(codigo),
+        codigo_hash=_hash(codigo),
         expira_en=timezone.now() + timedelta(minutes=settings.CODIGO_VERIFICACION_MINUTOS),
     )
-    if not app:
-        _enviar(usuario, codigo, proposito)
+    _enviar(usuario, codigo, proposito)
     return registro
 
 
@@ -109,9 +106,7 @@ def _pendiente(desafio) -> CodigoVerificacion:
 @transaction.atomic
 def reenviar_codigo(desafio) -> CodigoVerificacion:
     registro = _pendiente(desafio)
-    if registro.proposito == CodigoVerificacion.Proposito.MFA_APP:
-        raise CodigoError("Abre tu app de autenticación: ahí está tu código.")
-    espera =(registro.creado_en + timedelta(seconds=REENVIO_ESPERA_SEGUNDOS)) - timezone.now()
+    espera = (registro.creado_en + timedelta(seconds=REENVIO_ESPERA_SEGUNDOS)) - timezone.now()
     if espera.total_seconds() > 0:
         raise CodigoError(f"Espera {int(espera.total_seconds()) + 1} segundos para pedir otro código.")
     return emitir_codigo(registro.usuario, registro.proposito)
@@ -127,16 +122,7 @@ def verificar_codigo(desafio, codigo: str) -> Usuario:
             registro.save(update_fields=["usado"])
             raise CodigoError("El código venció. Solicita uno nuevo.")
 
-        if registro.proposito == CodigoVerificacion.Proposito.MFA_APP:
-            from . import mfa
-
-            try:
-                correcto = mfa.verificar(registro.usuario, codigo)
-            except mfa.MfaError as exc:
-                raise CodigoError(str(exc)) from exc
-        else:
-            correcto = hmac.compare_digest(registro.codigo_hash, _hash(codigo))
-        if not correcto:
+        if not hmac.compare_digest(registro.codigo_hash, _hash(codigo)):
             registro.intentos += 1
             agotado = registro.intentos >= settings.CODIGO_VERIFICACION_INTENTOS
             registro.usado = agotado
