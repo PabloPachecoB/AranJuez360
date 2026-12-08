@@ -15,7 +15,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from sorteo.red import LimiteSorteo
 
 from . import eliminar_cuenta as borrar_cuenta
-from . import services, verificacion
+from . import avisos, mfa, services, verificacion
 from .models import CodigoVerificacion, Usuario
 from .permissions import EsAdmin
 from .serializers import (
@@ -23,6 +23,7 @@ from .serializers import (
     CambiarPasswordSerializer,
     DesafioSerializer,
     LoginSerializer,
+    MfaCodigoSerializer,
     VerificarCodigoSerializer,
     PorteroSerializer,
     UsuarioAdminSerializer,
@@ -76,6 +77,10 @@ def login(request):
     )
     if user is None:
         raise ValidationError({"detail": "Correo o contraseña incorrectos."})
+    if user.mfa_activo:
+        # Doble verificación con app: el código lo genera el celular; no se manda correo.
+        codigo = verificacion.emitir_codigo(user, CodigoVerificacion.Proposito.MFA_APP)
+        return Response(_paso_codigo(codigo, "codigo_app"))
     if user.email_verificado:
         codigo = verificacion.emitir_codigo(user, CodigoVerificacion.Proposito.LOGIN)
         return Response(_paso_codigo(codigo, "codigo_login"))
@@ -96,6 +101,8 @@ def verificar_codigo(request):
     refresh = RefreshToken.for_user(user)
     user.last_login = timezone.now()
     user.save(update_fields=["last_login"])
+    if user.rol == Usuario.Rol.ADMIN:
+        avisos.inicio_admin(user, request)
     return Response({
         "access": str(refresh.access_token),
         "refresh": str(refresh),
@@ -179,7 +186,38 @@ def cambiar_password(request):
     user.set_password(serializer.validated_data["password_nueva"])
     user.debe_cambiar_password = False
     user.save(update_fields=["password", "debe_cambiar_password"])
-    return Response({"status": "ok"})
+    avisos.password_cambiada(user, request)
+    return Response({"status": "ok", "usuario": UsuarioSerializer(user).data})
+
+
+def _mfa_error(fn, *args):
+    try:
+        return fn(*args)
+    except mfa.MfaError as exc:
+        raise ValidationError({"detail": str(exc)})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mfa_iniciar(request):
+    """Genera el secreto para la app de autenticación y devuelve el enlace del QR (aún sin activar)."""
+    return Response(_mfa_error(mfa.iniciar, request.user))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@throttle_classes([LimiteSorteo])
+def mfa_activar(request):
+    """Confirma el primer código de la app. Devuelve los códigos de respaldo (se muestran una sola vez)."""
+    entrada = MfaCodigoSerializer(data=request.data)
+    entrada.is_valid(raise_exception=True)
+    codigos = _mfa_error(mfa.activar, request.user, entrada.validated_data["codigo"])
+    request.user.refresh_from_db()
+    avisos.mfa_activada(request.user, request)
+    return Response({"codigos_respaldo": codigos, "usuario": UsuarioSerializer(request.user).data})
+
+
+mfa_activar.cls.throttle_scope = "auth"
 
 
 class PorteroAdminViewSet(

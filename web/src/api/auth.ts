@@ -12,9 +12,15 @@ export interface Usuario {
   empresa: number | null;
   empresa_nombre: string | null;
   puntos_saldo: number;
+  // Primer ingreso con contraseña temporal: el panel obliga a cambiarla.
+  debe_cambiar_password?: boolean;
+  // Doble verificación con app (obligatoria para ADMIN).
+  mfa_activo?: boolean;
+  mfa_requerido?: boolean;
 }
 
 interface LoginResponse {
+  // "codigo_login" / "verificar_correo": código por correo. "codigo_app": código de la app de autenticación.
   paso: string;
   desafio: string;
   email: string;
@@ -80,6 +86,27 @@ export async function verificarCodigo(desafio: string, codigo: string) {
 
 export function obtenerYo() {
   return api<Usuario>("/auth/yo/");
+}
+
+export async function cambiarPassword(passwordActual: string, passwordNueva: string) {
+  const data = await api<{ usuario: Usuario }>("/auth/cambiar-password/", {
+    method: "POST",
+    body: { password_actual: passwordActual, password_nueva: passwordNueva },
+  });
+  return data.usuario;
+}
+
+// Doble verificación con app: 1) el backend crea el secreto y devuelve el enlace del QR;
+// 2) la persona escribe el primer código de su app y recibe sus códigos de respaldo (una sola vez).
+export function iniciarMfa() {
+  return api<{ secreto: string; uri: string }>("/auth/mfa/iniciar/", { method: "POST" });
+}
+
+export function activarMfa(codigo: string) {
+  return api<{ codigos_respaldo: string[]; usuario: Usuario }>("/auth/mfa/activar/", {
+    method: "POST",
+    body: { codigo },
+  });
 }
 
 export function cerrarSesion() {

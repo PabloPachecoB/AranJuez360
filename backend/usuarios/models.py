@@ -90,6 +90,15 @@ class Usuario(AbstractUser):
     puntos_saldo = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     # Las cuentas creadas por el admin reciben una contraseña temporal por correo.
     debe_cambiar_password = models.BooleanField(default=False)
+    # Doble verificación con app (TOTP). Obligatoria para ADMIN; el secreto va cifrado (ver usuarios/mfa.py).
+    mfa_activo = models.BooleanField(default=False)
+    mfa_secreto = models.TextField(blank=True, default="")
+    mfa_ultimo_paso = models.BigIntegerField(null=True, blank=True)
+
+    @property
+    def mfa_requerido(self) -> bool:
+        """El panel obliga a configurar la app antes de entrar."""
+        return self.rol == self.Rol.ADMIN and not self.mfa_activo
 
     @property
     def edad(self):
@@ -123,6 +132,7 @@ class CodigoVerificacion(models.Model):
     class Proposito(models.TextChoices):
         VERIFICAR_EMAIL = "VERIFICAR_EMAIL", "Verificar correo"
         LOGIN = "LOGIN", "Inicio de sesión"
+        MFA_APP = "MFA_APP", "Inicio de sesión con app"
 
     desafio = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="codigos")
@@ -135,3 +145,12 @@ class CodigoVerificacion(models.Model):
 
     class Meta:
         ordering = ["-creado_en"]
+
+
+class CodigoRespaldoMfa(models.Model):
+    """Código de un solo uso para entrar si se perdió el celular. Solo se guarda su HMAC."""
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="codigos_respaldo")
+    codigo_hash = models.CharField(max_length=64)
+    usado_en = models.DateTimeField(null=True, blank=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
