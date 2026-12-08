@@ -88,6 +88,12 @@ El pase de Wallet ya no se «reintenta» desde la caja: se actualiza solo en seg
 Rama: `feature/fidelizacion-frontend`. Depende del contrato de T1 (pueden avanzar en paralelo con datos simulados,
 como `web/src/fidelizacion/simulacion.ts`).
 
+**QA (Brenda, 2026-12-07):** flujo completo, errores del escáner, permisos entre locales, devolución y baja probados en
+local; todo bien salvo 6 hallazgos (foto del ticket opcional en la API, comprobante sin normalizar del todo, montos
+raros como `1e5`, historial limitado a 50, aviso del tope y texto de ejemplo). Detalle, cómo repetirlos y qué no se pudo
+probar (cámara, Google Wallet, celular real): [`docs/fidelizacion/QA_ESCANER_2026-12-07.md`](fidelizacion/QA_ESCANER_2026-12-07.md).
+Rama: `feature/brenda-45-qa-escaner`.
+
 - Escáner de QR + código manual, formulario (comprobante, monto, foto), resumen y botón aprobar/rechazar, historial
   del local.
 - Mensajes de error sin detalles internos; el negocio nunca ve correo ni celular completos del cliente.
