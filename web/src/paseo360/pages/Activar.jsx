@@ -8,6 +8,15 @@ const QUE_HARAS = {
   OFICINA: "Vas a poder presentar tu oficina, tu horario de atención, servicios y aprobar visitas.",
 };
 
+/** Guía visual; las reglas reales las valida el servidor (AUTH_PASSWORD_VALIDATORS). */
+function reglas(clave, confirmacion) {
+  return [
+    { ok: clave.length >= 8, texto: "Al menos 8 caracteres" },
+    { ok: /[a-zA-Z]/.test(clave) && /\d/.test(clave), texto: "Letras y números" },
+    { ok: clave.length > 0 && clave === confirmacion, texto: "Las dos contraseñas coinciden" },
+  ];
+}
+
 /** Enlace del correo de invitación: el invitado crea su cuenta con su propia contraseña. */
 export default function Activar() {
   const { token } = useParams();
@@ -17,6 +26,8 @@ export default function Activar() {
   const [errores, setErrores] = useState({});
   const [listo, setListo] = useState(null);
   const [enviando, setEnviando] = useState(false);
+  // En el iPhone, Safari suele llenar los campos con una «contraseña segura» sugerida: el ojito deja ver qué quedó.
+  const [verClave, setVerClave] = useState(false);
 
   useEffect(() => {
     api(`/auth/invitacion-empresa/${token}/`)
@@ -42,6 +53,8 @@ export default function Activar() {
 
   const irAlLogin = () => {
     tokens.clear(); // por si había otra sesión abierta en este navegador
+    // El login abre con el correo ya escrito (en el navegador, nunca en la URL).
+    if (listo?.email) sessionStorage.setItem("paseo:email-login", listo.email);
     window.location.href = "/";
   };
 
@@ -92,11 +105,19 @@ export default function Activar() {
             <input className="input" required value={form.last_name} onChange={set("last_name")} />
             {err("last_name")}
             <label>Crea tu contraseña</label>
-            <input className="input" type="password" required value={form.password} onChange={set("password")} autoComplete="new-password" />
+            <input className="input" type={verClave ? "text" : "password"} required value={form.password} onChange={set("password")} autoComplete="new-password" />
             {err("password")}
             <label>Repite la contraseña</label>
-            <input className="input" type="password" required value={form.password_confirmacion} onChange={set("password_confirmacion")} autoComplete="new-password" />
+            <input className="input" type={verClave ? "text" : "password"} required value={form.password_confirmacion} onChange={set("password_confirmacion")} autoComplete="new-password" />
             {err("password_confirmacion")}
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 400 }}>
+              <input type="checkbox" checked={verClave} onChange={(e) => setVerClave(e.target.checked)} /> Mostrar la contraseña
+            </label>
+            <ul className="muted" style={{ fontSize: 13, margin: "4px 0 8px", paddingLeft: 18 }}>
+              {reglas(form.password, form.password_confirmacion).map((r) => (
+                <li key={r.texto} style={{ color: r.ok ? "#2f7a1f" : undefined }}>{r.ok ? "✓" : "○"} {r.texto}</li>
+              ))}
+            </ul>
             {errores.general && !Object.keys(errores).some((k) => k !== "general") && <p className="error">{errores.general}</p>}
             <button className="btn" disabled={enviando}>{enviando ? "Creando…" : "Crear mi cuenta"}</button>
             <p className="muted" style={{ fontSize: 12 }}>Vence el {new Date(inv.expira_en).toLocaleString("es-BO")}</p>

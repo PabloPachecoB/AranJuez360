@@ -89,7 +89,8 @@ export function LoginPage() {
   const reducirMovimiento = useMenosMovimiento();
   const [paso, setPaso] = useState<Paso>("credenciales");
 
-  const [email, setEmail] = useState("");
+  // Recién activada la cuenta por invitación, el correo llega ya escrito (ver paseo360/pages/Activar.jsx).
+  const [email, setEmail] = useState(() => sessionStorage.getItem("paseo:email-login") ?? "");
   const [password, setPassword] = useState("");
   const [verClave, setVerClave] = useState(false);
 
