@@ -3,8 +3,10 @@
 import io
 import json
 import zipfile
+from datetime import timedelta
 from unittest import mock
 
+from django.utils import timezone
 from django.utils.http import http_date
 
 from fidelizacion.test_wallet_apple import config_de_prueba
@@ -148,7 +150,9 @@ class ServicioAppleTests(SorteoBase):
     # --- avisos push --------------------------------------------------------------------------
     def test_notificar_avisa_a_los_dispositivos_y_olvida_los_muertos(self):
         self.registrar_dispositivo()
-        antes = PaseWallet.objects.get(pk=self.registro.pk).actualizado_en
+        # Hora anterior fija: en Windows dos timezone.now() seguidos pueden dar el mismo valor.
+        antes = timezone.now() - timedelta(seconds=1)
+        PaseWallet.objects.filter(pk=self.registro.pk).update(actualizado_en=antes)
         _APNsFalso.muertos = {PUSH}
         pase.notificar_cambio_apple(self.cuenta)
         self.assertEqual(_APNsFalso.avisados, [PUSH])

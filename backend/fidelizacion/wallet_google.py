@@ -265,7 +265,8 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
         objeto["accountName"] = nombre
     if cfg.banner_base_url:
         # Banner de progreso propio de este cliente; reemplaza al banner fijo de la clase.
-        token = firmar_banner(estado.puntos, estado.faltan_bs, estado.participaciones, estado.fecha_sorteo)
+        token = firmar_banner(estado.puntos, estado.faltan_bs, estado.participaciones, estado.fecha_sorteo,
+                              estado.bs_por_punto)
         objeto["heroImage"] = _imagen(f"{cfg.banner_base_url}/{token}.png",
                                       f"{estado.puntos} puntos acumulados, te faltan Bs {estado.faltan_bs}")
     return objeto

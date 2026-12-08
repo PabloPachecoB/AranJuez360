@@ -24,9 +24,9 @@ LIMITE_POR_MINUTO = getattr(settings, "WALLET_BANNER_POR_MINUTO", 120)
 
 
 @lru_cache(maxsize=1024)
-def _banner_png(puntos: int, faltan_bs: int, participaciones: int, fecha_sorteo: str) -> bytes:
-    return generar_banner(puntos=puntos, faltan_bs=faltan_bs, participaciones=participaciones,
-                          fecha_sorteo=fecha_sorteo)
+def _banner_png(puntos: int, faltan_bs: int, participaciones: int, fecha_sorteo: str, bs_por_punto: str) -> bytes:
+    return generar_banner(puntos=puntos, faltan_bs=faltan_bs, monto_por_punto=bs_por_punto,
+                          participaciones=participaciones, fecha_sorteo=fecha_sorteo)
 
 
 def _dentro_del_limite(request) -> bool:

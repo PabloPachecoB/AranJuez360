@@ -274,6 +274,25 @@ class BannerProgresoTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             generar_banner(1, 10, monto_por_punto=0)
 
+    def test_usa_el_valor_por_punto_de_la_campania(self):
+        from .wallet_banner import _bs, generar_banner
+        for monto in ("150", "150,50", "1000"):
+            with self.subTest(monto=monto):
+                self.assertTrue(generar_banner(2, 40, monto_por_punto=monto).startswith(b"\x89PNG"))
+        from decimal import Decimal
+        self.assertEqual((_bs(Decimal("150")), _bs(Decimal("150.5"))), ("150", "150,50"))
+
+    def test_el_texto_del_banner_usa_la_campania(self):
+        from unittest import mock
+
+        from . import wallet_banner
+        with mock.patch.object(wallet_banner, "_texto", wraps=wallet_banner._texto) as texto:
+            wallet_banner.generar_banner(1, 50, monto_por_punto="150")
+        escritos = [c.args[2] for c in texto.call_args_list]
+        self.assertIn("Bs 100 / 150", escritos)
+        self.assertIn("Bs 50", escritos)
+        self.assertFalse(any("/ 200" in t for t in escritos))
+
 
 class BannerPorClienteTests(SimpleTestCase):
     """El pase de cada cliente lleva su banner de progreso servido por el backend."""
@@ -318,6 +337,25 @@ class BannerPorClienteTests(SimpleTestCase):
         r = self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{token}.png")
         self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
         self.assertTrue(r.content.startswith(b"\x89PNG"))
+
+    def test_el_pase_firma_el_valor_por_punto_de_la_campania(self):
+        from dataclasses import replace
+
+        from .wallet_banner import leer_banner
+        cfg = cargar_config({**self.entorno, "GOOGLE_WALLET_BANNER_BASE_URL": self.BASE})
+        url = objeto_lealtad(cfg, replace(ESTADO, bs_por_punto="150,50"))["heroImage"]["sourceUri"]["uri"]
+        token = url.rsplit("/", 1)[1].removesuffix(".png")
+        self.assertEqual(leer_banner(token)["bs_por_punto"], "150,50")
+        r = self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{token}.png")
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
+
+    def test_banners_ya_publicados_siguen_funcionando(self):
+        from django.core import signing
+
+        from .wallet_banner import _SAL_BANNER, leer_banner
+        viejo = signing.dumps({"p": 6, "f": 70, "pa": 6, "s": "20 dic"}, salt=_SAL_BANNER, compress=True)
+        self.assertEqual(leer_banner(viejo)["bs_por_punto"], "200")
+        self.assertEqual(self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{viejo}.png").status_code, 200)
 
     def test_vista_rechaza_token_alterado(self):
         from .wallet_banner import firmar_banner

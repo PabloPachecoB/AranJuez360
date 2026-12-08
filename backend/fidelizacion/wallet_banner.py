@@ -8,6 +8,7 @@ ni locales. Tamaño recomendado por Google para el banner: 1032×336.
 from __future__ import annotations
 
 from functools import lru_cache
+from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from pathlib import Path
 
@@ -36,12 +37,26 @@ def _texto(d: ImageDraw.ImageDraw, xy, texto: str, tam: int, color, ancla="la", 
     d.text(xy, texto, font=_fuente(tam, negrita), fill=color, anchor=ancla)
 
 
-def generar_banner(puntos: int, faltan_bs: int, monto_por_punto: int = 200, participaciones: int | None = None,
+def _monto(valor) -> Decimal:
+    """«200», «150,50», 150.5 o Decimal → Decimal (el valor por punto viene de la campaña)."""
+    try:
+        return Decimal(str(valor).replace(",", "."))
+    except InvalidOperation as exc:
+        raise ValueError(f"Monto inválido: {valor!r}") from exc
+
+
+def _bs(valor: Decimal) -> str:
+    """Bs sin decimales si es entero (200), con coma si no (150,50)."""
+    return str(int(valor)) if valor == valor.to_integral_value() else f"{valor:.2f}".replace(".", ",")
+
+
+def generar_banner(puntos: int, faltan_bs: int, monto_por_punto="200", participaciones: int | None = None,
                    fecha_sorteo: str = "") -> bytes:
-    """PNG con los puntos acumulados y la barra hacia el siguiente punto."""
+    """PNG con los puntos acumulados y la barra hacia el siguiente punto (con el Bs por punto de la campaña)."""
+    monto_por_punto = _monto(monto_por_punto)
     if monto_por_punto <= 0:
         raise ValueError("monto_por_punto debe ser mayor que 0.")
-    faltan = max(0, min(int(faltan_bs), monto_por_punto))
+    faltan = max(Decimal(0), min(_monto(faltan_bs), monto_por_punto))
     avance = monto_por_punto - faltan
     participaciones = puntos if participaciones is None else participaciones
 
@@ -66,10 +81,10 @@ def generar_banner(puntos: int, faltan_bs: int, monto_por_punto: int = 200, part
     # Derecha: barra hacia el siguiente punto.
     x0, x1 = 424, ANCHO - 56
     _texto(d, (x0, 66), f"Hacia tu punto {puntos + 1}", 30, GRIS)
-    _texto(d, (x1, 66), f"Bs {avance} / {monto_por_punto}", 30, BLANCO, ancla="ra")
+    _texto(d, (x1, 66), f"Bs {_bs(avance)} / {_bs(monto_por_punto)}", 30, BLANCO, ancla="ra")
     y0, alto_barra = 126, 40
     d.rounded_rectangle([x0, y0, x1, y0 + alto_barra], radius=alto_barra // 2, fill=PISTA)
-    lleno = x0 + round((x1 - x0) * avance / monto_por_punto)
+    lleno = x0 + round((x1 - x0) * float(avance / monto_por_punto))
     if avance > 0:
         d.rounded_rectangle([x0, y0, max(lleno, x0 + alto_barra), y0 + alto_barra],
                             radius=alto_barra // 2, fill=DORADO)
@@ -81,7 +96,7 @@ def generar_banner(puntos: int, faltan_bs: int, monto_por_punto: int = 200, part
     if faltan:
         _texto(d, (x0, 200), "Te faltan ", 34, BLANCO)
         ancho = d.textlength("Te faltan ", font=_fuente(34))
-        _texto(d, (x0 + ancho, 200), f"Bs {faltan}", 34, DORADO, negrita=True)
+        _texto(d, (x0 + ancho, 200), f"Bs {_bs(faltan)}", 34, DORADO, negrita=True)
     else:
         _texto(d, (x0, 200), "¡Punto completo!", 34, DORADO, negrita=True)
 
@@ -106,13 +121,21 @@ from django.core import signing  # noqa: E402
 _SAL_BANNER = "fidelizacion.wallet-banner"
 
 
-def firmar_banner(puntos: int, faltan_bs: int, participaciones: int, fecha_sorteo: str = "") -> str:
-    datos = {"p": int(puntos), "f": int(faltan_bs), "pa": int(participaciones), "s": fecha_sorteo}
+def firmar_banner(puntos: int, faltan_bs: int, participaciones: int, fecha_sorteo: str = "",
+                  bs_por_punto: str = "200") -> str:
+    datos = {"p": int(puntos), "f": int(faltan_bs), "pa": int(participaciones), "s": fecha_sorteo,
+             "b": str(bs_por_punto)}
     return signing.dumps(datos, salt=_SAL_BANNER, compress=True)
 
 
 def leer_banner(token: str) -> dict:
-    """Devuelve los argumentos de generar_banner; lanza signing.BadSignature si fue alterado."""
+    """Devuelve los argumentos de generar_banner; lanza signing.BadSignature si fue alterado.
+
+    Los banners firmados antes de llevar el valor por punto («b») eran de Bs 200: siguen funcionando.
+    """
     d = signing.loads(token, salt=_SAL_BANNER)
+    bs_por_punto = str(d.get("b", "200"))
+    if _monto(bs_por_punto) <= 0:
+        raise ValueError("bs_por_punto inválido")
     return {"puntos": int(d["p"]), "faltan_bs": int(d["f"]), "participaciones": int(d["pa"]),
-            "fecha_sorteo": str(d.get("s", ""))}
+            "fecha_sorteo": str(d.get("s", "")), "bs_por_punto": bs_por_punto}
