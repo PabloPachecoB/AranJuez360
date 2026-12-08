@@ -18,6 +18,7 @@ interface Fila {
   sincronizado_en: string | null
   intentos: number
   error: string
+  proximo_intento: string | null
 }
 
 type Conteo = Record<'pendiente' | 'sincronizado' | 'error' | 'sin_emitir', number>
@@ -175,6 +176,12 @@ export default function PasesWalletPage() {
                     <td className={td}>
                       <span className={`rounded-full px-2.5 py-1 font-label-sm text-label-sm ${COLOR[f.estado]}`}>{TEXTO[f.estado]}</span>
                       {f.error && <span className="mt-1 block max-w-xs font-body-sm text-body-sm text-error">{f.error}</span>}
+                      {f.proximo_intento && (
+                        <span className="mt-1 block font-body-sm text-body-sm text-on-surface-variant">
+                          Google pidió esperar: se reintenta solo a las{' '}
+                          {new Date(f.proximo_intento).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      )}
                     </td>
                     <td className={`${td} font-body-sm text-body-sm text-on-surface-variant`}>
                       {f.sincronizado_en ? new Date(f.sincronizado_en).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' }) : '—'}

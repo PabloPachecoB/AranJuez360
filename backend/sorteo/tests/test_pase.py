@@ -41,7 +41,7 @@ class _ClienteFalso:
 
     def publicar_pase(self, estado):
         if _ClienteFalso.fallar:
-            raise WalletErrorAPI("Google rechazó el pase (400)")
+            raise WalletErrorAPI("Google rechazó el pase (400)", estado=400)
         self.pases.append(estado)
         _ClienteFalso.publicados.append(estado)
 
@@ -129,7 +129,9 @@ class PaseGoogleTests(SorteoBase):
             respuesta = self.google()
         self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (503, "wallet_error"))
         registro = PaseWallet.objects.get()
-        self.assertEqual(registro.estado_sync, PaseWallet.Sync.ERROR)
+        # Un corte de red es pasajero: el pase sigue en la cola y el trabajador lo reintenta solo.
+        self.assertEqual(registro.estado_sync, PaseWallet.Sync.PENDIENTE)
+        self.assertIsNotNone(registro.proximo_intento)
         self.assertEqual(_ClienteFalso.publicados, [])
 
         self.assertEqual(self.google().status_code, 200)

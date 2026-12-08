@@ -9,10 +9,13 @@ import json
 import logging
 import os
 import threading
+import time
+from datetime import timedelta
 from decimal import ROUND_CEILING, Decimal
 
 from django.conf import settings
 from django.core import signing
+from django.db.models import Q
 from django.utils import timezone
 from requests import RequestException
 
@@ -42,6 +45,28 @@ PLAZO_PETICION_SEGUNDOS = 12
 REINTENTOS_EN_PETICION = 2
 ESPERA_MAX_EN_PETICION = 3.0
 TIMEOUT_EN_PETICION = 8.0
+
+# Cola del trabajador ante fallos pasajeros de Google (429, 5xx, red): el pase sigue PENDIENTE y espera
+# cada vez más (30 s, 1 min, 2 min… hasta 1 h). Recién al fallar FALLOS_PASAJEROS_MAX veces seguidas queda
+# en ERROR. Un 429 además frena toda la tanda: Google está pidiendo bajar el ritmo a todos.
+FALLOS_PASAJEROS_MAX = 8
+ESPERA_COLA_BASE_SEGUNDOS = 30
+ESPERA_COLA_MAX_SEGUNDOS = 3600
+PAUSA_POR_LIMITE_MAX_SEGUNDOS = 300
+
+
+class GoogleSaturado(Exception):
+    """Google respondió 429: el trabajador debe pausar toda la cola `espera` segundos."""
+
+    def __init__(self, espera: float):
+        super().__init__(f"Google Wallet pidió esperar {espera:.0f} s")
+        self.espera = espera
+
+
+def _espera_cola(fallos: int, pedido: float | None) -> float:
+    exponencial = min(ESPERA_COLA_BASE_SEGUNDOS * 2 ** max(fallos - 1, 0), ESPERA_COLA_MAX_SEGUNDOS)
+    return max(exponencial, min(pedido or 0, ESPERA_COLA_MAX_SEGUNDOS))
+
 
 # Un cliente por hilo (reutiliza el token de Google y las conexiones) y la huella de las
 # clases ya publicadas por este proceso: la clase se publica una vez, no una por usuario.
@@ -156,20 +181,37 @@ def publicar_google(cuenta: CuentaFidelizacion, entre_sorteos: bool = False) -> 
             _asegurar_clase(cliente, cfg)
             cliente.publicar_pase(estado)
     except (WalletErrorAPI, RequestException, ValueError) as exc:
-        pase.estado_sync = PaseWallet.Sync.ERROR
-        pase.ultimo_error = "Error de conexión con Google Wallet." if isinstance(exc, RequestException) else str(exc)[:300]
-        pase.intentos += 1
-        pase.save(update_fields=["estado_sync", "ultimo_error", "intentos"])
-        services._auditar(cuenta, EventoAuditoria.Tipo.WALLET_ERROR, detalle=pase.ultimo_error)
+        _registrar_fallo(pase, cuenta, exc)
         raise SorteoError("wallet_error", "No pudimos preparar tu tarjeta. Prueba de nuevo.", 503) from exc
 
     pase.estado_sync = PaseWallet.Sync.SINCRONIZADO
     pase.sincronizado_en = timezone.now()
     pase.ultimo_error = ""
     pase.intentos += 1
-    pase.save(update_fields=["estado_sync", "sincronizado_en", "ultimo_error", "intentos"])
+    pase.fallos_seguidos = 0
+    pase.proximo_intento = None
+    pase.save(update_fields=["estado_sync", "sincronizado_en", "ultimo_error", "intentos", "fallos_seguidos",
+                             "proximo_intento"])
     services._auditar(cuenta, EventoAuditoria.Tipo.WALLET_PUBLICADO, detalle=pase.pase_id)
     return pase, enlace_guardar_existente(cfg, pase.pase_id)
+
+
+def _registrar_fallo(pase: PaseWallet, cuenta: CuentaFidelizacion, exc: Exception) -> None:
+    """Fallo pasajero: el pase sigue en la cola con espera creciente. Permanente (o demasiados): ERROR."""
+    pasajero = isinstance(exc, RequestException) or (isinstance(exc, WalletErrorAPI) and exc.transitorio)
+    pase.ultimo_error = "Error de conexión con Google Wallet." if isinstance(exc, RequestException) else str(exc)[:300]
+    pase.intentos += 1
+    pase.fallos_seguidos += 1
+    if pasajero and pase.fallos_seguidos < FALLOS_PASAJEROS_MAX:
+        pase.estado_sync = PaseWallet.Sync.PENDIENTE
+        espera = _espera_cola(pase.fallos_seguidos, getattr(exc, "reintentar_en", None))
+        pase.proximo_intento = timezone.now() + timedelta(seconds=espera)
+    else:
+        pase.estado_sync = PaseWallet.Sync.ERROR
+        pase.proximo_intento = None
+        # Solo el fallo definitivo va a la auditoría: un pico de 429 no debe llenarla de millones de filas.
+        services._auditar(cuenta, EventoAuditoria.Tipo.WALLET_ERROR, detalle=pase.ultimo_error)
+    pase.save(update_fields=["estado_sync", "ultimo_error", "intentos", "fallos_seguidos", "proximo_intento"])
 
 
 # --- Apple Wallet -----------------------------------------------------------------------------
@@ -313,23 +355,35 @@ def marcar_pases_pendientes() -> int:
             .update(estado_sync=PaseWallet.Sync.PENDIENTE))
 
 
-def procesar_pendientes(lote: int = 100) -> int:
-    """Actualiza hasta `lote` pases PENDIENTE (Google: se vuelve a publicar; Apple: aviso al iPhone).
+def procesar_pendientes(lote: int = 100, por_segundo: float = 0) -> int:
+    """Actualiza hasta `lote` pases PENDIENTE cuyo turno ya llegó (Google: se publica; Apple: aviso al iPhone).
 
-    Un fallo deja el pase en ERROR con el motivo (sin reintentar en bucle); devuelve cuántos procesó.
+    - `por_segundo` (> 0) limita el ritmo de llamadas a Google, para no pasar su cuota.
+    - Fallo pasajero: el pase vuelve a la cola con espera (ver _registrar_fallo); permanente: ERROR.
+    - Si Google responde 429, corta la tanda y lanza GoogleSaturado para que el trabajador pause.
+    Devuelve cuántos procesó.
     """
-    pases = list(PaseWallet.objects.filter(estado_sync=PaseWallet.Sync.PENDIENTE)
+    turno = Q(proximo_intento__isnull=True) | Q(proximo_intento__lte=timezone.now())
+    pases = list(PaseWallet.objects.filter(turno, estado_sync=PaseWallet.Sync.PENDIENTE)
                  .select_related("cuenta").order_by("pk")[:lote])
+    intervalo = 1 / por_segundo if por_segundo > 0 else 0
     for pase in pases:
         if pase.plataforma == PaseWallet.Plataforma.APPLE:
             notificar_cambio_apple(pase.cuenta)  # marca actualizado_en: el iPhone baja el pase nuevo
             PaseWallet.objects.filter(pk=pase.pk).update(
                 estado_sync=PaseWallet.Sync.SINCRONIZADO, sincronizado_en=timezone.now(), ultimo_error="")
             continue
+        inicio = time.monotonic()
         try:
             publicar_google(pase.cuenta, entre_sorteos=True)
         except SorteoError as exc:
-            # publicar_google ya deja ERROR si falló Google; si faltó configuración o campaña, lo hace aquí.
-            PaseWallet.objects.filter(pk=pase.pk, estado_sync=PaseWallet.Sync.PENDIENTE).update(
-                estado_sync=PaseWallet.Sync.ERROR, ultimo_error=exc.mensaje[:300])
+            causa = exc.__cause__
+            if isinstance(causa, WalletErrorAPI) and causa.limite_de_google:
+                raise GoogleSaturado(_espera_cola(1, causa.reintentar_en)) from exc
+            if not isinstance(causa, (WalletErrorAPI, RequestException, ValueError)):
+                # Faltó configuración o campaña (publicar_google no llegó a Google): no se arregla esperando.
+                PaseWallet.objects.filter(pk=pase.pk, estado_sync=PaseWallet.Sync.PENDIENTE).update(
+                    estado_sync=PaseWallet.Sync.ERROR, ultimo_error=exc.mensaje[:300], proximo_intento=None)
+        if intervalo:
+            time.sleep(max(0.0, intervalo - (time.monotonic() - inicio)))
     return len(pases)

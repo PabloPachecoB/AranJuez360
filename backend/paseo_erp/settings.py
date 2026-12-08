@@ -139,6 +139,9 @@ MEDIA_ROOT = BASE_DIR / "mediafiles"
 # Fotos de comprobantes del sorteo: fuera de MEDIA_ROOT (que se sirve en público). Solo se leen por la API,
 # con permiso (admin o el local de la compra). En el VPS van al volumen `datos` (deploy/docker-compose.yml).
 SORTEO_COMPROBANTES_DIR = env("SORTEO_COMPROBANTES_DIR", default=str(BASE_DIR / "privado" / "comprobantes"))
+# Ritmo máximo del trabajador `sincronizar_pases` hacia Google Wallet (pases por segundo; 0 = sin tope).
+# Si Google responde 429 igual, la cola se pausa sola; bajar este valor si pasa seguido.
+WALLET_GOOGLE_POR_SEGUNDO = env.float("WALLET_GOOGLE_POR_SEGUNDO", default=10.0)
 # Windows no siempre registra .webp (los logos de paseoaranjuez.com): sin esto se sirven como octet-stream.
 mimetypes.add_type("image/webp", ".webp")
 

@@ -40,6 +40,9 @@ def listar(estado: str = "", plataforma: str = "", q: str = "", pagina: int = 1)
             "intentos": p.intentos,
             # El error que respondió Google/Apple, recortado: sirve para saber si es un dato o una caída de ellos.
             "error": p.ultimo_error[:160] if p.estado_sync == PaseWallet.Sync.ERROR else "",
+            # En cola tras un fallo pasajero de Google: a qué hora se reintenta solo.
+            "proximo_intento": (p.proximo_intento.isoformat()
+                                if p.estado_sync == PaseWallet.Sync.PENDIENTE and p.proximo_intento else None),
         } for p in filas],
     }
 
@@ -50,6 +53,7 @@ def reintentar(pase_id: int) -> str:
     if pase is None:
         raise SorteoError("pase_no_existe", "No se encontró ese pase.", 404)
     if pase.estado_sync == PaseWallet.Sync.ERROR:
-        PaseWallet.objects.filter(pk=pase.pk).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+        PaseWallet.objects.filter(pk=pase.pk).update(estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0,
+                                                     proximo_intento=None)
         return PaseWallet.Sync.PENDIENTE
     return pase.estado_sync

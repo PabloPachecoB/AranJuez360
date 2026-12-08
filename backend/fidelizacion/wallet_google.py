@@ -60,7 +60,34 @@ class WalletNoConfigurado(RuntimeError):
 
 
 class WalletErrorAPI(RuntimeError):
-    """Google Wallet respondió con un error."""
+    """Google Wallet respondió con un error.
+
+    `estado` es el código HTTP (None si no hubo respuesta: red o plazo agotado). Un error *transitorio*
+    (429, 5xx, red) se arregla esperando: el trabajador deja el pase en la cola en vez de darlo por fallido.
+    `reintentar_en` son los segundos que Google pidió esperar (Retry-After), si los dijo.
+    """
+
+    def __init__(self, mensaje: str, *, estado: int | None = None, reintentar_en: float | None = None):
+        super().__init__(mensaje)
+        self.estado = estado
+        self.reintentar_en = reintentar_en
+
+    @property
+    def transitorio(self) -> bool:
+        return self.estado is None or self.estado in ESTADOS_REINTENTABLES
+
+    @property
+    def limite_de_google(self) -> bool:
+        """Google dijo «demasiadas solicitudes»: hay que bajar el ritmo de todos, no solo de este pase."""
+        return self.estado == 429
+
+
+def _retry_after(respuesta) -> float | None:
+    valor = respuesta.headers.get("Retry-After") if respuesta is not None else None
+    try:
+        return float(valor) if valor else None
+    except ValueError:
+        return None  # también puede venir como fecha HTTP
 
 
 @dataclass(frozen=True)
@@ -362,7 +389,8 @@ class ClienteWallet:
             r = self._solicitar("POST", URL_TOKEN, data={
                 "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": asercion})
             if r.status_code != 200:
-                raise WalletErrorAPI(f"No se obtuvo el token de Google ({r.status_code}).")
+                raise WalletErrorAPI(f"No se obtuvo el token de Google ({r.status_code}).",
+                                     estado=r.status_code, reintentar_en=_retry_after(r))
             datos = r.json()
             self._token = datos["access_token"]
             self._vence = time.time() + int(datos.get("expires_in", 3600))
@@ -377,7 +405,8 @@ class ClienteWallet:
         elif r.status_code == 200:
             r = self._solicitar("PUT", f"{url}/{cuerpo['id']}", json=cuerpo, headers=self._cabeceras())
         if r.status_code not in (200, 201):
-            raise WalletErrorAPI(f"Google Wallet rechazó {recurso} ({r.status_code}): {r.text[:300]}")
+            raise WalletErrorAPI(f"Google Wallet rechazó {recurso} ({r.status_code}): {r.text[:300]}",
+                                 estado=r.status_code, reintentar_en=_retry_after(r))
         return r.json()
 
     def publicar_clase(self) -> dict:

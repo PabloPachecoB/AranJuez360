@@ -11,6 +11,7 @@ Uso:
 import logging
 import time
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
@@ -27,14 +28,18 @@ class Command(BaseCommand):
         parser.add_argument("--continuo", action="store_true", help="No termina: revisa cada --pausa segundos.")
         parser.add_argument("--pausa", type=int, default=30, help="Segundos entre revisiones (con --continuo).")
         parser.add_argument("--lote", type=int, default=100, help="Pases por tanda.")
+        parser.add_argument("--por-segundo", type=float, default=None,
+                            help="Tope de pases a Google por segundo (por defecto WALLET_GOOGLE_POR_SEGUNDO).")
         parser.add_argument("--reintentar-errores", action="store_true",
                             help="Antes de empezar, marca como pendientes los pases en ERROR.")
 
-    def handle(self, *args, continuo=False, pausa=30, lote=100, reintentar_errores=False, **opciones):
+    def handle(self, *args, continuo=False, pausa=30, lote=100, reintentar_errores=False, por_segundo=None,
+               **opciones):
         lote, pausa = max(1, lote), max(5, pausa)
+        self.por_segundo = settings.WALLET_GOOGLE_POR_SEGUNDO if por_segundo is None else max(0.0, por_segundo)
         if reintentar_errores:
             n = PaseWallet.objects.filter(estado_sync=PaseWallet.Sync.ERROR).update(
-                estado_sync=PaseWallet.Sync.PENDIENTE)
+                estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0, proximo_intento=None)
             self.stdout.write(f"{n} pase(s) con error vuelven a la cola.")
         while True:
             total = self._vaciar_cola(lote)
@@ -57,7 +62,14 @@ class Command(BaseCommand):
         total = 0
         while True:
             try:
-                hechos = pase.procesar_pendientes(lote)
+                hechos = pase.procesar_pendientes(lote, self.por_segundo)
+            except pase.GoogleSaturado as exc:
+                # 429: Google pide bajar el ritmo. Se frena toda la cola (no solo ese pase) y se sigue después.
+                espera = min(exc.espera, pase.PAUSA_POR_LIMITE_MAX_SEGUNDOS)
+                logger.warning("Google Wallet pidió esperar: la cola se pausa %.0f s", espera)
+                self.stdout.write(f"Google Wallet pidió esperar: pausa de {espera:.0f} s.")
+                time.sleep(espera)
+                return total
             except Exception:  # noqa: BLE001 — el servicio no debe morir por un pase raro; se registra y sigue
                 logger.exception("Falló una tanda de pases de Wallet")
                 return total

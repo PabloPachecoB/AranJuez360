@@ -225,6 +225,10 @@ class PaseWallet(models.Model):
     sincronizado_en = models.DateTimeField(null=True, blank=True)
     intentos = models.PositiveIntegerField(default=0)
     ultimo_error = models.CharField(max_length=300, blank=True)
+    # Fallos pasajeros de Google seguidos (429, 5xx, red): el pase sigue en la cola y espera más cada vez
+    # (`proximo_intento`). Vuelven a 0 al publicarse bien. Pasado el tope, queda en ERROR.
+    fallos_seguidos = models.PositiveSmallIntegerField(default=0)
+    proximo_intento = models.DateTimeField(null=True, blank=True)
     # Cuándo cambió por última vez lo que muestra el pase (Apple lo usa para saber qué pases bajar de nuevo).
     actualizado_en = models.DateTimeField(null=True, blank=True)
 
@@ -234,7 +238,11 @@ class PaseWallet(models.Model):
         ]
         # El trabajador busca los PENDIENTE y el panel filtra por estado: sin índice, con millones de pases cada
         # búsqueda recorrería la tabla entera.
-        indexes = [models.Index(fields=["estado_sync", "plataforma"], name="sorteo_pase_estado_idx")]
+        indexes = [
+            models.Index(fields=["estado_sync", "plataforma"], name="sorteo_pase_estado_idx"),
+            # La cola del trabajador: PENDIENTE cuyo próximo intento ya llegó.
+            models.Index(fields=["estado_sync", "proximo_intento"], name="sorteo_pase_cola_idx"),
+        ]
 
     def __str__(self):
         return f"{self.get_plataforma_display()} · {self.pase_id} · {self.estado_sync}"
