@@ -25,6 +25,7 @@ su primer nombre. Nunca correo, celular ni en qué local compró.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import random
 import re
@@ -37,6 +38,8 @@ import jwt
 import requests
 
 from .wallet_banner import firmar_banner
+
+logger = logging.getLogger(__name__)
 
 URL_GUARDAR = "https://pay.google.com/gp/v/save/"
 URL_API = "https://walletobjects.googleapis.com/walletobjects/v1"
@@ -133,6 +136,8 @@ class EstadoTarjeta:
     activo: bool = True
     # Mensaje para el cliente cuando el sorteo no está activo (en pausa o terminado). Vacío si está activo.
     aviso: str = ""
+    # Mensajes del Paseo que se ven en el detalle de la tarjeta: (id, título, texto), el más nuevo primero.
+    mensajes: tuple = ()
 
     @property
     def id_pase(self) -> str:
@@ -260,6 +265,10 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
     }
     if estado.aviso:
         objeto["textModulesData"].insert(0, {"id": "aviso", "header": "Aviso", "body": estado.aviso})
+    if estado.mensajes:
+        # Sin sonido: el aviso con sonido lo da `agregar_mensaje` una sola vez. Van en cada publicación porque
+        # actualizar el pase reemplaza la lista de mensajes.
+        objeto["messages"] = [mensaje_google(*m, avisar=False) for m in estado.mensajes]
     nombre = (estado.primer_nombre or "").strip().split(" ")[0]
     if nombre:
         objeto["accountName"] = nombre
@@ -270,6 +279,17 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
         objeto["heroImage"] = _imagen(f"{cfg.banner_base_url}/{token}.png",
                                       f"{estado.puntos} puntos acumulados, te faltan Bs {estado.faltan_bs}")
     return objeto
+
+
+def mensaje_google(mensaje_id: str, titulo: str, texto: str, *, avisar: bool) -> dict:
+    """Mensaje del pase. `TEXT_AND_NOTIFY` además suena en el teléfono (Google: 3 por pase cada 24 h)."""
+    return {"id": mensaje_id, "header": titulo, "body": texto,
+            "messageType": "TEXT_AND_NOTIFY" if avisar else "TEXT"}
+
+
+# Valor de `notifyPreference` para que Google avise al cambiar los puntos (solo `loyaltyPoints.balance` y
+# `secondaryLoyaltyPoints.balance` disparan el aviso). Es de esa sola petición: hay que mandarlo cada vez.
+AVISAR_AL_ACTUALIZAR = "NOTIFY_ON_UPDATE"
 
 
 def enlace_guardar(cfg: ConfigWallet, estado: EstadoTarjeta, origenes: list[str] | None = None,
@@ -320,6 +340,7 @@ class ClienteWallet:
         self.espera_max = espera_max
         self.timeout = timeout
         self._fin: float | None = None  # plazo total de la operación en curso (monotonic)
+        self.aviso_rechazado = False  # la última publicación pidió aviso y Google no lo aceptó
         self._token = ""
         self._vence = 0.0
 
@@ -397,14 +418,23 @@ class ClienteWallet:
             self._vence = time.time() + int(datos.get("expires_in", 3600))
         return {"Authorization": f"Bearer {self._token}"}
 
-    def _guardar(self, recurso: str, cuerpo: dict) -> dict:
-        """Crea el recurso o, si ya existe, lo reemplaza con el contenido nuevo."""
+    def _guardar(self, recurso: str, cuerpo: dict, al_actualizar: dict | None = None) -> dict:
+        """Crea el recurso o, si ya existe, lo reemplaza con el contenido nuevo.
+
+        `al_actualizar`: campos que solo van al reemplazar (el pedido de aviso). Si Google los rechaza, el pase se
+        actualiza igual sin ellos: un aviso que no suena nunca debe dejar los puntos sin actualizar."""
         url = f"{URL_API}/{recurso}"
         r = self._solicitar("GET", f"{url}/{cuerpo['id']}", headers=self._cabeceras())
         if r.status_code == 404:
             r = self._solicitar("POST", url, json=cuerpo, headers=self._cabeceras())
         elif r.status_code == 200:
-            r = self._solicitar("PUT", f"{url}/{cuerpo['id']}", json=cuerpo, headers=self._cabeceras())
+            destino = f"{url}/{cuerpo['id']}"
+            r = self._solicitar("PUT", destino, json={**cuerpo, **(al_actualizar or {})}, headers=self._cabeceras())
+            if al_actualizar and 400 <= r.status_code < 500 and r.status_code not in (401, 403, 404, 429):
+                logger.warning("Google rechazó el aviso del pase %s (%s): se actualiza sin aviso.",
+                               cuerpo["id"], r.status_code)
+                self.aviso_rechazado = True
+                r = self._solicitar("PUT", destino, json=cuerpo, headers=self._cabeceras())
         if r.status_code not in (200, 201):
             raise WalletErrorAPI(f"Google Wallet rechazó {recurso} ({r.status_code}): {r.text[:300]}",
                                  estado=r.status_code, reintentar_en=_retry_after(r))
@@ -413,6 +443,21 @@ class ClienteWallet:
     def publicar_clase(self) -> dict:
         return self._guardar("loyaltyClass", clase_lealtad(self.cfg))
 
-    def publicar_pase(self, estado: EstadoTarjeta) -> dict:
-        """Crea o actualiza el pase; Google lo refresca solo en los teléfonos que lo tienen."""
-        return self._guardar("loyaltyObject", objeto_lealtad(self.cfg, estado))
+    def publicar_pase(self, estado: EstadoTarjeta, *, avisar: bool = False) -> dict:
+        """Crea o actualiza el pase; Google lo refresca solo en los teléfonos que lo tienen.
+
+        `avisar`: además, que suene en el teléfono (para cuando suben los puntos)."""
+        extra = {"notifyPreference": AVISAR_AL_ACTUALIZAR} if avisar else None
+        self.aviso_rechazado = False
+        return self._guardar("loyaltyObject", objeto_lealtad(self.cfg, estado), extra)
+
+    def agregar_mensaje(self, id_pase: str, mensaje_id: str, titulo: str, texto: str, *, avisar: bool) -> dict:
+        """Agrega un mensaje del Paseo al pase (y, con `avisar`, una notificación en el teléfono)."""
+        objeto = self.cfg.objeto_id(id_pase)
+        r = self._solicitar("POST", f"{URL_API}/loyaltyObject/{objeto}/addMessage",
+                            json={"message": mensaje_google(mensaje_id, titulo, texto, avisar=avisar)},
+                            headers=self._cabeceras())
+        if r.status_code != 200:
+            raise WalletErrorAPI(f"Google Wallet rechazó el mensaje ({r.status_code}): {r.text[:300]}",
+                                 estado=r.status_code, reintentar_en=_retry_after(r))
+        return r.json()

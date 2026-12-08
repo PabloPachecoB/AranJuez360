@@ -7,6 +7,7 @@ import { PedidosPage } from "./empleado/pages/PedidosPage";
 import { NegocioPage } from "./empleado/pages/NegocioPage";
 import { CajerosPage } from "./empleado/pages/CajerosPage";
 import { LoginPage } from "./auth/LoginPage";
+import { faltaSeguridad, PasosSeguridad } from "./auth/PasosSeguridad";
 import { PedidosProvider } from "./empleado/context/PedidosContext";
 import { NegocioProvider } from "./empleado/context/NegocioContext";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
@@ -96,6 +97,8 @@ function Contenido() {
   }
 
   if (!usuario) return <LoginPage />;
+  // Contraseña temporal (llegó por correo): primero crear una propia, después el panel.
+  if (faltaSeguridad(usuario)) return <PasosSeguridad />;
   if (usuario.rol === "PORTERO") return <Suspense fallback={<p>Cargando recepción…</p>}><Recepcion /></Suspense>;
   if (pathname === "/recepcion") return <main style={{ padding: 40 }}><h1>Recepción virtual</h1><p>Esta pantalla requiere una cuenta de portería.</p><button onClick={cerrarSesion}>Cambiar de cuenta</button></main>;
   if (usuario.rol === "ADMIN") return <AdminApp />;

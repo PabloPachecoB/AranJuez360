@@ -46,8 +46,17 @@
 		file_server
 	}
 
+	# Archivos con huella en el nombre (Vite): cambian de nombre en cada versión, así que el
+	# navegador puede guardarlos un año sin volver a pedirlos. index.html no se cachea.
+	handle /assets/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		root * /srv/web
+		file_server
+	}
+
 	# Panel web (React): cualquier otra ruta cae en index.html.
 	handle {
+		header Cache-Control no-cache
 		root * /srv/web
 		try_files {path} /index.html
 		file_server

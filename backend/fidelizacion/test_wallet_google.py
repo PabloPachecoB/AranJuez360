@@ -175,6 +175,52 @@ class WalletGoogleTests(SimpleTestCase):
         # el token se pide una sola vez
         self.assertEqual(sum(1 for m, u in sesion.llamadas if u.endswith("/token")), 1)
 
+    def test_avisar_pide_notificacion_solo_al_actualizar(self):
+        sesion = _SesionFalsa()
+        cuerpos = []
+        put_real = sesion.put
+        sesion.put = lambda url, json=None, **k: (cuerpos.append(json), put_real(url, json=json, **k))[1]
+        cliente = ClienteWallet(self.cfg(), sesion)
+        cliente.publicar_pase(ESTADO, avisar=True)  # pase nuevo (POST): no hay a quién avisar
+        self.assertNotIn("notifyPreference", sesion.recursos["3388000000000000000.PA-TEST01"])
+        cliente.publicar_pase(ESTADO, avisar=True)
+        self.assertEqual(cuerpos[-1]["notifyPreference"], "NOTIFY_ON_UPDATE")
+        self.assertFalse(cliente.aviso_rechazado)
+        cliente.publicar_pase(ESTADO)
+        self.assertNotIn("notifyPreference", cuerpos[-1])
+
+    def test_si_google_rechaza_el_aviso_actualiza_igual_sin_el(self):
+        sesion = _SesionFalsa()
+        cliente = ClienteWallet(self.cfg(), sesion)
+        cliente.publicar_pase(ESTADO)
+        put_real = sesion.put
+        sesion.put = lambda url, json=None, **k: (_Resp(400, {"error": "notifyPreference inválido"})
+                                                  if "notifyPreference" in json else put_real(url, json=json, **k))
+        cliente.publicar_pase(EstadoTarjeta(**{**ESTADO.__dict__, "puntos": 9}), avisar=True)
+        self.assertTrue(cliente.aviso_rechazado)
+        self.assertEqual(sesion.recursos["3388000000000000000.PA-TEST01"]["loyaltyPoints"]["balance"]["int"], 9)
+
+    def test_agregar_mensaje_con_aviso(self):
+        sesion = _SesionFalsa()
+        enviados = []
+        post_real = sesion.post
+        sesion.post = lambda url, json=None, **k: (enviados.append((url, json)), _Resp(200, {}))[1] \
+            if url.endswith("/addMessage") else post_real(url, json=json, **k)
+        ClienteWallet(self.cfg(), sesion).agregar_mensaje("pw-1", "paseo-msg-7", "Hola", "Texto", avisar=True)
+        url, cuerpo = enviados[0]
+        self.assertTrue(url.endswith("/loyaltyObject/3388000000000000000.pw-1/addMessage"))
+        self.assertEqual(cuerpo, {"message": {"id": "paseo-msg-7", "header": "Hola", "body": "Texto",
+                                              "messageType": "TEXT_AND_NOTIFY"}})
+
+    def test_mensaje_rechazado_es_error_con_su_estado(self):
+        sesion = _SesionFalsa()
+        post_real = sesion.post
+        sesion.post = lambda url, json=None, **k: _Resp(404, {"error": "no existe"}) \
+            if url.endswith("/addMessage") else post_real(url, json=json, **k)
+        with self.assertRaises(WalletErrorAPI) as e:
+            ClienteWallet(self.cfg(), sesion).agregar_mensaje("pw-1", "m", "t", "b", avisar=False)
+        self.assertEqual(e.exception.estado, 404)
+
     def test_error_de_google(self):
         sesion = _SesionFalsa()
         sesion.post = lambda url, **k: _Resp(200, {"access_token": "t"}) if url.endswith("/token") \

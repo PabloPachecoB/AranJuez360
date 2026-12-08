@@ -14,7 +14,7 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, exportar, historial_pdf, pase, pases_admin, ranking, services
+from . import campanias, canales, compras, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
 from .permissions import EsCajaDelSorteo, EsTitular, PuedeDevolverCompra, PuedeResolverTarjeta
@@ -413,6 +413,19 @@ class PasesReintentarView(_SinCache):
 
     def post(self, request):
         return Response({"reintentados": campanias.reintentar_pases_con_error(), "pases": campanias.resumen_pases()})
+
+
+class MensajesClientesView(_SinCache):
+    """Mensajes del Paseo a las tarjetas con Wallet: historial y alcance (GET) y uno nuevo a la cola (POST)."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        return Response(mensajes.listar())
+
+    def post(self, request):
+        mensaje = mensajes.crear(request.user, request.data.get("titulo"), request.data.get("texto"))
+        return Response(mensajes.a_dict(mensaje), status=status.HTTP_201_CREATED)
 
 
 class BloqueoCuentaView(_SinCache):

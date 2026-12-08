@@ -54,6 +54,9 @@ def _enviar(usuario: Usuario, codigo: str, proposito: str):
     if proposito == CodigoVerificacion.Proposito.VERIFICAR_EMAIL:
         asunto = "Verifica tu correo - Paseo Aranjuez 360"
         intro = "Usa este código para verificar tu correo y activar tu cuenta:"
+    elif proposito == CodigoVerificacion.Proposito.RECUPERAR:
+        asunto = "Recupera tu contraseña - Paseo Aranjuez 360"
+        intro = "Usa este código para crear una contraseña nueva:"
     else:
         asunto = "Tu código de acceso - Paseo Aranjuez 360"
         intro = "Usa este código para terminar de iniciar sesión:"
@@ -91,13 +94,17 @@ def emitir_codigo(usuario: Usuario, proposito: str) -> CodigoVerificacion:
     return registro
 
 
-def _pendiente(desafio) -> CodigoVerificacion:
-    registro = (
-        CodigoVerificacion.objects.select_for_update()
-        .select_related("usuario")
-        .filter(desafio=desafio, usado=False)
-        .first()
+# Cada endpoint acepta solo sus propios códigos: un código para recuperar la contraseña no abre sesión.
+PROPOSITOS_SESION = (CodigoVerificacion.Proposito.VERIFICAR_EMAIL, CodigoVerificacion.Proposito.LOGIN)
+
+
+def _pendiente(desafio, propositos=None) -> CodigoVerificacion:
+    consulta = CodigoVerificacion.objects.select_for_update().select_related("usuario").filter(
+        desafio=desafio, usado=False
     )
+    if propositos is not None:
+        consulta = consulta.filter(proposito__in=propositos)
+    registro = consulta.first()
     if registro is None or not registro.usuario.is_active:
         raise CodigoError("El código ya no es válido. Solicita uno nuevo.")
     return registro
@@ -112,11 +119,11 @@ def reenviar_codigo(desafio) -> CodigoVerificacion:
     return emitir_codigo(registro.usuario, registro.proposito)
 
 
-def verificar_codigo(desafio, codigo: str) -> Usuario:
+def verificar_codigo(desafio, codigo: str, propositos=PROPOSITOS_SESION) -> Usuario:
     """Valida el código. Si es correcto lo consume y marca el correo como verificado
     (recibir el código prueba que el usuario controla ese correo)."""
     with transaction.atomic():
-        registro = _pendiente(desafio)
+        registro = _pendiente(desafio, propositos)
         if registro.expira_en < timezone.now():
             registro.usado = True
             registro.save(update_fields=["usado"])
@@ -145,3 +152,11 @@ def verificar_codigo(desafio, codigo: str) -> Usuario:
     if error:
         raise error
     return usuario
+
+
+def usuario_del_desafio(desafio, proposito) -> Usuario | None:
+    """Dueño de un código pendiente (sin consumirlo), p. ej. para validar la contraseña nueva antes de gastar el código."""
+    registro = CodigoVerificacion.objects.select_related("usuario").filter(
+        desafio=desafio, usado=False, proposito=proposito
+    ).first()
+    return registro.usuario if registro else None

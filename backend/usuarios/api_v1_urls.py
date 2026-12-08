@@ -16,5 +16,7 @@ urlpatterns = [
     path("auth/yo/", views.yo, name="yo"),
     path("auth/procedencias/", views.procedencias, name="procedencias"),
     path("auth/cambiar-password/", views.cambiar_password, name="cambiar-password"),
+    path("auth/recuperar-password/", views.recuperar_password, name="recuperar-password"),
+    path("auth/restablecer-password/", views.restablecer_password, name="restablecer-password"),
     path("auth/eliminar-cuenta/", views.eliminar_cuenta, name="eliminar-cuenta"),
 ] + router.urls
