@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
-const ACTUALIZADA = "5 de diciembre de 2026";
-const CORREO_PRIVACIDAD = "soporte@paseo.bo";
+const ACTUALIZADA = "7 de diciembre de 2026";
+const CORREO_PRIVACIDAD = "paseoaranjuez360@paseoaranjuez.com";
 
 /**
  * Política de privacidad pública (issue #23, "fase-3 preparar"). La exigen Google Play y la App Store.
