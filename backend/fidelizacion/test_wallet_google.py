@@ -184,7 +184,7 @@ class WalletGoogleTests(SimpleTestCase):
         cliente.publicar_pase(ESTADO, avisar=True)  # pase nuevo (POST): no hay a quién avisar
         self.assertNotIn("notifyPreference", sesion.recursos["3388000000000000000.PA-TEST01"])
         cliente.publicar_pase(ESTADO, avisar=True)
-        self.assertEqual(cuerpos[-1]["notifyPreference"], "NOTIFY")
+        self.assertEqual(cuerpos[-1]["notifyPreference"], "NOTIFY_ON_UPDATE")
         self.assertFalse(cliente.aviso_rechazado)
         cliente.publicar_pase(ESTADO)
         self.assertNotIn("notifyPreference", cuerpos[-1])

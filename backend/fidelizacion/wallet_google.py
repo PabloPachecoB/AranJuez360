@@ -289,7 +289,7 @@ def mensaje_google(mensaje_id: str, titulo: str, texto: str, *, avisar: bool) ->
 
 # Valor de `notifyPreference` para que Google avise al cambiar los puntos (solo `loyaltyPoints.balance` y
 # `secondaryLoyaltyPoints.balance` disparan el aviso). Es de esa sola petición: hay que mandarlo cada vez.
-AVISAR_AL_ACTUALIZAR = "NOTIFY"
+AVISAR_AL_ACTUALIZAR = "NOTIFY_ON_UPDATE"
 
 
 def enlace_guardar(cfg: ConfigWallet, estado: EstadoTarjeta, origenes: list[str] | None = None,
