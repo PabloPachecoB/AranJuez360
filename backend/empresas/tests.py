@@ -321,6 +321,32 @@ class AutorregistroNegocioTests(APITestCase):
         self.assertEqual(usuario.rol, "NEGOCIO")
         self.assertEqual(usuario.empresa.tipo, "EMPRENDIMIENTO")
 
+    def test_get_dice_si_esta_habilitado_sin_crear_nada(self):
+        from django.test import override_settings
+
+        resp = self.client.get("/api/v1/auth/registro-negocio/")
+        self.assertEqual((resp.status_code, resp.data), (200, {"habilitado": False}))
+        with override_settings(PERMITIR_AUTORREGISTRO_EMPRESAS=True):
+            resp = self.client.get("/api/v1/auth/registro-negocio/")
+        self.assertEqual(resp.data, {"habilitado": True})
+        self.assertFalse(Empresa.objects.exists())
+
+
+class Api404Tests(APITestCase):
+    """Una ruta de la API que no existe responde JSON (las apps no saben leer la página HTML)."""
+
+    def test_404_api_en_json_y_resto_en_html(self):
+        from django.test import override_settings
+
+        with override_settings(DEBUG=False):
+            resp = self.client.get("/api/v1/no-existe/")
+            self.assertEqual(resp.status_code, 404)
+            self.assertEqual(resp["Content-Type"], "application/json")
+            self.assertEqual(resp.json(), {"detail": "No encontrado."})
+            resp = self.client.get("/otra-cosa/")
+            self.assertEqual(resp.status_code, 404)
+            self.assertIn("text/html", resp["Content-Type"])
+
 
 class DirectorioPublicoTests(APITestCase):
     """Directorio de la app: negocios y emprendimientos con su ficha completa."""

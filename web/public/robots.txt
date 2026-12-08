@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /tarjeta$
+Allow: /privacidad$
+Disallow: /

@@ -380,7 +380,7 @@ def invitacion_empresa(request, token):
 
 # --- Autorregistro (rama reto3-paseoya de Alan) ------------------------------------
 
-@api_view(["POST"])
+@api_view(["GET", "POST"])
 @permission_classes([AllowAny])
 @throttle_classes([ScopedRateThrottle])
 def registro_negocio(request):
@@ -388,7 +388,10 @@ def registro_negocio(request):
 
     Desactivado por defecto: en Paseo 360 solo entran empresas invitadas por el admin.
     Se habilita con PERMITIR_AUTORREGISTRO_EMPRESAS=True (p. ej. para el reto 3, PaseoYa).
+    GET solo dice si está habilitado, para que la web no muestre el formulario cuando no lo está.
     """
+    if request.method == "GET":
+        return Response({"habilitado": bool(settings.PERMITIR_AUTORREGISTRO_EMPRESAS)})
     if not settings.PERMITIR_AUTORREGISTRO_EMPRESAS:
         return Response(
             {"detail": "El registro de empresas es solo por invitación de la administración del Paseo."},

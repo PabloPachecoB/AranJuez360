@@ -50,6 +50,13 @@ export interface RegistroNegocioInput {
   password_confirmacion: string;
 }
 
+// ¿Está abierto el autorregistro? En producción lo normal es «no»: los negocios entran por invitación.
+export function autorregistroHabilitado() {
+  return api<{ habilitado: boolean }>("/auth/registro-negocio/", { auth: false })
+    .then((r) => r.habilitado)
+    .catch(() => false);
+}
+
 // Autorregistro de negocio/emprendimiento: misma respuesta que /auth/login/
 // (desafío + código por correo) — reutiliza verificarCodigo tal cual.
 export function registrarNegocio(datos: RegistroNegocioInput) {

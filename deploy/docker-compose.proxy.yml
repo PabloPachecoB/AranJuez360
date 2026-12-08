@@ -3,6 +3,11 @@ name: shared-proxy
 
 services:
   caddy:
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
