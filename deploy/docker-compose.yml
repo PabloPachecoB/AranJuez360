@@ -2,8 +2,16 @@
 # separado con docker-compose.proxy.yml y comparte la red externa "proxy".
 name: aranjuez360
 
+# Logs de Docker con tope: sin esto crecen sin límite y pueden llenar el disco.
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   db:
+    logging: *logs
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -18,8 +26,16 @@ services:
       retries: 10
 
   backend:
+    logging: *logs
     build: ../backend
     restart: unless-stopped
+    # Sano = gunicorn acepta conexiones en el puerto 8000 (sin depender de Host ni HTTPS).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
     env_file: .env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -40,6 +56,7 @@ services:
   # Trabajador de Wallet: al lanzar, pausar o cerrar un sorteo actualiza todos los pases por lotes,
   # fuera de las peticiones web. Misma imagen y secretos que el backend; sin puertos.
   wallet:
+    logging: *logs
     build: ../backend
     restart: unless-stopped
     env_file: .env
@@ -55,6 +72,7 @@ services:
         condition: service_started
 
   web:
+    logging: *logs
     build: ../web
     restart: unless-stopped
     volumes:

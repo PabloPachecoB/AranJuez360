@@ -1,7 +1,7 @@
 // Diseño del acceso tomado de la rama ux/ui (Ricardo, oct-2026): video del Paseo en dron, logo grande y tarjeta
 // animada. Se mantienen los flujos de esta rama: iniciar sesión, registrar negocio y código de 6 dígitos.
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { iniciarLogin, registrarNegocio, verificarCodigo, type TipoEmpresa } from "../api/auth";
+import { autorregistroHabilitado, iniciarLogin, registrarNegocio, verificarCodigo, type TipoEmpresa } from "../api/auth";
 import { listarCategorias, type CategoriaApi } from "../api/categorias";
 import { ApiError } from "../api/client";
 import { useAuth } from "./AuthContext";
@@ -107,6 +107,12 @@ export function LoginPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+
+  // El enlace «Registra tu negocio» solo aparece si el backend lo permite (si no, es por invitación).
+  const [autorregistro, setAutorregistro] = useState(false);
+  useEffect(() => {
+    autorregistroHabilitado().then(setAutorregistro);
+  }, []);
 
   useEffect(() => {
     if (paso === "registro" && categorias.length === 0) {
@@ -222,7 +228,7 @@ export function LoginPage() {
                   <label className={labelClase}>
                     Correo
                     <input type="email" required autoFocus className={inputClase} value={email}
-                      onChange={(e) => setEmail(e.target.value)} placeholder="cafearanjuez@paseo.bo" autoComplete="username" />
+                      onChange={(e) => setEmail(e.target.value)} placeholder="tucorreo@ejemplo.com" autoComplete="username" />
                   </label>
                   <CampoClave etiqueta="Contraseña" valor={password} cambiar={setPassword} ver={verClave}
                     alternar={() => setVerClave((v) => !v)} autoComplete="current-password" />
@@ -231,9 +237,15 @@ export function LoginPage() {
                     {cargando ? "Enviando…" : "Continuar"}
                     {!cargando && <Icono nombre="flecha" className="h-5 w-5 text-[#b9e12f]" />}
                   </button>
-                  <button type="button" className={enlaceClase} onClick={() => ir("registro")}>
-                    ¿Tienes un local en el Paseo? Registra tu negocio
-                  </button>
+                  {autorregistro ? (
+                    <button type="button" className={enlaceClase} onClick={() => ir("registro")}>
+                      ¿Tienes un local en el Paseo? Registra tu negocio
+                    </button>
+                  ) : (
+                    <p className="text-center text-sm text-[#686779]">
+                      ¿Tienes un local en el Paseo? Pide tu invitación a la administración del Paseo.
+                    </p>
+                  )}
                 </form>
               )}
 
