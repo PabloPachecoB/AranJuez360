@@ -58,7 +58,7 @@ export interface RankingParticipantes {
   desempate: string;
 }
 
-export type EstadoTarjeta = "ACTIVA" | "BLOQUEADA" | "PENDIENTE";
+export type EstadoTarjeta = "ACTIVA" | "BLOQUEADA" | "PENDIENTE" | "BAJA";
 export type EstadoPase = "SIN_EMITIR" | "PENDIENTE" | "SINCRONIZADO" | "ERROR" | "NO_DISPONIBLE";
 
 export interface EventoTarjeta {

@@ -440,6 +440,40 @@ def cambiar_bloqueo(cuenta_id: int, actor, motivo: str, bloquear: bool) -> Cuent
     return cuenta
 
 
+CONFIRMACION_BAJA = "DAR DE BAJA"
+
+
+def dar_de_baja(cuenta_id: int, confirmacion: str) -> None:
+    """El titular da de baja su tarjeta (derecho a la supresión de sus datos).
+
+    - Borra su nombre, correo y celular (quedan libres: puede volver a registrarse) y desvincula la app.
+    - Anula sus códigos y cierra todas sus sesiones; el pase de Wallet pasa a INACTIVE (trabajador).
+    - Sus compras se conservan sin datos personales (auditoría del sorteo y de los locales).
+    - Sale del ranking de los sorteos en curso; en uno ya cerrado el resultado no cambia.
+    """
+    if (confirmacion or "").strip().upper() != CONFIRMACION_BAJA:
+        raise SorteoError("confirmacion_requerida", f"Escribe {CONFIRMACION_BAJA} para confirmar.", 400)
+    with transaction.atomic():
+        cuenta = CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta_id).first()
+        if cuenta is None or cuenta.estado != CuentaFidelizacion.Estado.ACTIVA:
+            raise SorteoError("estado_invalido", "Esta tarjeta ya no está activa.", 409)
+        cuenta.estado = CuentaFidelizacion.Estado.BAJA
+        cuenta.nombres, cuenta.apellidos = "Tarjeta", "dada de baja"
+        cuenta.correo = f"baja-{cuenta.pk}@tarjeta-dada-de-baja.invalid"
+        cuenta.correo_canonico = ""
+        cuenta.celular = ""
+        cuenta.correo_verificado_en = cuenta.celular_verificado_en = None
+        cuenta.usuario = None
+        cuenta.version_sesion = F("version_sesion") + 1  # cierra la sesión en todos los dispositivos
+        cuenta.save(update_fields=["estado", "nombres", "apellidos", "correo", "correo_canonico", "celular",
+                                   "correo_verificado_en", "celular_verificado_en", "usuario", "version_sesion"])
+        cuenta.codigos.filter(activo=True).update(activo=False)
+        DesafioContacto.objects.filter(cuenta=cuenta).delete()  # guardan el correo o celular de destino
+        _auditar(cuenta, EventoAuditoria.Tipo.CUENTA_BAJA)
+        cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(
+            estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0, proximo_intento=None)
+
+
 def resolver_codigo(valor: str) -> CuentaFidelizacion:
     """Cuenta a la que pertenece un código activo. Inexistente, revocado o mal formado: misma respuesta."""
     codigo = normalizar_codigo_tarjeta(valor)

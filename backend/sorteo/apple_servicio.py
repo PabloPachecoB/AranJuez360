@@ -71,7 +71,7 @@ class _ServicioApple(_ConLimite):
         el iPhone, pero no registrar dispositivos nuevos."""
         permitidos = {CuentaFidelizacion.Estado.ACTIVA}
         if bloqueada_ok:
-            permitidos.add(CuentaFidelizacion.Estado.BLOQUEADA)
+            permitidos.update({CuentaFidelizacion.Estado.BLOQUEADA, CuentaFidelizacion.Estado.BAJA})
         cfg = self._cfg_o_404(pass_type)
         cabecera = request.headers.get("Authorization", "")
         presentado = cabecera[len("ApplePass "):] if cabecera.startswith("ApplePass ") else ""

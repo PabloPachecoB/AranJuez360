@@ -145,7 +145,7 @@ def estado_tarjeta(cuenta: CuentaFidelizacion, campania, pase_id: str) -> Estado
         primer_nombre=cuenta.primer_nombre,
         bs_por_punto=monto_corto(campania.bs_por_punto),
         # Cuenta bloqueada: el pase queda INACTIVE en el teléfono (en caja el QR ya se rechaza).
-        activo=cuenta.estado != CuentaFidelizacion.Estado.BLOQUEADA,
+        activo=cuenta.estado == CuentaFidelizacion.Estado.ACTIVA,
         aviso=aviso,
     )
 

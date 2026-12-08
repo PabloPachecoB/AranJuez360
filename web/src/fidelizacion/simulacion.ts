@@ -87,5 +87,9 @@ export function sesionSimulada(Error_: ConstructorError): ApiSorteo {
       await pausa(100);
       tieneSesion = false;
     },
+    async darDeBaja() {
+      await pausa(300);
+      tieneSesion = false;
+    },
   };
 }

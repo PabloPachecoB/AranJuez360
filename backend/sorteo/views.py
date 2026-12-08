@@ -144,6 +144,14 @@ class CerrarSesionView(_Titular):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class DarDeBajaView(_Titular):
+    """El titular da de baja su tarjeta: borra sus datos, anula el QR y el pase. Pide escribir «DAR DE BAJA»."""
+
+    def post(self, request):
+        services.dar_de_baja(request.user.cuenta.pk, request.data.get("confirmacion", ""))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class GoogleWalletView(_Titular):
     def post(self, request):
         registro, url = pase.publicar_google(request.user.cuenta)

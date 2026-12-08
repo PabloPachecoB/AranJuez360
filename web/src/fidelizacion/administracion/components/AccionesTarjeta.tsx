@@ -43,6 +43,7 @@ export function AccionesTarjeta({ cuentaId, tarjeta, alCambiar }: {
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
   const bloqueada = tarjeta.estado === 'BLOQUEADA'
+  const deBaja = tarjeta.estado === 'BAJA'
 
   function abrir(a: Accion) {
     setAccion(a)
@@ -76,9 +77,9 @@ export function AccionesTarjeta({ cuentaId, tarjeta, alCambiar }: {
       <div className="mb-space-sm flex flex-wrap items-center justify-between gap-space-sm">
         <h2 className="font-headline-sm text-headline-sm text-on-surface">Tarjeta del sorteo</h2>
         <span
-          className={`rounded-full px-3 py-1 font-label-md text-label-md ${bloqueada ? 'bg-error-container text-on-error-container' : 'bg-secondary-container text-on-secondary-container'}`}
+          className={`rounded-full px-3 py-1 font-label-md text-label-md ${bloqueada ? 'bg-error-container text-on-error-container' : deBaja ? 'bg-surface-container text-on-surface-variant' : 'bg-secondary-container text-on-secondary-container'}`}
         >
-          {bloqueada ? 'Bloqueada' : tarjeta.estado === 'ACTIVA' ? 'Activa' : 'Sin verificar'}
+          {bloqueada ? 'Bloqueada' : deBaja ? 'Dada de baja por el cliente' : tarjeta.estado === 'ACTIVA' ? 'Activa' : 'Sin verificar'}
         </span>
       </div>
       <dl className="mb-space-md grid grid-cols-1 gap-space-sm sm:grid-cols-2">
@@ -90,7 +91,7 @@ export function AccionesTarjeta({ cuentaId, tarjeta, alCambiar }: {
         ))}
       </dl>
 
-      {tarjeta.estado !== 'PENDIENTE' && !accion && (
+      {(tarjeta.estado === 'ACTIVA' || bloqueada) && !accion && (
         <div className="flex flex-wrap gap-space-sm">
           <button type="button" className={boton} onClick={() => abrir(bloqueada ? 'desbloquear' : 'bloquear')}>
             <Icono nombre={bloqueada ? 'lock_open' : 'block'} />

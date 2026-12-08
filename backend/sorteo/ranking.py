@@ -43,7 +43,11 @@ def _base(campania: Campania):
     codigo = CodigoTarjeta.objects.filter(cuenta=OuterRef("pk"), activo=True).values("codigo")[:1]
     orden = [F("total").desc(), F("ultima").asc(), F("pk").asc()]
     # Una cuenta bloqueada (p. ej. por fraude) no compite: no aparece ni puede salir ganadora.
-    return (CuentaFidelizacion.objects.exclude(estado=CuentaFidelizacion.Estado.BLOQUEADA)
+    # Una dada de baja deja los sorteos en curso; en uno ya cerrado el resultado no cambia (sale sin sus datos).
+    fuera = [CuentaFidelizacion.Estado.BLOQUEADA]
+    if campania.estado != Campania.Estado.CERRADA:
+        fuera.append(CuentaFidelizacion.Estado.BAJA)
+    return (CuentaFidelizacion.objects.exclude(estado__in=fuera)
             .annotate(total=Sum("compras__monto", filter=aprobadas), ultima=Max("compras__aprobada_en", filter=aprobadas))
             .filter(total__gt=0)
             .annotate(puesto=Window(RowNumber(), order_by=orden), codigo=Subquery(codigo))

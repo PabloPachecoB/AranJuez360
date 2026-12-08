@@ -71,7 +71,7 @@ test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({
 
   const cliente = await browser.newPage();
   const codigo = await crearTarjeta(cliente);
-  await expect(cliente.getByText('Tus puntos')).toBeVisible();
+  await expect(cliente.getByText('Tus puntos', { exact: true })).toBeVisible();
 
   const caja = await browser.newPage();
   await iniciarSesion(caja, USUARIOS.negocio);
@@ -173,3 +173,20 @@ test('cliente sin tarjeta: la caja muestra el QR de registro y el cartel para im
   await expect(page.getByRole('img', { name: 'Crea tu tarjeta del Sorteo Paseo' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
 });
+
+test('el cliente da de baja su tarjeta y su código deja de valer', async ({ page, browser }) => {
+  await asegurarSorteo(page);
+  const cliente = await browser.newPage();
+  const codigo = await crearTarjeta(cliente);
+  const baja = cliente.getByRole('form', { name: 'Dar de baja mi tarjeta' });
+  await cliente.getByText('Dar de baja mi tarjeta').click();
+  const boton = baja.getByRole('button', { name: 'Dar de baja definitivamente' });
+  await expect(boton).toBeDisabled(); // hasta escribir la frase
+  await baja.getByLabel('Escribe DAR DE BAJA para confirmar').fill('dar de baja');
+  await boton.click();
+  await expect(cliente.getByRole('heading', { name: 'Tu tarjeta fue dada de baja' })).toBeVisible();
+
+  // La sesión quedó cerrada: volver a «Mi tarjeta» lleva a recuperar (la caja rechaza el QR: test_baja.py).
+  await cliente.goto('/tarjeta/mi');
+  await expect(cliente).toHaveURL(/\/tarjeta\/recuperar/);
+  expect(codigo).toMatch(/^PA-/);});

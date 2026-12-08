@@ -127,10 +127,12 @@ export function PrivacidadPage() {
           <p>
             Tu cuenta de la app la puedes eliminar tú mismo: en la app (toca tu foto de perfil → «Eliminar mi
             cuenta») o en{" "}
-            <a className="text-primary underline" href="/eliminar-cuenta">esta página</a>.
+            <a className="text-primary underline" href="/eliminar-cuenta">esta página</a>. Tu tarjeta del sorteo
+            también: entra a <a className="text-primary underline" href="/tarjeta/mi">tu tarjeta</a> → «Dar de baja mi
+            tarjeta».
           </p>
           <p>
-            Para cualquiera de las otras opciones, o para dar de baja tu tarjeta del sorteo, escríbenos a{" "}
+            Para cualquiera de las otras opciones, escríbenos a{" "}
             <a className="text-primary underline" href={`mailto:${CORREO_PRIVACIDAD}`}>
               {CORREO_PRIVACIDAD}
             </a>

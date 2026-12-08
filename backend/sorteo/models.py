@@ -97,6 +97,9 @@ class CuentaFidelizacion(models.Model):
         PENDIENTE = "PENDIENTE", "Pendiente de verificar"
         ACTIVA = "ACTIVA", "Activa"
         BLOQUEADA = "BLOQUEADA", "Bloqueada"
+        # El titular la dio de baja: datos de contacto borrados, QR y pase anulados; sus compras quedan sin
+        # datos personales para la auditoría del sorteo. No se reactiva (puede registrarse de nuevo).
+        BAJA = "BAJA", "Dada de baja por el titular"
 
     referencia = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nombres = models.CharField(max_length=80)
@@ -444,6 +447,7 @@ class EventoAuditoria(models.Model):
         HISTORIAL_DESCARGADO = "HISTORIAL_PDF", "Historial descargado en PDF"
         CUENTA_BLOQUEADA = "CUENTA_BLOQUEADA", "Cuenta bloqueada"
         CUENTA_DESBLOQUEADA = "CUENTA_DESBLOQUEADA", "Cuenta desbloqueada"
+        CUENTA_BAJA = "CUENTA_BAJA", "Tarjeta dada de baja por el titular"
 
     cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.CASCADE, related_name="eventos")
     tipo = models.CharField(max_length=20, choices=Tipo.choices)

@@ -1,9 +1,10 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api, SorteoApiError } from "../api";
 import { BarraProgreso } from "../components/BarraProgreso";
 import { BotonesWallet } from "../components/BotonesWallet";
+import { DarDeBaja } from "../components/DarDeBaja";
 import { Alerta, Marco, botonClase } from "../components/Marco";
 import { fechaSorteo, formatearBs, mensajeSorteo } from "../formato";
 import { sesionTarjeta } from "../sesion";
@@ -26,6 +27,7 @@ export function MiTarjetaPage() {
   // La sesión existía pero el servidor ya no la acepta (venció o se recuperó la tarjeta en otro dispositivo).
   const [expulsada, setExpulsada] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+  const [deBaja, setDeBaja] = useState(false);
   const saliendoRef = useRef(false);
 
   useEffect(() => {
@@ -54,6 +56,21 @@ export function MiTarjetaPage() {
     setIntento((n) => n + 1);
   }, []);
 
+  if (deBaja) {
+    return (
+      <Marco titulo="Tu tarjeta fue dada de baja">
+        <div className="flex flex-col gap-4">
+          <p role="status" className="text-on-surface-variant">
+            Borramos tus datos y anulamos tu código y la tarjeta de tu Wallet (puedes quitarla del teléfono).
+            Gracias por participar.
+          </p>
+          <Link to="/tarjeta" replace className="text-center text-primary underline">
+            Crear una tarjeta nueva
+          </Link>
+        </div>
+      </Marco>
+    );
+  }
   if (sinSesion) return <Navigate to="/tarjeta/recuperar" replace state={expulsada ? { motivo: "sesion_cerrada" } : undefined} />;
 
   async function cerrarSesion() {
@@ -150,6 +167,13 @@ export function MiTarjetaPage() {
         <BotonesWallet estadoGoogle={tarjeta.pases.google} estadoApple={tarjeta.pases.apple} onPublicado={recargar} motivoDeshabilitado={motivoSinWallet(campania.estado)} />
 
         {botonSalir}
+
+        <DarDeBaja
+          alTerminar={() => {
+            sesionTarjeta.borrar();
+            setDeBaja(true);
+          }}
+        />
       </div>
     </Marco>
   );
