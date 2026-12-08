@@ -403,6 +403,29 @@ class BannerPorClienteTests(SimpleTestCase):
         self.assertEqual(leer_banner(viejo)["bs_por_punto"], "200")
         self.assertEqual(self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{viejo}.png").status_code, 200)
 
+    def test_los_mismos_numeros_dan_siempre_la_misma_url(self):
+        from .wallet_banner import firmar_banner
+        with mock.patch("django.core.signing.time.time", return_value=1_800_000_000):
+            antes = firmar_banner(6, 70, 6, "20 dic", "200")
+        with mock.patch("django.core.signing.time.time", return_value=1_800_086_400):  # un día después
+            despues = firmar_banner(6, 70, 6, "20 dic", "200")
+        self.assertEqual(antes, despues)
+        self.assertNotEqual(antes, firmar_banner(7, 70, 7, "20 dic", "200"))
+        self.assertNotEqual(antes, firmar_banner(6, 70, 6, "27 dic", "200"))
+        cfg = cargar_config({**self.entorno, "GOOGLE_WALLET_BANNER_BASE_URL": self.BASE})
+        uri = lambda: objeto_lealtad(cfg, ESTADO)["heroImage"]["sourceUri"]["uri"]  # noqa: E731
+        self.assertEqual(uri(), uri())
+
+    def test_banner_viejo_alterado_tambien_se_rechaza(self):
+        from django.core import signing
+
+        from .wallet_banner import _SAL_BANNER
+        viejo = signing.dumps({"p": 6, "f": 70, "pa": 6, "s": "20 dic"}, salt=_SAL_BANNER, compress=True)
+        r = self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{viejo[:-2]}xx.png")
+        self.assertEqual(r.status_code, 404)
+        otra_sal = signing.Signer(salt="otra").sign_object({"p": 99, "f": 0, "pa": 99, "s": ""}, compress=True)
+        self.assertEqual(self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{otra_sal}.png").status_code, 404)
+
     def test_vista_rechaza_token_alterado(self):
         from .wallet_banner import firmar_banner
         token = firmar_banner(6, 70, 6, "20 dic")

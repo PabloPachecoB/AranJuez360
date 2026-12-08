@@ -126,6 +126,13 @@ chmod 600 secretos/*.json secretos/apple/* 2>/dev/null || true
 Sin estos archivos el sistema funciona igual: el botón de cada Wallet responde «aún no está
 disponible» y nada más falla.
 
+**Banner del pase de Google (barra amarilla por cliente):** con el dominio ya en HTTPS, poner
+`GOOGLE_WALLET_BANNER_BASE_URL=https://<dominio>/api/v1/sorteo-paseo/wallet/banner` y reiniciar el
+backend. Google descarga la imagen desde esa ruta pública (la sirve Django por `/api/*`); cada
+imagen va firmada y solo lleva números. Comprobar con
+`curl -I https://<dominio>/api/v1/sorteo-paseo/wallet/banner/x.png` → `404` (firma inválida) y no
+`502`. Vacía, el pase usa el banner fijo de `GOOGLE_WALLET_HERO_URL`.
+
 ### Cuentas de administrador
 
 **No ejecutes `cargar_demo` en producción**: crea cuentas con una contraseña que está publicada en
