@@ -1,5 +1,8 @@
 # Despliegue en un VPS
 
+> **Producción por primera vez:** sigue la lista paso a paso de [`PRODUCCION.md`](PRODUCCION.md) (versión etiquetada,
+> deploy key, `.env`, admin real, respaldo diario y prueba antes de invitar negocios).
+
 El VPS usa un Caddy compartido como único servicio con puertos publicados (80/443).
 Cada aplicación tiene su propio proyecto Compose. AranJuez360 conserva Django,
 PostgreSQL, el panel React, archivos estáticos y media; su PostgreSQL y backend solo
@@ -174,12 +177,11 @@ Desde `AranJuez360/deploy`, inicia primero el Caddy compartido y después la app
 ```bash
 sudo docker compose -f docker-compose.proxy.yml up -d
 sudo docker compose -f docker-compose.yml up -d --build
-sudo docker compose -f docker-compose.yml exec backend python manage.py cargar_demo
 sudo docker compose -f docker-compose.yml exec backend python manage.py crear_admin tu-correo@gmail.com
 ```
 
-Los dos últimos comandos son opcionales. Abre `https://aranjuez.midominio.com`.
-Para las cuentas de demo, configura `CODIGOS_DEMO_EN_LOG=True` en `.env` y reinicia
+Abre `https://aranjuez.midominio.com`. **Solo en un servidor de pruebas** (nunca en producción) puedes cargar datos
+de demo con `... exec backend python manage.py cargar_demo`. Para las cuentas de demo, configura `CODIGOS_DEMO_EN_LOG=True` en `.env` y reinicia
 solo la app con `sudo docker compose up -d` desde este directorio.
 
 ## Mantenimiento: «Estamos trabajando aquí»
@@ -253,10 +255,12 @@ al VPS antes de que Caddy pueda emitir un certificado.
 
 ## Actualizar AranJuez360
 
-Desde `AranJuez360`:
+Solo con una versión etiquetada (nunca `git pull` de una rama; ver [`PRODUCCION.md`](PRODUCCION.md)). Desde
+`AranJuez360`:
 
 ```bash
-git pull
+git fetch --tags
+git checkout v2026.12.07   # la etiqueta nueva que indique el responsable de despliegue
 cd deploy
 sudo docker compose -f docker-compose.yml up -d --build
 ```
