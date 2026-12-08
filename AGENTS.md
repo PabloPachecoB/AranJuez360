@@ -52,7 +52,7 @@ Flujo completo: [`docs/FLUJO_DE_TRABAJO.md`](docs/FLUJO_DE_TRABAJO.md).
 
 ```sh
 cd backend
-python manage.py test                     # hoy: 690 pruebas OK
+python manage.py test                     # hoy: 693 pruebas OK
 python manage.py makemigrations --check --dry-run
 cd ../web && npm run build                # si tocaste la web
 ```

@@ -162,6 +162,37 @@ class LoginDosPasosTests(APITestCase):
         self.assertEqual(resp.status_code, 404)
 
 
+class CorreoSslTests(SimpleTestCase):
+    """Puerto 465 (Hostinger, cPanel): el SMTP usa SSL directo y nunca TLS a la vez; siempre con plazo."""
+
+    def test_por_defecto_tls_con_plazo(self):
+        from django.conf import settings
+        from paseo_erp.correo import SmtpSinDemoBackend
+
+        self.assertFalse(settings.EMAIL_USE_SSL and settings.EMAIL_USE_TLS)
+        self.assertEqual(SmtpSinDemoBackend().timeout, settings.EMAIL_TIMEOUT)
+        self.assertGreater(settings.EMAIL_TIMEOUT, 0)
+
+    @override_settings(EMAIL_USE_SSL=True, EMAIL_USE_TLS=False, EMAIL_PORT=465)
+    def test_ssl_en_465(self):
+        from paseo_erp.correo import SmtpSinDemoBackend
+
+        backend = SmtpSinDemoBackend()
+        self.assertEqual((backend.use_ssl, backend.use_tls, backend.port), (True, False, 465))
+
+    def test_settings_ssl_apaga_tls(self):
+        import os
+        import subprocess
+        import sys
+
+        entorno = {**os.environ, "EMAIL_USE_SSL": "True", "EMAIL_USE_TLS": "True"}
+        salida = subprocess.run(
+            [sys.executable, "-c", "import django,os;os.environ.setdefault('DJANGO_SETTINGS_MODULE','paseo_erp.settings');"
+             "django.setup();from django.conf import settings as s;print(s.EMAIL_USE_SSL, s.EMAIL_USE_TLS)"],
+            env=entorno, capture_output=True, text=True, check=True)
+        self.assertEqual(salida.stdout.strip(), "True False")
+
+
 class CorreoSinDemoTests(SimpleTestCase):
     """El SMTP real no envía a los dominios inventados de las cuentas de demo."""
 
