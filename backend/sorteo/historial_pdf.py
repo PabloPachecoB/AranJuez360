@@ -76,7 +76,7 @@ def generar(usuario, cuenta_id: int, campania_id=None) -> tuple[bytes, str]:
     datos = ranking.ficha(cuenta_id, campania_id)  # 404 si no existe o no tiene compras en la campaña
     p, c = datos["participante"], datos["campania"]
     compras = list(CompraSorteo.objects.filter(cuenta_id=cuenta_id, campania_id=c["id"])
-                   .select_related("empresa", "aprobada_por", "devuelta_por").order_by("aprobada_en", "pk"))
+                   .select_related("empresa", "aprobada_por__empresa", "devuelta_por__empresa").order_by("aprobada_en", "pk"))
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm,
@@ -85,7 +85,7 @@ def generar(usuario, cuenta_id: int, campania_id=None) -> tuple[bytes, str]:
     partes = [
         _p("Paseo Aranjuez · Sorteo", _sub),
         _p(p["nombre"], _titulo),
-        _p(f"{c['nombre']} · generado el {ahora:%d/%m/%Y %H:%M} por {usuario.email}", _sub),
+        _p(f"{c['nombre']} · generado el {ahora:%d/%m/%Y %H:%M} por {ranking._persona(usuario)}", _sub),
         Spacer(1, 6 * mm),
     ]
     resumen = [

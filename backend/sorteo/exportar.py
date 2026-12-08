@@ -18,6 +18,7 @@ from .campanias import _registrar
 from .canales import enmascarar
 from .models import CompraSorteo, DesafioContacto, EventoCampania
 from .errores import SorteoError
+from . import ranking
 from .ranking import _base, elegir_campania
 
 _PELIGROSOS = ("=", "+", "-", "@", "\t", "\r")
@@ -58,9 +59,7 @@ def _celular(valor):
 
 
 def _persona(usuario):
-    if usuario is None:
-        return ""
-    return usuario.get_full_name() or _correo(usuario.email)
+    return ranking._persona(usuario) or ""
 
 
 def _nombre_archivo(tipo, campania):
@@ -94,7 +93,7 @@ def compras_csv(actor, campania_id):
     if campania is None:
         raise SorteoError("sin_campania", "Todavía no hay campañas lanzadas para exportar.", 404)
     compras = (CompraSorteo.objects.filter(campania=campania)
-               .select_related("cuenta", "empresa", "aprobada_por", "devuelta_por")
+               .select_related("cuenta", "empresa", "aprobada_por__empresa", "devuelta_por__empresa")
                .order_by("aprobada_en", "pk"))
     total = compras.count()
     _registrar(campania, EventoCampania.Tipo.COMPRAS_CSV, actor, f"Compras exportadas a CSV ({total} compras).")

@@ -179,6 +179,9 @@ class CajeroSerializer(serializers.ModelSerializer):
     class Meta:
         model = Usuario
         fields = ["id", "first_name", "last_name", "email", "is_active"]
+        # El nombre es lo que se ve en «Registró» (ficha, PDF y CSV del sorteo): obligatorio al crear.
+        extra_kwargs = {"first_name": {"required": True, "allow_blank": False},
+                        "last_name": {"required": True, "allow_blank": False}}
 
     def validate_email(self, value):
         value = value.strip().lower()

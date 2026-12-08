@@ -399,7 +399,7 @@ class LimiteAltaCajerosTests(APITestCase):
         self.client.force_authenticate(negocio)
         with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {"cajeros_alta": "2/hour"}):
             codigos = [
-                self.client.post("/api/v1/mi-empresa/cajeros/", {"email": f"c{i}@a.com"}, format="json").status_code
+                self.client.post("/api/v1/mi-empresa/cajeros/", {"first_name": "Caja", "last_name": f"N{i}", "email": f"c{i}@a.com"}, format="json").status_code
                 for i in range(3)
             ]
             self.assertEqual(self.client.get("/api/v1/mi-empresa/cajeros/").status_code, 200)  # listar no se limita

@@ -172,12 +172,12 @@ def ficha(cuenta_id: int, campania_id=None) -> dict:
                         "celular": cuenta.celular, "codigo": codigo, "puntos": 0, "participaciones": 0,
                         "monto": "0.00", "sobrante": "0.00", "ultima_compra": None}
     compras = (CompraSorteo.objects.filter(cuenta=cuenta, campania=campania)
-               .select_related("empresa", "aprobada_por", "devuelta_por").order_by("-aprobada_en", "-pk"))
+               .select_related("empresa", "aprobada_por__empresa", "devuelta_por__empresa").order_by("-aprobada_en", "-pk"))
     if en_ranking is None and not compras:
         raise SorteoError("participante_no_existe", "Ese participante no tiene compras en esta campaña.", 404)
     from .services import estado_pases  # evita la importación circular services ↔ ranking
 
-    eventos = cuenta.eventos.exclude(tipo=EventoAuditoria.Tipo.RESOLUCION).select_related("actor")[:30]
+    eventos = cuenta.eventos.exclude(tipo=EventoAuditoria.Tipo.RESOLUCION).select_related("actor__empresa")[:30]
     return {
         "campania": datos_campania(campania),
         "participante": participante,
@@ -204,6 +204,14 @@ def ficha(cuenta_id: int, campania_id=None) -> dict:
 
 
 def _persona(usuario) -> str | None:
+    """Quién registró o devolvió: su nombre. Sin nombre cargado, «Caja de <local>»; nunca el correo completo."""
     if usuario is None:
         return None
-    return usuario.get_full_name() or usuario.email
+    nombre = usuario.get_full_name().strip()
+    if nombre:
+        return nombre
+    empresa = getattr(usuario, "empresa", None)
+    if empresa is not None:
+        return f"Caja de {empresa.nombre}"
+    usuario_correo, _, dominio = (usuario.email or usuario.get_username() or "").partition("@")
+    return f"{usuario_correo[:1]}••••@{dominio}" if dominio else "Usuario del Paseo"

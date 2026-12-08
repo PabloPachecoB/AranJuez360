@@ -104,3 +104,27 @@ class ExportarCsvTests(SorteoBase):
             self.client.force_authenticate(Usuario.objects.create_user(f"{rol}@y.bo", password="x", rol=rol))
             for tipo in ("ranking", "compras"):
                 self.assertEqual(self.get(f"admin/exportar/{tipo}/").status_code, 403, rol)
+
+
+class QuienRegistroTests(SorteoBase):
+    """«Registró» muestra el nombre del cajero; sin nombre, el local; nunca el correo completo."""
+
+    def test_nombre_local_o_correo_oculto(self):
+        from sorteo.ranking import _persona
+        local = Empresa.objects.create(nombre="Café X", email_contacto="cafe@x.bo")
+        con_nombre = Usuario.objects.create_user("ana@x.bo", password="x", rol=Usuario.Rol.CAJERO, empresa=local,
+                                                 first_name="Ana", last_name="Caja")
+        sin_nombre = Usuario.objects.create_user("beto@x.bo", password="x", rol=Usuario.Rol.CAJERO, empresa=local)
+        admin = Usuario.objects.create_user("jefe@paseo.bo", password="x", rol=Usuario.Rol.ADMIN)
+        self.assertEqual(_persona(con_nombre), "Ana Caja")
+        self.assertEqual(_persona(sin_nombre), "Caja de Café X")
+        self.assertEqual(_persona(admin), "j••••@paseo.bo")
+        self.assertIsNone(_persona(None))
+
+    def test_el_cajero_nuevo_necesita_nombre(self):
+        dueno = Usuario.objects.create_user("dueno@x.bo", password="x", rol=Usuario.Rol.NEGOCIO,
+                                            empresa=Empresa.objects.create(nombre="Tienda", email_contacto="t@x.bo"))
+        self.client.force_authenticate(dueno)
+        r = self.client.post("/api/v1/mi-empresa/cajeros/", {"email": "nuevo@x.bo"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("first_name", r.data)
