@@ -330,6 +330,11 @@ cerrar una campaña en `/admin/` → Sorteo Paseo → Campañas, los pases queda
 siguientes: entre sorteos muestran «Terminado» con los puntos finales; al lanzar el siguiente, 0 puntos con la regla
 nueva. Las reglas de una campaña lanzada no cambian: para otro valor de Bs por punto se crea una campaña nueva.
 
+El mismo servicio envía los **mensajes a clientes** del panel (Fidelización → Mensajes a clientes) y hace sonar el
+aviso de Android cuando a alguien le suben los puntos. Google permite 3 avisos con sonido por tarjeta cada 24 h: el
+sistema lleva la cuenta y, pasado el cupo, actualiza la tarjeta en silencio. Si el servicio `wallet` está detenido,
+los mensajes quedan «En cola» hasta que vuelva.
+
 ```bash
 sudo docker compose -f docker-compose.yml logs -f wallet                                        # ver el avance
 sudo docker compose -f docker-compose.yml exec wallet python manage.py sincronizar_pases --reintentar-errores

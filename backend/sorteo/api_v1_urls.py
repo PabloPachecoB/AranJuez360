@@ -41,6 +41,7 @@ urlpatterns = [
     path("admin/participantes/<int:pk>/pdf/", views.HistorialPdfAdminView.as_view(),
          name="sorteo-admin-participante-pdf"),
     path("admin/pases/", views.PasesAdminView.as_view(), name="sorteo-admin-pases"),
+    path("admin/mensajes/", views.MensajesClientesView.as_view(), name="sorteo-admin-mensajes"),
     path("admin/pases/reintentar/", views.PasesReintentarView.as_view(), name="sorteo-admin-pases-reintentar"),
     path("admin/pases/<int:pk>/reintentar/", views.PaseReintentarView.as_view(), name="sorteo-admin-pase-reintentar"),
 ]

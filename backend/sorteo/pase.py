@@ -10,7 +10,8 @@ import logging
 import os
 import threading
 import time
-from datetime import timedelta
+from dataclasses import replace
+from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 
 from django.conf import settings
@@ -33,7 +34,7 @@ from fidelizacion.wallet_google import (
 from . import services
 from .codigos import nuevo_pase_id
 from .errores import SorteoError
-from .models import CuentaFidelizacion, DispositivoApple, EventoAuditoria, PaseWallet
+from .models import CuentaFidelizacion, DispositivoApple, EventoAuditoria, MensajeClientes, PaseWallet
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,14 @@ FALLOS_PASAJEROS_MAX = 8
 ESPERA_COLA_BASE_SEGUNDOS = 30
 ESPERA_COLA_MAX_SEGUNDOS = 3600
 PAUSA_POR_LIMITE_MAX_SEGUNDOS = 300
+
+# Avisos con sonido en Android. Google acepta como mucho 3 por pase cada 24 h (mensajes y cambios de puntos
+# juntos); los de «subiste puntos» usan 2 como mucho, para que siempre quede 1 para un mensaje del Paseo.
+AVISOS_GOOGLE_POR_DIA = 3
+AVISOS_POR_PUNTOS_POR_DIA = 2
+# Mensajes del Paseo que se siguen viendo en el detalle de la tarjeta.
+MENSAJES_EN_TARJETA = 3
+DIAS_MENSAJE_EN_TARJETA = 30
 
 
 class GoogleSaturado(Exception):
@@ -150,6 +159,38 @@ def estado_tarjeta(cuenta: CuentaFidelizacion, campania, pase_id: str) -> Estado
     )
 
 
+def avisos_recientes(pase: PaseWallet, ahora=None) -> list[str]:
+    """Avisos con sonido de este pase en las últimas 24 h (fechas ISO)."""
+    limite = (ahora or timezone.now()) - timedelta(hours=24)
+    recientes = []
+    for valor in pase.avisos_google or []:
+        try:
+            if datetime.fromisoformat(valor) > limite:
+                recientes.append(valor)
+        except (TypeError, ValueError):
+            continue
+    return recientes
+
+
+def mensaje_id_google(mensaje: MensajeClientes) -> str:
+    return f"paseo-msg-{mensaje.pk}"
+
+
+def mensajes_del_pase(pase: PaseWallet) -> tuple:
+    """Mensajes del Paseo que muestra la tarjeta (el más nuevo primero).
+
+    En Google, uno que todavía se está enviando solo aparece en los pases a los que ya llegó: a los demás se lo
+    agrega el envío, con su aviso (si apareciera antes, ese aviso ya no sonaría)."""
+    desde = timezone.now() - timedelta(days=DIAS_MENSAJE_EN_TARJETA)
+    salida = []
+    for m in MensajeClientes.objects.filter(creado_en__gte=desde).order_by("-creado_en")[:MENSAJES_EN_TARJETA]:
+        llego = m.estado == MensajeClientes.Estado.TERMINADO or (pase.pk or 0) <= m.ultimo_pase_id
+        if pase.plataforma == PaseWallet.Plataforma.GOOGLE and not llego:
+            continue
+        salida.append((mensaje_id_google(m), m.titulo, m.texto))
+    return tuple(salida)
+
+
 def _config():
     try:
         return cargar_config()
@@ -174,16 +215,26 @@ def publicar_google(cuenta: CuentaFidelizacion, entre_sorteos: bool = False) -> 
     pase, _ = PaseWallet.objects.get_or_create(
         cuenta=cuenta, plataforma=PaseWallet.Plataforma.GOOGLE, defaults={"pase_id": nuevo_pase_id()},
     )
-    estado = estado_tarjeta(cuenta, campania, pase.pase_id)
+    estado = replace(estado_tarjeta(cuenta, campania, pase.pase_id), mensajes=mensajes_del_pase(pase))
+    ahora = timezone.now()
+    avisos = avisos_recientes(pase, ahora)
+    # Suena en el teléfono solo si subieron los puntos desde la última publicación (no al crear el pase, ni al
+    # cambiar de sorteo) y queda cupo de Google para hoy.
+    avisar = (pase.puntos_publicados is not None and estado.puntos > pase.puntos_publicados
+              and len(avisos) < AVISOS_POR_PUNTOS_POR_DIA)
     try:
         cliente = _cliente(cfg)
         with cliente.plazo(PLAZO_PETICION_SEGUNDOS):
             _asegurar_clase(cliente, cfg)
-            cliente.publicar_pase(estado)
+            cliente.publicar_pase(estado, avisar=avisar)
     except (WalletErrorAPI, RequestException, ValueError) as exc:
         _registrar_fallo(pase, cuenta, exc)
         raise SorteoError("wallet_error", "No pudimos preparar tu tarjeta. Prueba de nuevo.", 503) from exc
 
+    if avisar and not cliente.aviso_rechazado:
+        avisos.append(ahora.isoformat())
+    pase.puntos_publicados = estado.puntos
+    pase.avisos_google = avisos
     pase.estado_sync = PaseWallet.Sync.SINCRONIZADO
     pase.sincronizado_en = timezone.now()
     pase.ultimo_error = ""
@@ -191,7 +242,7 @@ def publicar_google(cuenta: CuentaFidelizacion, entre_sorteos: bool = False) -> 
     pase.fallos_seguidos = 0
     pase.proximo_intento = None
     pase.save(update_fields=["estado_sync", "sincronizado_en", "ultimo_error", "intentos", "fallos_seguidos",
-                             "proximo_intento"])
+                             "proximo_intento", "puntos_publicados", "avisos_google"])
     services._auditar(cuenta, EventoAuditoria.Tipo.WALLET_PUBLICADO, detalle=pase.pase_id)
     return pase, enlace_guardar_existente(cfg, pase.pase_id)
 
@@ -260,7 +311,8 @@ def pkpass_de(pase: PaseWallet) -> bytes:
     campania = services.campania_del_pase()
     if campania is None:
         raise SorteoError("campania_inactiva", "El sorteo aún no está activo.", 409)
-    return wallet_apple.generar_pkpass(config_apple(), estado_tarjeta(pase.cuenta, campania, pase.pase_id))
+    estado = replace(estado_tarjeta(pase.cuenta, campania, pase.pase_id), mensajes=mensajes_del_pase(pase))
+    return wallet_apple.generar_pkpass(config_apple(), estado)
 
 
 def notificar_cambio_apple(cuenta: CuentaFidelizacion) -> None:

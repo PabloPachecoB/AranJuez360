@@ -15,7 +15,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
-from sorteo import campanias, pase
+from sorteo import campanias, mensajes, pase
 from sorteo.models import PaseWallet
 
 logger = logging.getLogger(__name__)
@@ -59,20 +59,31 @@ class Command(BaseCommand):
         else:
             if cerradas:
                 self.stdout.write(f"{cerradas} sorteo(s) cerrado(s) al vencer su fecha de cierre.")
+        # Primero los pases con cambios (puntos, sorteo); después el mensaje del Paseo en curso, si hay.
+        total = 0
+        for paso in (pase.procesar_pendientes, mensajes.procesar):
+            hechos_paso, seguir = self._vaciar(paso, lote)
+            total += hechos_paso
+            if not seguir:
+                return total
+        return total
+
+    def _vaciar(self, paso, lote: int) -> tuple[int, bool]:
+        """Repite `paso` por tandas hasta vaciarlo. Devuelve (hechos, si conviene seguir con el siguiente paso)."""
         total = 0
         while True:
             try:
-                hechos = pase.procesar_pendientes(lote, self.por_segundo)
+                hechos = paso(lote, self.por_segundo)
             except pase.GoogleSaturado as exc:
                 # 429: Google pide bajar el ritmo. Se frena toda la cola (no solo ese pase) y se sigue después.
                 espera = min(exc.espera, pase.PAUSA_POR_LIMITE_MAX_SEGUNDOS)
                 logger.warning("Google Wallet pidió esperar: la cola se pausa %.0f s", espera)
                 self.stdout.write(f"Google Wallet pidió esperar: pausa de {espera:.0f} s.")
                 time.sleep(espera)
-                return total
+                return total, False
             except Exception:  # noqa: BLE001 — el servicio no debe morir por un pase raro; se registra y sigue
                 logger.exception("Falló una tanda de pases de Wallet")
-                return total
+                return total, True
             total += hechos
             if hechos < lote:
-                return total
+                return total, True
