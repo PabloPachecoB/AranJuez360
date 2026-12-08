@@ -125,15 +125,22 @@ def firmar_banner(puntos: int, faltan_bs: int, participaciones: int, fecha_sorte
                   bs_por_punto: str = "200") -> str:
     datos = {"p": int(puntos), "f": int(faltan_bs), "pa": int(participaciones), "s": fecha_sorteo,
              "b": str(bs_por_punto)}
-    return signing.dumps(datos, salt=_SAL_BANNER, compress=True)
+    # Sin hora en la firma: los mismos números dan siempre la misma URL. Así Google reutiliza la imagen
+    # que ya bajó y una actualización masiva de pases no pide miles de URL distintas (que chocarían con el
+    # límite por IP de la vista). El token no tiene por qué vencer: solo lleva números, sin datos del cliente.
+    return signing.Signer(salt=_SAL_BANNER).sign_object(datos, compress=True)
 
 
 def leer_banner(token: str) -> dict:
     """Devuelve los argumentos de generar_banner; lanza signing.BadSignature si fue alterado.
 
-    Los banners firmados antes de llevar el valor por punto («b») eran de Bs 200: siguen funcionando.
+    Acepta también los banners ya publicados en teléfonos: los firmados con hora (`signing.dumps`, dos «:»)
+    y los anteriores a llevar el valor por punto («b»), que eran de Bs 200.
     """
-    d = signing.loads(token, salt=_SAL_BANNER)
+    if token.count(":") == 2:  # formato con hora: datos:hora:firma
+        d = signing.loads(token, salt=_SAL_BANNER)
+    else:
+        d = signing.Signer(salt=_SAL_BANNER).unsign_object(token)
     bs_por_punto = str(d.get("b", "200"))
     if _monto(bs_por_punto) <= 0:
         raise ValueError("bs_por_punto inválido")
