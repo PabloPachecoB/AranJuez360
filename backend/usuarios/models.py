@@ -123,6 +123,7 @@ class CodigoVerificacion(models.Model):
     class Proposito(models.TextChoices):
         VERIFICAR_EMAIL = "VERIFICAR_EMAIL", "Verificar correo"
         LOGIN = "LOGIN", "Inicio de sesión"
+        RECUPERAR = "RECUPERAR", "Recuperar contraseña"
 
     desafio = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="codigos")

@@ -95,3 +95,77 @@ class AvisosTests(SeguridadBase):
         with self.captureOnCommitCallbacks(execute=True):
             self.admin.save(update_fields=["last_login"])
         self.assertEqual(len(mail.outbox), 0)
+
+
+class RecuperarPasswordTests(SeguridadBase):
+    def _pedir(self, email="jefa@paseo.test"):
+        return self.client.post("/api/v1/auth/recuperar-password/", {"email": email}, format="json")
+
+    def _restablecer(self, desafio, codigo, nueva="NuevaClave2027"):
+        return self.client.post("/api/v1/auth/restablecer-password/",
+                                {"desafio": desafio, "codigo": codigo, "password_nueva": nueva}, format="json")
+
+    def _codigo(self):
+        return re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
+
+    def test_flujo_completo(self):
+        resp = self._pedir("JEFA@paseo.test")
+        self.assertEqual(resp.data["paso"], "codigo_recuperar")
+        self.assertIn("Recupera tu contraseña", mail.outbox[-1].subject)
+        with self.captureOnCommitCallbacks(execute=True):
+            ok = self._restablecer(resp.data["desafio"], self._codigo())
+        self.assertEqual(ok.status_code, 200, ok.data)
+        self.assertNotIn("access", ok.data)  # recuperar no abre sesión: luego se entra con el login normal
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password("NuevaClave2027"))
+        self.assertTrue(any("contraseña cambió" in m.subject for m in mail.outbox))
+
+    def test_correo_inexistente_responde_igual_y_no_manda_nada(self):
+        resp = self._pedir("nadie@paseo.test")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["paso"], "codigo_recuperar")
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(self._restablecer(resp.data["desafio"], "123456").status_code, 400)
+
+    def test_codigo_de_recuperar_no_abre_sesion(self):
+        desafio = self._pedir().data["desafio"]
+        resp = self.client.post("/api/v1/auth/verificar-codigo/", {"desafio": desafio, "codigo": self._codigo()},
+                                format="json")
+        self.assertEqual(resp.status_code, 400)
+        self.assertNotIn("access", resp.data)
+
+    def test_codigo_de_login_no_cambia_la_contrasena(self):
+        desafio = self.client.post("/api/v1/auth/login/", {"email": "jefa@paseo.test", "password": CLAVE},
+                                   format="json").data["desafio"]
+        self.assertEqual(self._restablecer(desafio, self._codigo()).status_code, 400)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password(CLAVE))
+
+    def test_contrasena_debil_no_gasta_el_codigo(self):
+        desafio = self._pedir().data["desafio"]
+        codigo = self._codigo()
+        debil = self._restablecer(desafio, codigo, nueva="12345678")
+        self.assertEqual(debil.status_code, 400)
+        self.assertIn("password_nueva", debil.data)
+        self.assertEqual(self._restablecer(desafio, codigo).status_code, 200)
+
+    def test_codigo_equivocado_y_reuso(self):
+        desafio = self._pedir().data["desafio"]
+        codigo = self._codigo()
+        malo = "000000" if codigo != "000000" else "111111"
+        self.assertEqual(self._restablecer(desafio, malo).status_code, 400)
+        self.assertEqual(self._restablecer(desafio, codigo).status_code, 200)
+        self.assertEqual(self._restablecer(desafio, codigo, nueva="OtraMas2028").status_code, 400)
+
+    def test_cierra_las_sesiones_abiertas(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+        vieja = str(RefreshToken.for_user(self.admin))
+        desafio = self._pedir().data["desafio"]
+        self._restablecer(desafio, self._codigo())
+        resp = self.client.post("/auth/token/refresh/", {"refresh": vieja}, format="json")
+        self.assertEqual(resp.status_code, 401)
+
+    def test_cuenta_desactivada_no_recibe_codigo(self):
+        Usuario.objects.filter(pk=self.admin.pk).update(is_active=False)
+        self._pedir()
+        self.assertEqual(len(mail.outbox), 0)

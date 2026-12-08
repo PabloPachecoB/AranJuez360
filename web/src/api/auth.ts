@@ -92,6 +92,20 @@ export async function cambiarPassword(passwordActual: string, passwordNueva: str
   return data.usuario;
 }
 
+// ¿Olvidaste tu contraseña? 1) se pide un código al correo (la respuesta es igual exista o no la cuenta);
+// 2) código + contraseña nueva. No abre sesión: después se entra con el login normal.
+export function pedirRecuperacion(email: string) {
+  return api<LoginResponse>("/auth/recuperar-password/", { method: "POST", body: { email }, auth: false });
+}
+
+export function restablecerPassword(desafio: string, codigo: string, passwordNueva: string) {
+  return api<{ status: string }>("/auth/restablecer-password/", {
+    method: "POST",
+    body: { desafio, codigo, password_nueva: passwordNueva },
+    auth: false,
+  });
+}
+
 export function cerrarSesion() {
   setTokens(null);
 }

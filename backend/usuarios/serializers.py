@@ -151,6 +151,14 @@ class VerificarCodigoSerializer(DesafioSerializer):
     codigo = serializers.RegexField(r"^\d{6}$", error_messages={"invalid": "El código tiene 6 dígitos."})
 
 
+class RecuperarPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class RestablecerPasswordSerializer(VerificarCodigoSerializer):
+    password_nueva = serializers.CharField()
+
+
 class CambiarPasswordSerializer(serializers.Serializer):
     password_actual = serializers.CharField()
     password_nueva = serializers.CharField()
