@@ -234,6 +234,10 @@ class PaseWallet(models.Model):
     proximo_intento = models.DateTimeField(null=True, blank=True)
     # Cuándo cambió por última vez lo que muestra el pase (Apple lo usa para saber qué pases bajar de nuevo).
     actualizado_en = models.DateTimeField(null=True, blank=True)
+    # Google: puntos de la última publicación (si suben, el teléfono avisa) y cuándo se mandaron los últimos
+    # avisos con sonido. Google acepta como mucho 3 por pase cada 24 h; pasado eso, la actualización va en silencio.
+    puntos_publicados = models.PositiveIntegerField(null=True, blank=True)
+    avisos_google = models.JSONField(default=list, blank=True)
 
     class Meta:
         constraints = [
@@ -462,3 +466,38 @@ class EventoAuditoria(models.Model):
 
     def __str__(self):
         return f"{self.get_tipo_display()} · {self.cuenta_id}"
+
+
+class MensajeClientes(models.Model):
+    """Mensaje del Paseo a todas las tarjetas con Wallet («Faltan 3 días para el sorteo»).
+
+    Lo envía el trabajador de Wallet por tandas (nunca la petición del admin): `ultimo_pase_id` es hasta dónde
+    llegó, así puede seguir tras una pausa o un reinicio sin repetir a nadie.
+    """
+
+    class Estado(models.TextChoices):
+        EN_COLA = "EN_COLA", "En cola"
+        ENVIANDO = "ENVIANDO", "Enviando"
+        TERMINADO = "TERMINADO", "Enviado"
+
+    titulo = models.CharField(max_length=40)
+    texto = models.CharField(max_length=300)
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.EN_COLA, db_index=True)
+    creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                   related_name="mensajes_wallet")
+    creado_en = models.DateTimeField(auto_now_add=True)
+    terminado_en = models.DateTimeField(null=True, blank=True)
+    # Pases de Google a los que hay que llegar (al crearlo) y cómo va el envío.
+    total = models.PositiveIntegerField(default=0)
+    enviados = models.PositiveIntegerField(default=0)
+    con_aviso = models.PositiveIntegerField(default=0)  # sonó en el teléfono (el resto: tope de Google)
+    errores = models.PositiveIntegerField(default=0)
+    ultimo_pase_id = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-creado_en"]
+        verbose_name = "mensaje a los clientes"
+        verbose_name_plural = "mensajes a los clientes"
+
+    def __str__(self):
+        return f"{self.titulo} ({self.get_estado_display()})"

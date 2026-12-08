@@ -14,7 +14,7 @@ Es producción pensada para **~1.000.000 de personas**: la seguridad y los datos
 | `backend/` | Django 5.2 LTS + DRF 3.18 + JWT (simplejwt). Apps: `usuarios`, `empresas`, `pedidos`, `fidelizacion` (monedas + Google Wallet), `sorteo` (tarjeta del sorteo, sesión propia), `entretenimiento`, agente Jarvis |
 | `web/` | React + Vite + TypeScript (panel y tarjeta pública en `web/src/fidelizacion/`) |
 | `app/` | Expo / React Native |
-| `e2e/` | Playwright (36 pruebas) |
+| `e2e/` | Playwright (38 pruebas) |
 
 Rama de trabajo común: **`integracion-equipo`**. Nunca push directo a `main`/`master`, nunca `--force` en ramas compartidas.
 Cada tarea en su rama `feature/...` y PR hacia `integracion-equipo`. El VPS solo se actualiza con una **versión
@@ -52,7 +52,7 @@ Flujo completo: [`docs/FLUJO_DE_TRABAJO.md`](docs/FLUJO_DE_TRABAJO.md).
 
 ```sh
 cd backend
-python manage.py test                     # hoy: 663 pruebas OK
+python manage.py test                     # hoy: 690 pruebas OK
 python manage.py makemigrations --check --dry-run
 cd ../web && npm run build                # si tocaste la web
 ```

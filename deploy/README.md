@@ -1,5 +1,8 @@
 # Despliegue en un VPS
 
+> **Producción por primera vez:** sigue la lista paso a paso de [`PRODUCCION.md`](PRODUCCION.md) (versión etiquetada,
+> deploy key, `.env`, admin real, respaldo diario y prueba antes de invitar negocios).
+
 El VPS usa un Caddy compartido como único servicio con puertos publicados (80/443).
 Cada aplicación tiene su propio proyecto Compose. AranJuez360 conserva Django,
 PostgreSQL, el panel React, archivos estáticos y media; su PostgreSQL y backend solo
@@ -174,12 +177,11 @@ Desde `AranJuez360/deploy`, inicia primero el Caddy compartido y después la app
 ```bash
 sudo docker compose -f docker-compose.proxy.yml up -d
 sudo docker compose -f docker-compose.yml up -d --build
-sudo docker compose -f docker-compose.yml exec backend python manage.py cargar_demo
 sudo docker compose -f docker-compose.yml exec backend python manage.py crear_admin tu-correo@gmail.com
 ```
 
-Los dos últimos comandos son opcionales. Abre `https://aranjuez.midominio.com`.
-Para las cuentas de demo, configura `CODIGOS_DEMO_EN_LOG=True` en `.env` y reinicia
+Abre `https://aranjuez.midominio.com`. **Solo en un servidor de pruebas** (nunca en producción) puedes cargar datos
+de demo con `... exec backend python manage.py cargar_demo`. Para las cuentas de demo, configura `CODIGOS_DEMO_EN_LOG=True` en `.env` y reinicia
 solo la app con `sudo docker compose up -d` desde este directorio.
 
 ## Mantenimiento: «Estamos trabajando aquí»
@@ -253,10 +255,12 @@ al VPS antes de que Caddy pueda emitir un certificado.
 
 ## Actualizar AranJuez360
 
-Desde `AranJuez360`:
+Solo con una versión etiquetada (nunca `git pull` de una rama; ver [`PRODUCCION.md`](PRODUCCION.md)). Desde
+`AranJuez360`:
 
 ```bash
-git pull
+git fetch --tags
+git checkout v2026.12.07   # la etiqueta nueva que indique el responsable de despliegue
 cd deploy
 sudo docker compose -f docker-compose.yml up -d --build
 ```
@@ -329,6 +333,11 @@ El servicio `wallet` (sube con `docker compose up -d`) actualiza los pases en se
 cerrar una campaña en `/admin/` → Sorteo Paseo → Campañas, los pases quedan marcados y se actualizan en los minutos
 siguientes: entre sorteos muestran «Terminado» con los puntos finales; al lanzar el siguiente, 0 puntos con la regla
 nueva. Las reglas de una campaña lanzada no cambian: para otro valor de Bs por punto se crea una campaña nueva.
+
+El mismo servicio envía los **mensajes a clientes** del panel (Fidelización → Mensajes a clientes) y hace sonar el
+aviso de Android cuando a alguien le suben los puntos. Google permite 3 avisos con sonido por tarjeta cada 24 h: el
+sistema lleva la cuenta y, pasado el cupo, actualiza la tarjeta en silencio. Si el servicio `wallet` está detenido,
+los mensajes quedan «En cola» hasta que vuelva.
 
 ```bash
 sudo docker compose -f docker-compose.yml logs -f wallet                                        # ver el avance
