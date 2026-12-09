@@ -39,7 +39,8 @@ function aTexto(valor: unknown): string {
 async function pedir<T>(ruta: string, opciones: { metodo?: "GET" | "POST"; cuerpo?: unknown; sesion?: boolean } = {}): Promise<T> {
   const { metodo = "GET", cuerpo, sesion = false } = opciones;
   const cabeceras: Record<string, string> = {};
-  if (cuerpo !== undefined) cabeceras["Content-Type"] = "application/json";
+  const esForm = cuerpo instanceof FormData;
+  if (cuerpo !== undefined && !esForm) cabeceras["Content-Type"] = "application/json";
   if (sesion) {
     const token = sesionTarjeta.obtener();
     if (token) cabeceras["Authorization"] = `Tarjeta ${token}`;
@@ -50,7 +51,7 @@ async function pedir<T>(ruta: string, opciones: { metodo?: "GET" | "POST"; cuerp
     res = await fetch(`${BASE}${ruta}`, {
       method: metodo,
       headers: cabeceras,
-      body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
+      body: esForm ? cuerpo : cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
     });
   } catch {
     throw new SorteoApiError(0, "red", "Sin conexión. Revisa tu internet.");
@@ -102,3 +103,37 @@ const real: ApiSorteo = {
 export const SIMULADO = import.meta.env.DEV && import.meta.env.VITE_SORTEO_SIMULADO === "1";
 
 export const api: ApiSorteo = SIMULADO ? sesionSimulada(SorteoApiError) : real;
+
+// --- Facturas que el cliente sube desde su tarjeta (recepción las revisa) ---
+
+export type EstadoFacturaEnviada = "PENDIENTE" | "APROBADA" | "RECHAZADA";
+
+export interface FacturaEnviada {
+  id: number;
+  nit_emisor: string;
+  comprobante: string;
+  monto: string;
+  estado: EstadoFacturaEnviada;
+  motivo_rechazo: string;
+  enviada_en: string;
+}
+
+export function misFacturas(): Promise<{ results: FacturaEnviada[] }> {
+  return pedir("/mi-tarjeta/facturas/", { sesion: true });
+}
+
+export function subirFactura(datos: {
+  nit: string;
+  numero: string;
+  monto: string;
+  foto: File;
+  clave: string;
+}): Promise<FacturaEnviada & { ya_enviada: boolean }> {
+  const form = new FormData();
+  form.append("nit_emisor", datos.nit);
+  form.append("comprobante", datos.numero);
+  form.append("monto", datos.monto.replace(",", "."));
+  form.append("clave", datos.clave);
+  form.append("foto", datos.foto);
+  return pedir("/mi-tarjeta/facturas/", { metodo: "POST", cuerpo: form, sesion: true });
+}

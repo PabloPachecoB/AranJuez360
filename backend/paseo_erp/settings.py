@@ -179,6 +179,9 @@ REST_FRAMEWORK = {
         "sorteo_verificar": env("SORTEO_VERIFICAR_THROTTLE", default="120/min"),
         "sorteo_resolver": env("SORTEO_RESOLVER_THROTTLE", default="60/min"),  # por usuario de caja
         "sorteo_compra": env("SORTEO_COMPRA_THROTTLE", default="30/min"),  # compras registradas por usuario de caja
+        # Facturas que sube el cliente desde su celular (por tarjeta): por minuto y por día.
+        "sorteo_factura": env("SORTEO_FACTURA_THROTTLE", default="10/min"),
+        "sorteo_factura_dia": env("SORTEO_FACTURA_DIA_THROTTLE", default="40/day"),
         "sorteo_apple": env("SORTEO_APPLE_THROTTLE", default="300/min"),  # servicio de PassKit (iPhones)
     },
 }

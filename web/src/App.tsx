@@ -22,6 +22,7 @@ import { CajaNegocio, FichaNegocio, FotosNegocio, HorariosNegocio, OfertasNegoci
 import { PrivacidadPage } from "./legal/PrivacidadPage";
 import { EliminarCuentaPage } from "./legal/EliminarCuentaPage";
 import { EscanearPage } from "./fidelizacion/negocio/EscanearPage";
+import { RecepcionPage } from "./fidelizacion/negocio/RecepcionPage";
 import { CartelRegistroPage } from "./fidelizacion/negocio/CartelRegistroPage";
 
 const Recepcion = lazy(() => import("./recepcion/Recepcion"));
@@ -137,7 +138,7 @@ function Contenido() {
             </div>
             <button type="button" className="btn ghost small" onClick={cerrarSesion}>Cerrar sesión</button>
           </header>
-          <main className="main"><EscanearPage modo="recepcion" /></main>
+          <main className="main"><RecepcionPage /></main>
         </div>
       </Paseo360>
     );

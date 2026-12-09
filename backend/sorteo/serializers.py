@@ -139,6 +139,33 @@ class CompraSerializer(serializers.Serializer):
     )
 
 
+class FacturaEnviadaSerializer(serializers.Serializer):
+    """Factura que sube el cliente desde su tarjeta. La foto es obligatoria: recepción revisa con ella."""
+
+    nit_emisor = serializers.CharField(max_length=30, error_messages={"blank": "Escribe el NIT de quien emitió la factura."})
+    comprobante = serializers.CharField(max_length=40, error_messages={
+        "blank": "Escribe el número de la factura.", "max_length": "El número es demasiado largo."})
+    monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto total de la factura."})
+    clave = serializers.UUIDField(error_messages={"invalid": "Clave no válida."})
+    foto = serializers.ImageField(
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message="La foto debe ser JPG o PNG."),
+                    validar_imagen_subida],
+        error_messages={"required": "Sube una foto de la factura.", "invalid_image": "La foto no es una imagen válida."},
+    )
+
+
+class AprobarEnvioSerializer(serializers.Serializer):
+    """Recepción puede corregir lo que el cliente escribió mal, mirando la foto."""
+
+    nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    comprobante = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
+    monto = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
+
+
+class RechazarEnvioSerializer(serializers.Serializer):
+    motivo = serializers.CharField(max_length=250, error_messages={"blank": "Escribe el motivo."})
+
+
 class DevolucionSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=250, required=False, allow_blank=True)
 

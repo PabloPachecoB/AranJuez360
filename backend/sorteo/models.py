@@ -493,6 +493,66 @@ class TicketSorteo(models.Model):
         return f"{self.codigo} · {self.estado}"
 
 
+def ruta_factura_enviada(envio, nombre):
+    """Fotos que sube el cliente: carpeta aparte, nombre imposible de adivinar."""
+    extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else "jpg"
+    return f"envios/{uuid.uuid4().hex}.{extension}"
+
+
+class FacturaEnviada(models.Model):
+    """Factura que el cliente sube desde su celular; recepción la revisa con la foto y la aprueba o rechaza.
+
+    Aprobarla crea la CompraSorteo (con sus tickets) como si recepción la hubiera validado en el mostrador:
+    mismas reglas (NIT + número únicos en el Paseo, monto mínimo, campaña en curso). Si el cliente la subió
+    dentro de las fechas de la campaña, se puede aprobar aunque recepción la revise después del cierre.
+    """
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Por revisar"
+        APROBADA = "APROBADA", "Aprobada"
+        RECHAZADA = "RECHAZADA", "Rechazada"
+
+    cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.CASCADE, related_name="facturas_enviadas")
+    campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="facturas_enviadas")
+    nit_emisor = models.CharField(max_length=20)
+    comprobante = models.CharField(max_length=40)
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    foto = models.ImageField(
+        upload_to=ruta_factura_enviada, storage=almacen_comprobantes,
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"]), validar_imagen_subida],
+    )
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE, db_index=True)
+    # La envía el celular del cliente: reintentar (corte de red, doble toque) no la sube dos veces.
+    clave_idempotencia = models.UUIDField(unique=True)
+    enviada_en = models.DateTimeField(auto_now_add=True)
+    revisada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    revisada_en = models.DateTimeField(null=True, blank=True)
+    motivo_rechazo = models.CharField(max_length=250, blank=True)
+    compra = models.OneToOneField(
+        CompraSorteo, null=True, blank=True, on_delete=models.SET_NULL, related_name="envio",
+    )
+
+    class Meta:
+        ordering = ["enviada_en", "pk"]
+        verbose_name = "factura enviada por el cliente"
+        verbose_name_plural = "facturas enviadas por clientes"
+        constraints = [
+            # La misma factura no espera dos veces en la bandeja (aunque la suban dos personas).
+            models.UniqueConstraint(
+                fields=["nit_emisor", "comprobante"], condition=Q(estado="PENDIENTE"),
+                name="sorteo_envio_pendiente_unico",
+                violation_error_message="Esa factura ya está esperando revisión.",
+            ),
+            models.CheckConstraint(check=Q(monto__gt=0), name="sorteo_envio_monto_positivo"),
+        ]
+        indexes = [models.Index(fields=["estado", "enviada_en"], name="sorteo_envio_bandeja_idx")]
+
+    def __str__(self):
+        return f"{self.nit_emisor} · {self.comprobante} · {self.estado}"
+
+
 class EventoAuditoria(models.Model):
     class Tipo(models.TextChoices):
         REGISTRO = "REGISTRO", "Registro"
@@ -508,6 +568,8 @@ class EventoAuditoria(models.Model):
         COMPRA_APROBADA = "COMPRA_APROBADA", "Compra aprobada"
         COMPRA_DEVUELTA = "COMPRA_DEVUELTA", "Compra devuelta"
         DATOS_CORREGIDOS = "DATOS_CORREGIDOS", "Datos del cliente corregidos"
+        FACTURA_ENVIADA = "FACTURA_ENVIADA", "Factura enviada por el cliente"
+        FACTURA_RECHAZADA = "FACTURA_RECHAZADA", "Factura enviada rechazada"
         HISTORIAL_DESCARGADO = "HISTORIAL_PDF", "Historial descargado en PDF"
         CUENTA_BLOQUEADA = "CUENTA_BLOQUEADA", "Cuenta bloqueada"
         CUENTA_DESBLOQUEADA = "CUENTA_DESBLOQUEADA", "Cuenta desbloqueada"

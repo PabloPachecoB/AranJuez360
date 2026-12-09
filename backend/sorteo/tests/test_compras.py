@@ -136,14 +136,14 @@ class ComprasTests(SorteoBase):
         real = compras.sorteo_que_acepta_compras
         llamadas = []
 
-        def sorteo_viejo():
+        def sorteo_viejo(dia=None):
             # La primera revisión ve el sorteo en curso; justo después el admin lo pausa.
             llamadas.append(1)
             if len(llamadas) == 1:
-                campania = real()
+                campania = real(dia)
                 Campania.objects.filter(pk=campania.pk).update(estado=Campania.Estado.PAUSADA)
                 return campania
-            return real()
+            return real(dia)
 
         with mock.patch.object(compras, "sorteo_que_acepta_compras", side_effect=sorteo_viejo):
             resp = self.comprar("F-0001")
@@ -282,13 +282,14 @@ class ComprasTests(SorteoBase):
             ruta = f"compras/{compra.pk}/foto/"
             foto = self.get(ruta)
             self.assertEqual((foto.status_code, foto["Content-Type"]), (200, "image/png"))
-            foto.close()
+            # Leerla entera (no .close()): cerrar sin leer dispara request_finished y en Postgres cierra la conexión de la prueba.
+            b"".join(foto.streaming_content)
             self.client.force_authenticate(self.caja_otra)
             self.assertEqual(self.get(ruta).status_code, 404)  # otro local: ni confirma que existe
             self.client.force_authenticate(None)
             self.assertEqual(self.get(ruta).status_code, 401)
             self.client.force_authenticate(Usuario.objects.create_user("a@p.bo", password="x", rol=Usuario.Rol.ADMIN))
-            self.get(ruta).close()
+            b"".join(self.get(ruta).streaming_content)
 
     def test_foto_invalida(self):
         from django.core.files.uploadedfile import SimpleUploadedFile

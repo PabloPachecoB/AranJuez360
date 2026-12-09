@@ -5,6 +5,7 @@ import { api, SorteoApiError } from "../api";
 import { BarraProgreso } from "../components/BarraProgreso";
 import { BotonesWallet } from "../components/BotonesWallet";
 import { DarDeBaja } from "../components/DarDeBaja";
+import { SubirFactura } from "../components/SubirFactura";
 import { Alerta, Marco, botonClase } from "../components/Marco";
 import { fechaSorteo, formatearBs, mensajeSorteo } from "../formato";
 import { sesionTarjeta } from "../sesion";
@@ -170,6 +171,10 @@ export function MiTarjetaPage() {
             Si no lo pueden leer, dicta el código. No lo compartas.
           </p>
         </section>
+
+        {campania.activa && (
+          <SubirFactura montoMinimo={Number(campania.monto_minimo_compra) > 0 ? campania.monto_minimo_compra : null} />
+        )}
 
         <BotonesWallet estadoGoogle={tarjeta.pases.google} estadoApple={tarjeta.pases.apple} onPublicado={recargar} motivoDeshabilitado={motivoSinWallet(campania.estado)} />
 

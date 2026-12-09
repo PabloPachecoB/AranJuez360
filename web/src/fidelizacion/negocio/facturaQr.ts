@@ -49,3 +49,44 @@ function desdeComputarizada(texto: string): DatosFactura | null {
 export function leerQrFactura(texto: string): DatosFactura | null {
   return desdeEnlaceSiat(texto) ?? desdeComputarizada(texto);
 }
+
+/**
+ * Busca el QR dentro de la foto de la factura (el cliente fotografía la factura entera). Prueba la foto
+ * reducida y, si no lo encuentra, la mitad de abajo (donde suele ir el QR) más grande. Sin QR: null.
+ */
+export async function leerQrDeFoto(archivo: File): Promise<DatosFactura | null> {
+  let imagen: ImageBitmap;
+  try {
+    imagen = await createImageBitmap(archivo, { imageOrientation: "from-image" });
+  } catch {
+    return null;
+  }
+  const jsQR = (await import("jsqr")).default;
+  const lienzo = document.createElement("canvas");
+  const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+  if (!ctx) {
+    imagen.close();
+    return null;
+  }
+  const intentos: [number, number, number, number, number][] = [
+    // [x, y, ancho, alto] del recorte en la foto, y el lado largo con el que se analiza
+    [0, 0, imagen.width, imagen.height, 1400],
+    [0, imagen.height / 2, imagen.width, imagen.height / 2, 1800],
+    [0, 0, imagen.width, imagen.height, 2400],
+  ];
+  try {
+    for (const [x, y, ancho, alto, lado] of intentos) {
+      const escala = Math.min(1, lado / Math.max(ancho, alto));
+      lienzo.width = Math.round(ancho * escala);
+      lienzo.height = Math.round(alto * escala);
+      ctx.drawImage(imagen, x, y, ancho, alto, 0, 0, lienzo.width, lienzo.height);
+      const pixeles = ctx.getImageData(0, 0, lienzo.width, lienzo.height);
+      const qr = jsQR(pixeles.data, pixeles.width, pixeles.height);
+      const datos = qr ? leerQrFactura(qr.data) : null;
+      if (datos) return datos;
+    }
+    return null;
+  } finally {
+    imagen.close();
+  }
+}

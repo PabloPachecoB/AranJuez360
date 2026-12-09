@@ -1,6 +1,6 @@
 // Llamadas del escáner de negocio y cajero al Sorteo Paseo. Usan la sesión del panel (JWT).
 // Reglas en el servidor (backend/sorteo/compras.py): solo suma con el sorteo en curso y dentro de sus fechas.
-import { api, ApiError, apiForm } from "../../api/client";
+import { api, ApiError, apiBlob, apiForm } from "../../api/client";
 import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet, type ModoEscaner, type ProgresoCliente } from "./tipos";
 
 const RUTA_COMPRAS: Record<ModoEscaner, string> = {
@@ -116,6 +116,59 @@ export async function historialLocal(modo: ModoEscaner = "caja"): Promise<Compra
 export async function devolverCompra(id: number, motivo: string): Promise<CompraRegistrada> {
   try {
     return aCompra(await api<CompraApi>(`/sorteo/compras/${id}/devolver/`, { method: "POST", body: { motivo } }));
+  } catch (err) {
+    throw errorDeCaja(err);
+  }
+}
+
+// --- Bandeja de recepción: facturas que subieron los clientes desde su tarjeta ---
+
+export interface FacturaPorRevisar {
+  id: number;
+  nit_emisor: string;
+  comprobante: string;
+  monto: string;
+  estado: "PENDIENTE" | "APROBADA" | "RECHAZADA";
+  motivo_rechazo: string;
+  enviada_en: string;
+  cliente: string;
+  campania: string;
+  tickets_nuevos: string[];
+}
+
+export async function bandejaRecepcion(): Promise<{ total: number; results: FacturaPorRevisar[] }> {
+  try {
+    return await api("/sorteo/recepcion/bandeja/");
+  } catch (err) {
+    throw errorDeCaja(err);
+  }
+}
+
+export async function fotoFacturaEnviada(id: number): Promise<Blob> {
+  try {
+    return await apiBlob(`/sorteo/recepcion/bandeja/${id}/foto/`);
+  } catch (err) {
+    throw errorDeCaja(err);
+  }
+}
+
+export async function aprobarFacturaEnviada(
+  id: number,
+  correccion: { nit_emisor: string; comprobante: string; monto: string },
+): Promise<FacturaPorRevisar> {
+  try {
+    return await api(`/sorteo/recepcion/bandeja/${id}/aprobar/`, {
+      method: "POST",
+      body: { ...correccion, monto: correccion.monto.replace(",", ".") },
+    });
+  } catch (err) {
+    throw errorDeCaja(err);
+  }
+}
+
+export async function rechazarFacturaEnviada(id: number, motivo: string): Promise<FacturaPorRevisar> {
+  try {
+    return await api(`/sorteo/recepcion/bandeja/${id}/rechazar/`, { method: "POST", body: { motivo } });
   } catch (err) {
     throw errorDeCaja(err);
   }

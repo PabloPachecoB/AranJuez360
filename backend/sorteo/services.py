@@ -449,6 +449,7 @@ def dar_de_baja(cuenta_id: int, confirmacion: str) -> None:
     - Borra su nombre, correo y celular (quedan libres: puede volver a registrarse) y desvincula la app.
     - Anula sus códigos y cierra todas sus sesiones; el pase de Wallet pasa a INACTIVE (trabajador).
     - Sus compras se conservan sin datos personales (auditoría del sorteo y de los locales).
+    - Las facturas que subió y nadie revisó todavía se borran, con su foto.
     - Sale del ranking de los sorteos en curso; en uno ya cerrado el resultado no cambia.
     """
     if (confirmacion or "").strip().upper() != CONFIRMACION_BAJA:
@@ -469,6 +470,8 @@ def dar_de_baja(cuenta_id: int, confirmacion: str) -> None:
                                    "correo_verificado_en", "celular_verificado_en", "usuario", "version_sesion"])
         cuenta.codigos.filter(activo=True).update(activo=False)
         DesafioContacto.objects.filter(cuenta=cuenta).delete()  # guardan el correo o celular de destino
+        from .envios import descartar_pendientes  # envios importa services
+        descartar_pendientes(cuenta)  # facturas sin revisar: se borran con su foto
         _auditar(cuenta, EventoAuditoria.Tipo.CUENTA_BAJA)
         cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(
             estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0, proximo_intento=None)
@@ -520,6 +523,7 @@ def datos_campania(campania: Campania | None) -> dict:
             "estado": Campania.Estado.ACTIVA.value,
             "nombre": campania.nombre,
             "bs_por_punto": str(campania.bs_por_punto.quantize(_CENT)),
+            "monto_minimo_compra": str(campania.monto_minimo_compra.quantize(_CENT)),
             "fecha_sorteo": campania.fecha_sorteo.isoformat() if campania.fecha_sorteo else None,
         }
     ultima = Campania.objects.exclude(estado=Campania.Estado.BORRADOR).order_by("-creada_en").first()
@@ -528,6 +532,7 @@ def datos_campania(campania: Campania | None) -> dict:
         "estado": ultima.estado if ultima else "SIN_CAMPANIA",
         "nombre": ultima.nombre if ultima else None,
         "bs_por_punto": None,
+        "monto_minimo_compra": None,
         "fecha_sorteo": ultima.fecha_sorteo.isoformat() if ultima and ultima.fecha_sorteo else None,
     }
 

@@ -10,6 +10,8 @@ export interface CampaniaPublica {
   estado: EstadoCampania;
   nombre: string | null;
   bs_por_punto: string | null;
+  /** Monto mínimo por factura para participar (0: sin mínimo). */
+  monto_minimo_compra?: string | null;
   fecha_sorteo: string | null;
   canales: Canal[];
   /** Enlace público a los términos; null mientras el Paseo no lo publique. */

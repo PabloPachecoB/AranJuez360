@@ -14,12 +14,15 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets
+from . import campanias, canales, compras, envios, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
 from .permissions import EsCajaDelSorteo, EsTitular, EsValidador, PuedeDevolverCompra, PuedeResolverTarjeta
-from .red import LimiteSorteo, ip_cliente
+from .red import LimiteDiarioPorTarjeta, LimitePorTarjeta, LimiteSorteo, ip_cliente
 from .serializers import (
+    AprobarEnvioSerializer,
+    FacturaEnviadaSerializer,
+    RechazarEnvioSerializer,
     AccionCampaniaSerializer,
     CampaniaSerializer,
     CompraSerializer,
@@ -267,6 +270,74 @@ class ComprasRecepcionView(_ConLimite):
         entrada.is_valid(raise_exception=True)
         compra, nueva = compras.registrar(request.user, **entrada.validated_data)
         return _respuesta_compra(compra, nueva)
+
+
+# --- Facturas que sube el cliente (fase 2) ------------------------------------------------------------
+
+class MisFacturasView(_ConLimite):
+    """El titular sube una factura (queda por revisar) y ve las que subió con su estado."""
+
+    authentication_classes = [SesionTarjeta]
+    permission_classes = [EsTitular]
+    throttle_classes = [LimitePorTarjeta, LimiteDiarioPorTarjeta]
+    throttle_scope = "sorteo_factura"
+
+    def get_throttles(self):
+        return super().get_throttles() if self.request.method == "POST" else []
+
+    def get(self, request):
+        return Response({"results": [envios.datos_cliente(e) for e in envios.del_cliente(request.user.cuenta)]})
+
+    def post(self, request):
+        entrada = FacturaEnviadaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        envio, nuevo = envios.enviar(request.user.cuenta, **entrada.validated_data)
+        return Response({**envios.datos_cliente(envio), "ya_enviada": not nuevo},
+                        status=status.HTTP_201_CREATED if nuevo else status.HTTP_200_OK)
+
+
+class BandejaRecepcionView(_SinCache):
+    """Recepción: facturas que subieron los clientes y esperan revisión (la más antigua primero)."""
+
+    permission_classes = [EsValidador]
+
+    def get(self, request):
+        pendientes = envios.bandeja()
+        return Response({"total": pendientes.count(),
+                         "results": [envios.datos_bandeja(e) for e in pendientes[:30]]})
+
+
+class AprobarEnvioView(_ConLimite):
+    permission_classes = [EsValidador]
+    throttle_scope = "sorteo_compra"
+
+    def post(self, request, pk):
+        entrada = AprobarEnvioSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return Response(envios.datos_bandeja(envios.aprobar(request.user, pk, **entrada.validated_data)))
+
+
+class RechazarEnvioView(_SinCache):
+    permission_classes = [EsValidador]
+
+    def post(self, request, pk):
+        entrada = RechazarEnvioSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return Response(envios.datos_bandeja(envios.rechazar(request.user, pk, entrada.validated_data["motivo"])))
+
+
+class FotoEnvioView(_SinCache):
+    """Foto de una factura subida por un cliente: solo recepción. Nunca hay una URL pública."""
+
+    permission_classes = [EsValidador]
+
+    def get(self, request, pk):
+        envio = envios.para_ver_foto(pk)
+        tipo = "image/png" if envio.foto.name.lower().endswith(".png") else "image/jpeg"
+        respuesta = FileResponse(envio.foto.open("rb"), content_type=tipo)
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        respuesta["Content-Disposition"] = "inline"
+        return respuesta
 
 
 class DevolverCompraView(_SinCache):

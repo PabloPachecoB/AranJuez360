@@ -54,7 +54,7 @@ def _monto(valor) -> Decimal:
     return monto
 
 
-def sorteo_que_acepta_compras() -> Campania:
+def sorteo_que_acepta_compras(dia=None) -> Campania:
     """El sorteo en curso, si hoy acepta compras. Si no, un error que la caja puede mostrar tal cual."""
     campania = services.campania_activa()
     if campania is None:
@@ -62,11 +62,12 @@ def sorteo_que_acepta_compras() -> Campania:
         if pausada:
             raise SorteoError("sorteo_en_pausa", "El sorteo está en pausa: por ahora las compras no suman puntos.", 409)
         raise SorteoError("sin_sorteo", "No hay un sorteo en curso: esta compra no suma puntos.", 409)
-    return _en_fechas(campania)
+    return _en_fechas(campania, dia)
 
 
-def _en_fechas(campania: Campania) -> Campania:
-    dia = hoy()
+def _en_fechas(campania: Campania, dia=None) -> Campania:
+    """`dia`: el de la compra. Una factura que el cliente subió a tiempo cuenta aunque recepción la revise después."""
+    dia = dia or hoy()
     if campania.inicio and dia < campania.inicio:
         raise SorteoError("sorteo_no_empezo", "El sorteo empieza el %s: todavía no suma compras."
                           % campania.inicio.strftime("%d/%m/%Y"), 409)
@@ -85,7 +86,7 @@ def _previa(clave) -> CompraSorteo | None:
 
 
 def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
-              foto=None, nit_emisor: str = "") -> tuple[CompraSorteo, bool]:
+              foto=None, nit_emisor: str = "", dia=None) -> tuple[CompraSorteo, bool]:
     """Registra y aprueba la compra. Devuelve (compra, nueva). Reintentar con la misma clave devuelve la misma.
 
     En recepción (VALIDADOR) la factura se identifica por NIT del emisor + número, en todo el Paseo.
@@ -103,7 +104,7 @@ def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
         raise SorteoError("nit_requerido", "Escanea el QR de la factura o escribe el NIT de quien la emitió.", 400)
     monto = _monto(monto)
     cuenta = services.resolver_codigo(codigo)
-    campania = sorteo_que_acepta_compras()
+    campania = sorteo_que_acepta_compras(dia)
 
     try:
         with transaction.atomic():
@@ -111,9 +112,9 @@ def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
             # cuenta, mientras la caja confirmaba, la compra no entra (pausar/cerrar bloquean la misma campaña).
             vigente = Campania.objects.select_for_update().filter(pk=campania.pk).first()
             if vigente is None or vigente.estado != Campania.Estado.ACTIVA:
-                sorteo_que_acepta_compras()  # lanza el error que corresponde (pausa o sin sorteo)
+                sorteo_que_acepta_compras(dia)  # lanza el error que corresponde (pausa o sin sorteo)
                 raise SorteoError("sin_sorteo", "No hay un sorteo en curso: esta compra no suma puntos.", 409)
-            _en_fechas(vigente)
+            _en_fechas(vigente, dia)
             if vigente.monto_minimo_compra and monto < vigente.monto_minimo_compra:
                 raise SorteoError(
                     "monto_menor_al_minimo",
