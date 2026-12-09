@@ -96,8 +96,7 @@ def _en_fechas(campania: Campania, dia=None) -> Campania:
 
 
 def _marcar_pases(cuenta_id: int) -> None:
-    PaseWallet.objects.filter(cuenta_id=cuenta_id).exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(
-        estado_sync=PaseWallet.Sync.PENDIENTE)
+    PaseWallet.objects.filter(cuenta_id=cuenta_id).encolar()
 
 
 def _previa(clave) -> CompraSorteo | None:
@@ -158,7 +157,7 @@ def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
             services._auditar(cuenta, EventoAuditoria.Tipo.COMPRA_APROBADA, actor=usuario,
                               detalle=f"{origen} · {nit_emisor + ' · ' if nit_emisor else ''}{comprobante} · Bs {monto}")
             compra.tickets_nuevos = [t.codigo for t in tickets.sincronizar(cuenta, vigente)]
-            transaction.on_commit(lambda: _marcar_pases(cuenta.pk))
+            _marcar_pases(cuenta.pk)
     except IntegrityError:
         # Otra petición ganó la carrera: con la misma clave es la misma compra; si no, el ticket ya se usó.
         previa = _previa(clave)
@@ -208,7 +207,7 @@ def devolver(usuario: Usuario, pk: int, motivo: str) -> CompraSorteo:
         campania = Campania.objects.select_for_update().get(pk=compra.campania_id)
         tickets.sincronizar(compra.cuenta, campania)
         cuenta_id = compra.cuenta_id
-        transaction.on_commit(lambda: _marcar_pases(cuenta_id))
+        _marcar_pases(cuenta_id)
     return compra
 
 

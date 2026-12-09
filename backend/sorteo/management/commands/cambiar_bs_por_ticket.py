@@ -97,8 +97,7 @@ class Command(BaseCommand):
             for pk in clientes:
                 nuevos += len(tickets.sincronizar(cuentas[pk], campania, avisar=not sin_correo))
             # Todos los pases muestran «te faltan Bs X»: el trabajador de Wallet los republica por tandas.
-            en_cola = (PaseWallet.objects.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR)
-                       .update(estado_sync=PaseWallet.Sync.PENDIENTE))
+            en_cola = PaseWallet.objects.encolar()
             validos = campania.tickets.filter(estado="VALIDO").aggregate(n=Count("pk"))["n"]
         self.stdout.write(self.style.SUCCESS(
             f"Listo. {nuevos} ticket(s) nuevo(s); {validos} válidos en total. "

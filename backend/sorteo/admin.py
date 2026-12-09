@@ -90,7 +90,7 @@ class CodigoInline(admin.TabularInline):
 
 def _a_la_cola(cuenta) -> None:
     """Marca sus pases para que sincronizar_pases --continuo los publique (regla 6: nada de Google en la petición)."""
-    cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+    cuenta.pases.encolar()
 
 
 class CuentaForm(forms.ModelForm):

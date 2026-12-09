@@ -243,6 +243,15 @@ URL_APNS = "https://api.push.apple.com"
 _APNS_TOKEN_MUERTO = frozenset({"BadDeviceToken", "Unregistered", "DeviceTokenNotForTopic"})
 
 
+class APNsError(RuntimeError):
+    """Fallo de notificación, sin tokens ni respuestas privadas en el mensaje."""
+
+    def __init__(self, *, transitorio, muertos=()):
+        super().__init__("No se pudo notificar el cambio a Apple Wallet.")
+        self.transitorio = transitorio
+        self.muertos = tuple(muertos)
+
+
 class ClienteAPNs:
     """Avisa a los iPhone que un pase cambió (push vacío). El iPhone luego pide el pase nuevo al servicio.
 
@@ -271,13 +280,16 @@ class ClienteAPNs:
         return httpx.Client(http2=True, verify=contexto, timeout=timeout, trust_env=False)
 
     def avisar(self, push_tokens) -> list[str]:
-        """Envía el aviso a cada token. Devuelve los tokens muertos (para borrar sus registros)."""
+        """Intenta todos los dispositivos; conserva los fallos para que la cola pueda reintentarlos."""
         muertos = []
+        fallos = False
+        transitorio = False
         for token in push_tokens:
             try:
                 respuesta = self._http.post(f"{URL_APNS}/3/device/{token}", json={},
                                             headers={"apns-topic": self.cfg.pass_type_id, "apns-priority": "5"})
             except httpx.HTTPError:  # un dispositivo o una conexión caída no debe frenar a los demás
+                fallos = transitorio = True
                 continue
             if respuesta.status_code == 410:
                 muertos.append(token)
@@ -288,6 +300,13 @@ class ClienteAPNs:
                     motivo = ""
                 if motivo in _APNS_TOKEN_MUERTO:
                     muertos.append(token)
+                else:
+                    fallos = True
+            elif respuesta.status_code != 200:
+                fallos = True
+                transitorio = transitorio or respuesta.status_code == 429 or respuesta.status_code >= 500
+        if fallos:
+            raise APNsError(transitorio=transitorio, muertos=muertos)
         return muertos
 
 

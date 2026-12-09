@@ -71,6 +71,7 @@ def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, mon
                 cuenta=cuenta, campania=campania, nit_emisor=nit, comprobante=comprobante, monto=monto,
                 fecha_factura=fecha_factura, foto=foto, clave_idempotencia=clave,
             )
+            cuenta.pases.encolar()
             transaction.on_commit(avisar_a_recepcion)
             services._auditar(cuenta, EventoAuditoria.Tipo.FACTURA_ENVIADA,
                               detalle=f"{nit} · {comprobante} · Bs {monto}")
@@ -140,6 +141,7 @@ def rechazar(usuario: Usuario, pk: int, motivo: str) -> FacturaEnviada:
         envio.estado, envio.motivo_rechazo = E.RECHAZADA, motivo[:250]
         envio.revisada_por, envio.revisada_en = usuario, timezone.now()
         envio.save(update_fields=["estado", "motivo_rechazo", "revisada_por", "revisada_en"])
+        envio.cuenta.pases.encolar()
         services._auditar(envio.cuenta, EventoAuditoria.Tipo.FACTURA_RECHAZADA, actor=usuario,
                           detalle=f"{envio.nit_emisor} · {envio.comprobante} · {envio.motivo_rechazo}")
         cuenta, comprobante = envio.cuenta, envio.comprobante
@@ -212,6 +214,7 @@ def retirar(cuenta: CuentaFidelizacion, pk: int) -> None:
             raise SorteoError("estado_invalido", "Esa factura ya fue revisada: no se puede retirar.", 409)
         nombre = envio.foto.name
         envio.delete()
+        cuenta.pases.encolar()
         _borrar_foto_al_confirmar(nombre)
 
 

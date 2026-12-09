@@ -318,5 +318,4 @@ def resumen_pases() -> dict:
 
 
 def reintentar_pases_con_error() -> int:
-    return PaseWallet.objects.filter(estado_sync=PaseWallet.Sync.ERROR).update(
-        estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0, proximo_intento=None)
+    return PaseWallet.objects.filter(estado_sync=PaseWallet.Sync.ERROR).encolar(reiniciar_reintentos=True)

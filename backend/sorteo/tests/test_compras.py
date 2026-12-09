@@ -241,7 +241,7 @@ class ComprasTests(SorteoBase):
         publicar.assert_not_called()  # nunca se llama a Google dentro de la petición
         pase.refresh_from_db()
         self.assertEqual(pase.estado_sync, PaseWallet.Sync.PENDIENTE)
-        self.assertEqual(resp.data["wallet"], "sincronizado")  # respuesta armada antes del commit
+        self.assertEqual(resp.data["wallet"], "pendiente")  # el cambio y la cola se confirman juntos
         self.assertEqual(self.get(self.RUTA).data["results"][0]["wallet"], "pendiente")
 
     def test_el_pase_muestra_los_puntos_nuevos(self):

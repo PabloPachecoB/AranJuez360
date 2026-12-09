@@ -42,12 +42,10 @@ class Command(BaseCommand):
         lote, pausa = max(1, lote), max(5, pausa)
         self.por_segundo = settings.WALLET_GOOGLE_POR_SEGUNDO if por_segundo is None else max(0.0, por_segundo)
         if reintentar_errores:
-            n = PaseWallet.objects.filter(estado_sync=PaseWallet.Sync.ERROR).update(
-                estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0, proximo_intento=None)
+            n = PaseWallet.objects.filter(estado_sync=PaseWallet.Sync.ERROR).encolar(reiniciar_reintentos=True)
             self.stdout.write(f"{n} pase(s) con error vuelven a la cola.")
         if todos:
-            n = PaseWallet.objects.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(
-                estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0, proximo_intento=None)
+            n = PaseWallet.objects.encolar(reiniciar_reintentos=True)
             self.stdout.write(f"{n} pase(s) en cola para republicarse.")
         while True:
             total = self._vaciar_cola(lote)

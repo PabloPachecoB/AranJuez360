@@ -222,6 +222,15 @@ class CodigoTarjeta(models.Model):
         return f"{self.codigo} ({'activo' if self.activo else 'revocado'})"
 
 
+class PasesWalletQuerySet(models.QuerySet):
+    def encolar(self, *, reiniciar_reintentos=False):
+        """Marca cambios sin perder los que llegan mientras se publica un pase."""
+        campos = {"estado_sync": "PENDIENTE", "version_cambios": models.F("version_cambios") + 1}
+        if reiniciar_reintentos:
+            campos.update(fallos_seguidos=0, proximo_intento=None)
+        return self.exclude(estado_sync="SIN_EMITIR").update(**campos)
+
+
 class PaseWallet(models.Model):
     """Estado del pase de una cuenta en Google o Apple Wallet. El `pase_id` no cambia al revocar el código."""
 
@@ -239,6 +248,8 @@ class PaseWallet(models.Model):
     plataforma = models.CharField(max_length=10, choices=Plataforma.choices)
     pase_id = models.CharField(max_length=40, unique=True)
     estado_sync = models.CharField(max_length=12, choices=Sync.choices, default=Sync.SIN_EMITIR)
+    # Cada cambio encolado incrementa esta versión; publicar una anterior no vacía la cola.
+    version_cambios = models.PositiveBigIntegerField(default=0, editable=False)
     sincronizado_en = models.DateTimeField(null=True, blank=True)
     intentos = models.PositiveIntegerField(default=0)
     ultimo_error = models.CharField(max_length=300, blank=True)
@@ -252,6 +263,8 @@ class PaseWallet(models.Model):
     # avisos con sonido. Google acepta como mucho 3 por pase cada 24 h; pasado eso, la actualización va en silencio.
     puntos_publicados = models.PositiveIntegerField(null=True, blank=True)
     avisos_google = models.JSONField(default=list, blank=True)
+
+    objects = PasesWalletQuerySet.as_manager()
 
     class Meta:
         constraints = [

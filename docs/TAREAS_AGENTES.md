@@ -204,6 +204,20 @@ servicio `wallet` del `docker-compose` corre `python manage.py sincronizar_pases
 **Terminado cuando:** aprobar una compra responde sin llamar a Google, y una prueba demuestra que el pase pendiente
 se publica después y que un fallo se reintenta.
 
+**Correcciones de sincronización (2026-12-09, `feature/wallet-sincronizacion`):**
+- Subir, retirar o rechazar una factura encola los pases de esa cuenta en la misma transacción, sin llamar a Google
+  ni a Apple desde esas acciones. Los reintentos idempotentes no agregan otro cambio.
+- `PaseWallet.version_cambios` aumenta con cada cambio encolado. Una publicación anterior deja pendiente la versión
+  nueva, también al bloquear/revocar durante la primera emisión. Se conserva la espera por límites de Google.
+- APNs informa los fallos de red/429/5xx para reintentarlos con espera; un fallo permanente queda visible como ERROR.
+  Los tokens muertos se eliminan aunque otro dispositivo falle.
+- Pruebas de regresión en `test_envios.py`, `test_cola_google.py`, `test_cola_apple.py` y `test_wallet_apple.py`.
+- Validación local: backend **759 aprobadas y 1 omitida** (concurrencia en PostgreSQL); **40/40 e2e** con base de
+  pruebas nueva; `makemigrations --check --dry-run` sin cambios. No se usó Docker ni se modificó el VPS.
+- Al desplegar la versión aprobada, aplicar **`sorteo.0016_pasewallet_version_cambios` antes de iniciar el código nuevo**
+  (backend y trabajador de Wallet). Es un campo adicional con valor inicial 0; no modifica compras, tickets ni saldos.
+  La prueba final en Android/iPhone reales sigue pendiente.
+
 ### [ ] T5 — Caché compartida (Redis)
 
 - `CACHES["sorteo_throttle"]` usa archivos en disco y `default` es memoria local: con varios servidores los límites

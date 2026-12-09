@@ -68,7 +68,7 @@ def crear(actor, titulo, texto) -> MensajeClientes:
         mensaje = MensajeClientes.objects.create(titulo=titulo, texto=texto, creado_por=actor,
                                                  total=cuantos["google"])
         # Apple: el mensaje va en el pase; la cola avisa a cada iPhone que lo baje de nuevo.
-        _pases(PaseWallet.Plataforma.APPLE).update(estado_sync=PaseWallet.Sync.PENDIENTE, proximo_intento=None)
+        _pases(PaseWallet.Plataforma.APPLE).encolar(reiniciar_reintentos=True)
         if not cuantos["google"]:
             mensaje.estado, mensaje.terminado_en = MensajeClientes.Estado.TERMINADO, timezone.now()
             mensaje.save(update_fields=["estado", "terminado_en"])

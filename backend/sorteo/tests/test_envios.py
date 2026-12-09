@@ -8,12 +8,13 @@ from io import BytesIO
 
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
 from django.test import override_settings
 from django.utils import timezone
 from PIL import Image
 
 from empresas.models import Empresa
-from sorteo.models import Campania, CompraSorteo, CuentaFidelizacion, FacturaEnviada, TicketSorteo
+from sorteo.models import Campania, CompraSorteo, CuentaFidelizacion, FacturaEnviada, PaseWallet, TicketSorteo
 from usuarios.models import Usuario
 
 from .base import SorteoBase
@@ -250,6 +251,63 @@ class EnviosTests(SorteoBase):
 
 
     # --- el pase de Wallet muestra los tickets y las facturas por revisar ---
+    def pases_del_cliente(self):
+        for plataforma in PaseWallet.Plataforma:
+            PaseWallet.objects.create(cuenta=self.cuenta, plataforma=plataforma,
+                                      pase_id=f"pw-{plataforma}", estado_sync=PaseWallet.Sync.SINCRONIZADO)
+        return self.cuenta.pases.all()
+
+    def test_subir_factura_encola_ambos_pases_sin_publicar(self):
+        from unittest import mock
+
+        registros = self.pases_del_cliente()
+        otra = CuentaFidelizacion.objects.create(nombres="Otra", apellidos="Persona", correo="otra@ejemplo.com")
+        ajeno = PaseWallet.objects.create(cuenta=otra, plataforma="GOOGLE", pase_id="pw-ajeno",
+                                         estado_sync=PaseWallet.Sync.SINCRONIZADO)
+        clave = uuid.uuid4()
+        with mock.patch("sorteo.pase.publicar_google") as google, mock.patch("sorteo.pase.notificar_cambio_apple") as apple:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.subir(clave=clave).status_code, 201)
+            google.assert_not_called()
+            apple.assert_not_called()
+        self.assertEqual(list(registros.values_list("estado_sync", "version_cambios")),
+                         [("PENDIENTE", 1), ("PENDIENTE", 1)])
+        # Reenviar la misma petición no crea otro cambio; un pase ajeno tampoco se toca.
+        self.assertEqual(self.subir(clave=clave).status_code, 200)
+        self.assertEqual(list(registros.values_list("version_cambios", flat=True)), [1, 1])
+        ajeno.refresh_from_db()
+        self.assertEqual((ajeno.estado_sync, ajeno.version_cambios), ("SINCRONIZADO", 0))
+
+    def test_retirar_factura_encola_ambos_pases(self):
+        envio_id = self.subir().data["id"]
+        registros = self.pases_del_cliente()
+        with self.captureOnCommitCallbacks(execute=True):
+            respuesta = self.client.delete(f"{self.URL}mi-tarjeta/facturas/{envio_id}/", **self.auth(self.sesion))
+        self.assertEqual(respuesta.status_code, 204)
+        self.assertEqual(list(registros.values_list("estado_sync", "version_cambios")),
+                         [("PENDIENTE", 1), ("PENDIENTE", 1)])
+
+    def test_rechazar_factura_encola_ambos_pases_una_sola_vez(self):
+        envio_id = self.subir().data["id"]
+        registros = self.pases_del_cliente()
+        self.como(self.validador)
+        for _ in range(2):
+            with self.captureOnCommitCallbacks(execute=True):
+                respuesta = self.post(f"recepcion/bandeja/{envio_id}/rechazar/", {"motivo": "No se lee la foto"})
+            self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(list(registros.values_list("estado_sync", "version_cambios")),
+                         [("PENDIENTE", 1), ("PENDIENTE", 1)])
+
+    def test_un_envio_revertido_no_deja_un_cambio_encolado(self):
+        registros = self.pases_del_cliente()
+        with self.assertRaisesMessage(ValueError, "revertir"):
+            with transaction.atomic():
+                self.assertEqual(self.subir().status_code, 201)
+                raise ValueError("revertir")
+        self.assertFalse(FacturaEnviada.objects.exists())
+        self.assertEqual(list(registros.values_list("estado_sync", "version_cambios")),
+                         [("SINCRONIZADO", 0), ("SINCRONIZADO", 0)])
+
     def test_el_pase_muestra_tickets_y_facturas_por_revisar(self):
         from sorteo import pase
 
