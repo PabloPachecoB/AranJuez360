@@ -113,8 +113,8 @@ class WalletGoogleTests(SimpleTestCase):
                           "object.textModulesData['sorteo']"])
         textos = {m["id"]: m["body"] for m in objeto_lealtad(self.cfg(), ESTADO)["textModulesData"]}
         self.assertEqual({k: textos[k] for k in ("puntos", "participaciones", "faltan", "pendientes", "sorteo")},
-                         {"puntos": "6", "participaciones": "6", "faltan": "Bs 70",
-                          "pendientes": "2 compras", "sorteo": "20 dic"})
+                         {"puntos": "6", "participaciones": "Aún no", "faltan": "Bs 70",
+                          "pendientes": "2 facturas", "sorteo": "20 dic"})
 
     def test_banner_y_enlaces_opcionales(self):
         clase = clase_lealtad(self.cfg())
@@ -135,7 +135,7 @@ class WalletGoogleTests(SimpleTestCase):
     def test_singular_de_pendientes(self):
         una = EstadoTarjeta(**{**ESTADO.__dict__, "pendientes": 1})
         textos = {m["id"]: m["body"] for m in objeto_lealtad(self.cfg(), una)["textModulesData"]}
-        self.assertEqual(textos["pendientes"], "1 compra")
+        self.assertEqual(textos["pendientes"], "1 factura")
 
     def test_pase_sin_datos_de_contacto(self):
         pase = json.dumps(objeto_lealtad(self.cfg(), ESTADO)).lower()
@@ -296,7 +296,28 @@ class WalletGoogleTests(SimpleTestCase):
     def test_texto_como_sumar_usa_el_monto_de_la_campania(self):
         estado = EstadoTarjeta(**{**ESTADO.__dict__, "bs_por_punto": "150,50"})
         como = {m["id"]: m["body"] for m in objeto_lealtad(self.cfg(), estado)["textModulesData"]}["como"]
-        self.assertIn("Cada Bs 150,50 en compras", como)
+        self.assertIn("Cada Bs 150,50 en facturas aprobadas es 1 ticket", como)
+
+    # --- campaña con tickets ---
+    def test_tickets_en_el_pase(self):
+        from dataclasses import replace
+
+        from .wallet_google import TICKETS_EN_EL_PASE, texto_tickets
+
+        estado = replace(ESTADO, puntos=2, tickets=("N-000003", "N-000007"), pendientes=1)
+        objeto = objeto_lealtad(self.cfg(), estado)
+        textos = {m["id"]: (m["header"], m["body"]) for m in objeto["textModulesData"]}
+        self.assertEqual(objeto["loyaltyPoints"]["label"], "Tickets")
+        self.assertNotIn("secondaryLoyaltyPoints", objeto)  # «Participaciones» repetía el mismo número
+        self.assertEqual(textos["puntos"], ("Tickets", "2"))
+        self.assertEqual(textos["participaciones"], ("Último ticket", "N-000007"))
+        self.assertEqual(textos["tickets"], ("Tus tickets", "N-000003, N-000007"))
+        self.assertEqual(textos["pendientes"], ("Por revisar", "1 factura"))
+        visibles = " ".join(f"{h} {b}" for h, b in textos.values()).lower()
+        self.assertNotIn("punto", visibles)
+        muchos = tuple(f"N-{n:06d}" for n in range(1, TICKETS_EN_EL_PASE + 6))
+        self.assertTrue(texto_tickets(muchos).endswith("y 5 más (los ves todos en tu tarjeta web)."))
+        self.assertEqual(texto_tickets(()), "Todavía no tienes tickets.")
 
 
 class BannerProgresoTests(SimpleTestCase):

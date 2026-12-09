@@ -247,3 +247,33 @@ class EnviosTests(SorteoBase):
         self.assertNotIn("María", avisos[0].body)
         self.assertNotIn("350", avisos[0].body)
         self.assertNotIn(self.cuenta.correo, avisos[0].body)
+
+
+    # --- el pase de Wallet muestra los tickets y las facturas por revisar ---
+    def test_el_pase_muestra_tickets_y_facturas_por_revisar(self):
+        from sorteo import pase
+
+        primera = self.subir("1001", "650").data["id"]
+        self.subir("1002", "80")
+        self.como(self.validador)
+        self.post(f"recepcion/bandeja/{primera}/aprobar/", {})
+        estado = pase.estado_tarjeta(self.cuenta, self.campania, "pw-prueba")
+        self.assertEqual(estado.puntos, 2)
+        self.assertEqual(estado.tickets, ("N-000001", "N-000002"))
+        self.assertEqual(estado.pendientes, 1)  # la de Bs 80 sigue por revisar
+
+    def test_republicar_todos_los_pases(self):
+        from io import StringIO
+        from unittest import mock
+
+        from django.core.management import call_command
+
+        from sorteo.models import PaseWallet
+
+        PaseWallet.objects.create(cuenta=self.cuenta, plataforma=PaseWallet.Plataforma.GOOGLE,
+                                  estado_sync=PaseWallet.Sync.SINCRONIZADO)
+        salida = StringIO()
+        with mock.patch("sorteo.management.commands.sincronizar_pases.Command._vaciar_cola", return_value=0):
+            call_command("sincronizar_pases", "--todos", stdout=salida)
+        self.assertIn("1 pase(s) en cola", salida.getvalue())
+        self.assertEqual(PaseWallet.objects.get().estado_sync, PaseWallet.Sync.PENDIENTE)

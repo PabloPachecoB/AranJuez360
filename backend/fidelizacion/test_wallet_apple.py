@@ -120,11 +120,12 @@ class PaseAppleTests(SimpleTestCase):
         self.assertEqual(pase["barcodes"][0]["message"], "PA-TEST01")
         self.assertEqual(pase["barcodes"][0]["format"], "PKBarcodeFormatQR")
         self.assertEqual(tarjeta["headerFields"][0]["value"], 6)
-        self.assertEqual(tarjeta["primaryFields"][0]["value"], 6)
-        self.assertEqual([c["value"] for c in tarjeta["secondaryFields"]], ["Bs 70", "2 compras", "20 dic"])
+        self.assertEqual(tarjeta["primaryFields"][0]["value"], "Aún no")  # ESTADO no trae números de ticket
+        self.assertEqual(tarjeta["headerFields"][0]["label"], "TICKETS")
+        self.assertEqual([c["value"] for c in tarjeta["secondaryFields"]], ["Bs 70", "2 facturas", "20 dic"])
         self.assertEqual(tarjeta["auxiliaryFields"][0]["value"], "María")  # solo el primer nombre
         como = next(c["value"] for c in tarjeta["backFields"] if c["key"] == "como")
-        self.assertIn("Cada Bs 200 en compras", como)
+        self.assertIn("Cada Bs 200 en facturas aprobadas es 1 ticket", como)
         self.assertTrue(pase["sharingProhibited"])
 
     def test_sin_datos_de_contacto(self):
@@ -230,3 +231,15 @@ class ClienteAPNsTests(SimpleTestCase):
     def test_sin_llave_no_crea_conexion(self):
         with self.assertRaises(WalletNoConfigurado):
             ClienteAPNs(config_de_prueba())  # sin ruta_llave
+
+
+class PaseAppleTicketsTests(SimpleTestCase):
+    def test_muestra_el_ultimo_ticket_y_la_lista(self):
+        from dataclasses import replace
+
+        estado = replace(ESTADO, puntos=2, tickets=("N-000003", "N-000007"))
+        tarjeta = contenido_pase(config_de_prueba(), estado)["storeCard"]
+        self.assertEqual(tarjeta["primaryFields"][0]["value"], "N-000007")
+        reverso = {c["key"]: c["value"] for c in tarjeta["backFields"]}
+        self.assertEqual(reverso["tickets"], "N-000003, N-000007")
+        self.assertIn("tickets para el sorteo", tarjeta["headerFields"][0]["changeMessage"])

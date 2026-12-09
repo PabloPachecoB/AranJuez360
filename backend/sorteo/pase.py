@@ -31,10 +31,10 @@ from fidelizacion.wallet_google import (
     enlace_guardar_existente,
 )
 
-from . import services
+from . import services, tickets
 from .codigos import nuevo_pase_id
 from .errores import SorteoError
-from .models import CuentaFidelizacion, DispositivoApple, EventoAuditoria, MensajeClientes, PaseWallet
+from .models import CuentaFidelizacion, DispositivoApple, EventoAuditoria, FacturaEnviada, MensajeClientes, PaseWallet
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +129,7 @@ def olvidar_estado_proceso() -> None:
 
 # Entre sorteos el pase sigue en el teléfono (no hay que volver a guardarlo): muestra los puntos finales de la
 # última campaña y un aviso. Al lanzar la siguiente, el trabajador lo pasa a 0 puntos con la regla nueva.
-_SORTEO_EN_PAUSA = ("En pausa", "El sorteo está en pausa: por ahora las compras no suman puntos. "
+_SORTEO_EN_PAUSA = ("En pausa", "El sorteo está en pausa: por ahora las facturas no suman tickets. "
                                 "Te avisaremos aquí cuando siga.")
 _SORTEO_TERMINADO = ("Terminado", "Este sorteo terminó. Guarda esta tarjeta: sirve para el próximo sorteo "
                                   "y aquí verás cuando empiece.")
@@ -149,13 +149,14 @@ def estado_tarjeta(cuenta: CuentaFidelizacion, campania, pase_id: str) -> Estado
         puntos=progreso["puntos"],
         participaciones=progreso["participaciones"],
         faltan_bs=int(faltan.to_integral_value(rounding=ROUND_CEILING)),
-        pendientes=progreso["pendientes"],
         fecha_sorteo=fecha,
         primer_nombre=cuenta.primer_nombre,
         bs_por_punto=monto_corto(campania.bs_por_punto),
         # Cuenta bloqueada: el pase queda INACTIVE en el teléfono (en caja el QR ya se rechaza).
         activo=cuenta.estado == CuentaFidelizacion.Estado.ACTIVA,
         aviso=aviso,
+        tickets=tuple(tickets.de_la_cuenta(cuenta, campania)),
+        pendientes=FacturaEnviada.objects.filter(cuenta=cuenta, estado=FacturaEnviada.Estado.PENDIENTE).count(),
     )
 
 

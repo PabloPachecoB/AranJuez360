@@ -1,4 +1,4 @@
-"""Banner de progreso del pase: puntos acumulados y barra hacia el siguiente punto.
+"""Banner de progreso del pase: tickets acumulados y barra hacia el siguiente ticket.
 
 Se genera una imagen por cliente y se cambia en cada compra validada, para que la
 tarjeta «avance» sola en el Wallet. Solo lleva números: ni nombre, ni contacto,
@@ -73,14 +73,14 @@ def generar_banner(puntos: int, faltan_bs: int, monto_por_punto="200", participa
     # Izquierda: puntos acumulados, en grande.
     centro_izq = 190
     _texto(d, (centro_izq, 150), str(puntos), 150, DORADO, ancla="mm", negrita=True)
-    _texto(d, (centro_izq, 250), "punto acumulado" if puntos == 1 else "puntos acumulados", 30, BLANCO, ancla="mm")
+    _texto(d, (centro_izq, 250), "ticket" if puntos == 1 else "tickets", 30, BLANCO, ancla="mm")
 
     # Separador dorado.
     d.line([(380, 56), (380, ALTO - 56)], fill=DORADO + (160,), width=2)
 
     # Derecha: barra hacia el siguiente punto.
     x0, x1 = 424, ANCHO - 56
-    _texto(d, (x0, 66), f"Hacia tu punto {puntos + 1}", 30, GRIS)
+    _texto(d, (x0, 66), f"Hacia tu ticket {puntos + 1}", 30, GRIS)
     _texto(d, (x1, 66), f"Bs {_bs(avance)} / {_bs(monto_por_punto)}", 30, BLANCO, ancla="ra")
     y0, alto_barra = 126, 40
     d.rounded_rectangle([x0, y0, x1, y0 + alto_barra], radius=alto_barra // 2, fill=PISTA)
@@ -98,11 +98,9 @@ def generar_banner(puntos: int, faltan_bs: int, monto_por_punto="200", participa
         ancho = d.textlength("Te faltan ", font=_fuente(34))
         _texto(d, (x0 + ancho, 200), f"Bs {_bs(faltan)}", 34, DORADO, negrita=True)
     else:
-        _texto(d, (x0, 200), "¡Punto completo!", 34, DORADO, negrita=True)
+        _texto(d, (x0, 200), "¡Ticket completo!", 34, DORADO, negrita=True)
 
-    pie = f"{participaciones} participaci{'ón' if participaciones == 1 else 'ones'} en el sorteo"
-    if fecha_sorteo:
-        pie += f" del {fecha_sorteo}"
+    pie = f"Sorteo del {fecha_sorteo}" if fecha_sorteo else "Cada ticket es una oportunidad de ganar"
     _texto(d, (x0, 262), pie, 26, GRIS)
 
     img = Image.alpha_composite(img, capa).convert("RGB")
@@ -123,8 +121,10 @@ _SAL_BANNER = "fidelizacion.wallet-banner"
 
 def firmar_banner(puntos: int, faltan_bs: int, participaciones: int, fecha_sorteo: str = "",
                   bs_por_punto: str = "200") -> str:
+    # «v»: versión del dibujo. Cambia la URL cuando cambian los textos del banner, así Google no muestra la
+    # imagen vieja guardada en su caché (v2: «tickets» en vez de «puntos»).
     datos = {"p": int(puntos), "f": int(faltan_bs), "pa": int(participaciones), "s": fecha_sorteo,
-             "b": str(bs_por_punto)}
+             "b": str(bs_por_punto), "v": 2}
     return signing.dumps(datos, salt=_SAL_BANNER, compress=True)
 
 

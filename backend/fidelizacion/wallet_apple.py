@@ -15,7 +15,7 @@ Configuración por variables de entorno (nunca en git; certificados y llave fuer
 - APPLE_WALLET_WEB_SERVICE_URL: https del servicio que actualiza los pases (opcional; sin él el
   pase no se actualiza solo).
 
-El pase solo lleva el código opaco del cliente, montos, puntos y, si se pasa, su primer nombre.
+El pase solo lleva el código opaco del cliente, montos, tickets y, si se pasa, su primer nombre.
 Nunca correo, celular ni en qué local compró.
 """
 
@@ -165,13 +165,14 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
     serial = estado.id_pase
     if not re.match(r"^[A-Za-z0-9._-]+$", serial):
         raise ValueError("El código del pase solo admite letras, números, punto, guion y guion bajo.")
-    pendientes = f"{estado.pendientes} compra{'s' if estado.pendientes != 1 else ''}"
+    from .wallet_google import como_participar, plural, texto_tickets
+
+    pendientes = plural(estado.pendientes, "factura", "facturas")
     nombre = (estado.primer_nombre or "").strip().split(" ")[0]
 
     reverso = [
-        {"key": "como", "label": "Cómo sumar",
-         "value": f"Muestra este QR en caja al pagar. Cada Bs {estado.bs_por_punto} en compras validadas "
-                  "es 1 punto y 1 participación; lo que sobra se guarda para la siguiente compra."},
+        {"key": "tickets", "label": "Tus tickets", "value": texto_tickets(estado.tickets)},
+        {"key": "como", "label": "Cómo participar", "value": como_participar(estado.bs_por_punto)},
         {"key": "codigo", "label": "Tu código", "value": estado.codigo},
     ]
     if estado.aviso:
@@ -186,13 +187,13 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
         reverso.append({"key": "reglas", "label": "Reglas del sorteo", "value": cfg.reglas_url})
 
     tarjeta = {
-        "headerFields": [{"key": "puntos", "label": "PUNTOS", "value": estado.puntos,
-                          "changeMessage": "Ahora tienes %@ puntos."}],
-        "primaryFields": [{"key": "participaciones", "label": "Participaciones",
-                           "value": estado.participaciones}],
+        "headerFields": [{"key": "puntos", "label": "TICKETS", "value": estado.puntos,
+                          "changeMessage": "Ahora tienes %@ tickets para el sorteo."}],
+        "primaryFields": [{"key": "participaciones", "label": "Último ticket",
+                           "value": estado.tickets[-1] if estado.tickets else "Aún no"}],
         "secondaryFields": [
             {"key": "faltan", "label": "Te faltan", "value": f"Bs {estado.faltan_bs}"},
-            {"key": "pendientes", "label": "Pendientes", "value": pendientes},
+            {"key": "pendientes", "label": "Por revisar", "value": pendientes},
             # Al cerrar o lanzar un sorteo el iPhone avisa en la pantalla bloqueada («Sorteo: Terminado»).
             {"key": "sorteo", "label": "Sorteo", "value": estado.fecha_sorteo, "changeMessage": "Sorteo: %@"},
         ],

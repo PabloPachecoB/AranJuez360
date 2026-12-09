@@ -81,7 +81,7 @@ class CambioDeSorteoTests(SorteoBase):
         self.assertEqual((estado.puntos, estado.faltan_bs), (0, 500))  # los puntos se cuentan por campaña
         self.assertEqual(PaseWallet.objects.count(), 1)  # el cliente no vuelve a guardar la tarjeta
         como = {m["id"]: m["body"] for m in objeto_lealtad(CFG, estado)["textModulesData"]}["como"]
-        self.assertIn("Cada Bs 500 en compras", como)
+        self.assertIn("Cada Bs 500 en facturas aprobadas es 1 ticket", como)
 
     def test_entre_sorteos_no_se_emiten_tarjetas_nuevas(self):
         self.accion("cerrar", self.campania)
