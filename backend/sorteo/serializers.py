@@ -135,6 +135,45 @@ class CanjeSerializer(CompraSerializer):
         "invalid": "La fecha de la factura no es válida (usa AAAA-MM-DD)."})
 
 
+_MSJ_NEGOCIO = "Elige el local que emitió la factura."
+_MSJ_FECHA = "La fecha de la factura no es válida (usa AAAA-MM-DD)."
+
+
+class FacturaClienteSerializer(serializers.Serializer):
+    """Factura que el cliente adelanta desde su celular: foto obligatoria y los datos impresos en ella."""
+
+    negocio = serializers.IntegerField(error_messages={"required": _MSJ_NEGOCIO, "invalid": _MSJ_NEGOCIO})
+    comprobante = serializers.CharField(max_length=40, error_messages={
+        "blank": "Escribe el número de la factura.", "required": "Escribe el número de la factura.",
+        "max_length": "El número de factura es demasiado largo."})
+    fecha_factura = serializers.DateField(error_messages={
+        "required": "Escribe la fecha de la factura.", "invalid": _MSJ_FECHA})
+    monto = serializers.CharField(max_length=20, error_messages={
+        "blank": "Escribe el monto de la factura.", "required": "Escribe el monto de la factura."})
+    foto = serializers.ImageField(
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message="La foto debe ser JPG o PNG."),
+                    validar_imagen_subida],
+        error_messages={"required": "Sube una foto de la factura.", "invalid_image": "La foto no es una imagen válida. Toma otra."},
+    )
+
+
+class AprobarFacturaSerializer(serializers.Serializer):
+    """Recepción aprueba con la tarjeta del cliente delante; puede corregir los datos que no coinciden con el papel."""
+
+    codigo = serializers.CharField(max_length=20, error_messages={"blank": "Escanea la tarjeta del cliente.",
+                                                                   "required": "Escanea la tarjeta del cliente."})
+    negocio = serializers.IntegerField(required=False, error_messages={"invalid": _MSJ_NEGOCIO})
+    comprobante = serializers.CharField(max_length=40, required=False)
+    fecha_factura = serializers.DateField(required=False, error_messages={"invalid": _MSJ_FECHA})
+    monto = serializers.CharField(max_length=20, required=False)
+
+
+class RechazarFacturaSerializer(serializers.Serializer):
+    codigo = serializers.CharField(max_length=20, error_messages={"blank": "Escanea la tarjeta del cliente.",
+                                                                   "required": "Escanea la tarjeta del cliente."})
+    motivo = serializers.CharField(max_length=250, required=False, allow_blank=True)
+
+
 class DevolucionSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=250, required=False, allow_blank=True)
 

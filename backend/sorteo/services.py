@@ -469,6 +469,9 @@ def dar_de_baja(cuenta_id: int, confirmacion: str) -> None:
                                    "correo_verificado_en", "celular_verificado_en", "usuario", "version_sesion"])
         cuenta.codigos.filter(activo=True).update(activo=False)
         DesafioContacto.objects.filter(cuenta=cuenta).delete()  # guardan el correo o celular de destino
+        from .facturas import al_dar_de_baja  # evita la importación circular facturas ↔ services
+
+        al_dar_de_baja(cuenta.pk)  # fotos de facturas sin canjear
         _auditar(cuenta, EventoAuditoria.Tipo.CUENTA_BAJA)
         cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(
             estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0, proximo_intento=None)

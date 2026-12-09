@@ -14,18 +14,23 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services
+from . import (
+    campanias, canales, compras, exportar, facturas, historial_pdf, mensajes, pase, pases_admin, ranking, services,
+)
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
 from .permissions import EsCajaDelSorteo, EsRecepcionDelSorteo, EsTitular, PuedeDevolverCompra, PuedeResolverTarjeta
-from .red import LimiteSorteo, ip_cliente
+from .red import LimiteSorteo, LimiteTitular, ip_cliente
 from .serializers import (
     AccionCampaniaSerializer,
+    AprobarFacturaSerializer,
     CampaniaSerializer,
     CanjeSerializer,
     CompraSerializer,
     DesafioSerializer,
     DevolucionSerializer,
+    FacturaClienteSerializer,
+    RechazarFacturaSerializer,
     RecuperarSerializer,
     RegistroSerializer,
     RevocarSerializer,
@@ -153,6 +158,46 @@ class DarDeBajaView(_Titular):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class FacturasTitularView(_Titular):
+    """GET: sus facturas enviadas y en qué quedó cada una. POST: adelanta una factura (foto y datos) para recepción."""
+
+    throttle_classes = [LimiteTitular]
+    throttle_scope = "sorteo_factura"
+
+    def get_throttles(self):
+        return super().get_throttles() if self.request.method == "POST" else []
+
+    def throttled(self, request, wait):
+        _ConLimite.throttled(self, request, wait)
+
+    def get(self, request):
+        lista = facturas.del_cliente(request.user.cuenta)
+        return Response({"results": [facturas.datos_cliente(f) for f in lista],
+                         "factura_minima": str(compras.factura_minima())})
+
+    def post(self, request):
+        entrada = FacturaClienteSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        factura = facturas.enviar(request.user.cuenta, **entrada.validated_data)
+        return Response(facturas.datos_cliente(factura), status=status.HTTP_201_CREATED)
+
+
+class FacturaTitularView(_Titular):
+    """DELETE: el titular retira una factura que todavía no se validó (su foto se borra)."""
+
+    def delete(self, request, pk):
+        facturas.retirar(request.user.cuenta, pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class NegociosTitularView(_Titular):
+    """Locales del Paseo para elegir de cuál es la factura (los mismos que ve recepción)."""
+
+    def get(self, request):
+        lista = compras.negocios_para_canje().values("id", "nombre")
+        return Response({"results": list(lista)})
+
+
 class GoogleWalletView(_Titular):
     def post(self, request):
         registro, url = pase.publicar_google(request.user.cuenta)
@@ -278,6 +323,67 @@ class ComprasRecepcionView(_ConLimite):
         entrada = CanjeSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         return _respuesta_compra(*compras.registrar(request.user, **entrada.validated_data))
+
+
+class BandejaRecepcionView(_SinCache):
+    """Clientes con facturas enviadas desde el celular que esperan validarse (los que esperan hace más primero)."""
+
+    permission_classes = [EsRecepcionDelSorteo]
+
+    def get(self, request):
+        return Response({"results": facturas.bandeja()})
+
+
+class FacturasClienteRecepcionView(_ConLimite):
+    """Facturas pendientes del cliente cuya tarjeta se escaneó (`?codigo=`), para compararlas con el papel."""
+
+    permission_classes = [EsRecepcionDelSorteo]
+    throttle_scope = "sorteo_resolver"
+
+    def get(self, request):
+        cuenta = services.resolver_codigo(request.query_params.get("codigo", ""))
+        services.registrar_resolucion(cuenta, request.user)
+        lista = facturas.pendientes_de(cuenta)
+        return Response({"nombre": cuenta.nombre_reducido,
+                         "results": [facturas.datos_recepcion(f) for f in lista]})
+
+
+class AprobarFacturaView(_ConLimite):
+    """Aprueba una factura del cliente (con los datos corregidos si hizo falta): pasa a sumar en su tarjeta."""
+
+    permission_classes = [EsRecepcionDelSorteo]
+    throttle_scope = "sorteo_compra"
+
+    def post(self, request, pk):
+        entrada = AprobarFacturaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return _respuesta_compra(*facturas.aprobar(request.user, pk, **entrada.validated_data))
+
+
+class RechazarFacturaView(_SinCache):
+    """Rechaza una factura del cliente con un motivo que él verá en su tarjeta."""
+
+    permission_classes = [EsRecepcionDelSorteo]
+
+    def post(self, request, pk):
+        entrada = RechazarFacturaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        factura = facturas.rechazar(request.user, pk, **entrada.validated_data)
+        return Response(facturas.datos_recepcion(factura))
+
+
+class FotoFacturaClienteView(_SinCache):
+    """Foto de una factura pendiente: solo recepción o el admin. Nunca hay una URL pública."""
+
+    permission_classes = [EsRecepcionDelSorteo]
+
+    def get(self, request, pk):
+        factura = facturas.para_ver_foto(pk)
+        tipo = "image/png" if factura.foto.name.lower().endswith(".png") else "image/jpeg"
+        respuesta = FileResponse(factura.foto.open("rb"), content_type=tipo)
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        respuesta["Content-Disposition"] = "inline"
+        return respuesta
 
 
 class DevolverCompraView(_SinCache):

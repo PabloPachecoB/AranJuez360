@@ -179,6 +179,7 @@ REST_FRAMEWORK = {
         "sorteo_verificar": env("SORTEO_VERIFICAR_THROTTLE", default="120/min"),
         "sorteo_resolver": env("SORTEO_RESOLVER_THROTTLE", default="60/min"),  # por usuario de caja
         "sorteo_compra": env("SORTEO_COMPRA_THROTTLE", default="30/min"),  # compras registradas por usuario de caja
+        "sorteo_factura": env("SORTEO_FACTURA_THROTTLE", default="20/min"),  # fotos de facturas que sube el cliente
         "sorteo_apple": env("SORTEO_APPLE_THROTTLE", default="300/min"),  # servicio de PassKit (iPhones)
     },
 }
@@ -307,3 +308,8 @@ if SORTEO_TERMINOS_URL and not SORTEO_TERMINOS_URL.startswith("https://"):
 # ticket de la campaña). Con SORTEO_REGISTRO_EN_CAJA=True las cajas de los locales vuelven a poder registrar.
 SORTEO_FACTURA_MINIMA = (env("SORTEO_FACTURA_MINIMA", default="50") or "50").strip()
 SORTEO_REGISTRO_EN_CAJA = env.bool("SORTEO_REGISTRO_EN_CAJA", default=False)
+# Facturas que el cliente adelanta desde el celular: cuántas puede tener esperando a la vez, a qué correos de
+# recepción llega el aviso «hay facturas nuevas» (vacío = sin correo, solo la bandeja) y cada cuánto como mucho.
+SORTEO_FACTURAS_PENDIENTES_MAX = env.int("SORTEO_FACTURAS_PENDIENTES_MAX", default=20)
+SORTEO_CORREO_RECEPCION = [c.strip() for c in env("SORTEO_CORREO_RECEPCION", default="").split(",") if c.strip()]
+SORTEO_AVISO_RECEPCION_MINUTOS = env.int("SORTEO_AVISO_RECEPCION_MINUTOS", default=10)

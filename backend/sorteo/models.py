@@ -438,6 +438,66 @@ class CompraSorteo(models.Model):
         return f"{self.comprobante} · Bs {self.monto} · {self.estado}"
 
 
+def ruta_factura_cliente(factura, nombre):
+    """Como `ruta_comprobante`, en una carpeta aparte: la sube el cliente, todavía sin validar."""
+    extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else "jpg"
+    return f"clientes/{uuid.uuid4().hex}.{extension}"
+
+
+class FacturaCliente(models.Model):
+    """Factura que el cliente adelanta desde su celular (foto y datos) para canjearla en recepción.
+
+    No suma nada por sí sola: el cliente va a recepción con la factura en papel, recepción escanea su tarjeta,
+    compara la foto y los datos con el papel, los corrige si hace falta y la aprueba (crea la `CompraSorteo`) o la
+    rechaza con un motivo. La foto vive en la carpeta privada de comprobantes y solo la ve recepción o el admin.
+    """
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente de validar en recepción"
+        APROBADA = "APROBADA", "Aprobada"
+        RECHAZADA = "RECHAZADA", "Rechazada"
+        RETIRADA = "RETIRADA", "Retirada por el cliente"
+
+    cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.CASCADE, related_name="facturas_enviadas")
+    campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="facturas_enviadas")
+    empresa = models.ForeignKey("empresas.Empresa", on_delete=models.PROTECT, related_name="facturas_enviadas")
+    comprobante = models.CharField(max_length=40)
+    fecha_factura = models.DateField()
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    foto = models.ImageField(
+        upload_to=ruta_factura_cliente, storage=almacen_comprobantes, blank=True,
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"]), validar_imagen_subida],
+    )
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE, db_index=True)
+    enviada_en = models.DateTimeField(auto_now_add=True)
+    resuelta_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    resuelta_en = models.DateTimeField(null=True, blank=True)
+    motivo_rechazo = models.CharField(max_length=250, blank=True)
+    compra = models.OneToOneField(
+        CompraSorteo, null=True, blank=True, on_delete=models.SET_NULL, related_name="factura_cliente",
+    )
+
+    class Meta:
+        ordering = ["enviada_en", "pk"]
+        verbose_name = "factura enviada por el cliente"
+        verbose_name_plural = "facturas enviadas por clientes"
+        constraints = [
+            # El mismo cliente no adelanta dos veces la misma factura (sí otro cliente: recepción lo ve marcado).
+            models.UniqueConstraint(
+                fields=["cuenta", "empresa", "comprobante"], condition=Q(estado="PENDIENTE"),
+                name="sorteo_factura_cliente_pendiente_unica",
+                violation_error_message="Ya enviaste esa factura: está esperando en recepción.",
+            ),
+            models.CheckConstraint(check=Q(monto__gt=0), name="sorteo_factura_cliente_monto_positivo"),
+        ]
+        indexes = [models.Index(fields=["estado", "cuenta"], name="sorteo_factura_cliente_idx")]
+
+    def __str__(self):
+        return f"{self.comprobante} · Bs {self.monto} · {self.estado}"
+
+
 class EventoAuditoria(models.Model):
     class Tipo(models.TextChoices):
         REGISTRO = "REGISTRO", "Registro"
@@ -457,6 +517,8 @@ class EventoAuditoria(models.Model):
         CUENTA_BLOQUEADA = "CUENTA_BLOQUEADA", "Cuenta bloqueada"
         CUENTA_DESBLOQUEADA = "CUENTA_DESBLOQUEADA", "Cuenta desbloqueada"
         CUENTA_BAJA = "CUENTA_BAJA", "Tarjeta dada de baja por el titular"
+        FACTURA_ENVIADA = "FACTURA_ENVIADA", "Factura enviada desde el celular"
+        FACTURA_RECHAZADA = "FACTURA_RECHAZADA", "Factura rechazada en recepción"
 
     cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.CASCADE, related_name="eventos")
     tipo = models.CharField(max_length=20, choices=Tipo.choices)

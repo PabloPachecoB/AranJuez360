@@ -55,6 +55,16 @@ class LimiteSorteo(ScopedRateThrottle):
         return ip_cliente(request)
 
 
+class LimiteTitular(LimiteSorteo):
+    """Límite por tarjeta para las rutas del titular (su sesión no es un `Usuario`: no tiene `pk`)."""
+
+    def get_cache_key(self, request, view):
+        cuenta = getattr(request.user, "cuenta", None)
+        if cuenta is None:
+            return super().get_cache_key(request, view)
+        return self.cache_format % {"scope": self.scope, "ident": f"tarjeta-{cuenta.pk}"}
+
+
 class LimiteDiario(LimiteSorteo):
     """Segundo límite para la misma vista: usa el alcance `<throttle_scope>_dia` (p. ej. jarvis_dia)."""
 
