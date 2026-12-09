@@ -6,6 +6,7 @@ Uso:
     python manage.py sincronizar_pases               # una pasada (cron)
     python manage.py sincronizar_pases --continuo    # servicio «wallet» del docker-compose
     python manage.py sincronizar_pases --reintentar-errores   # vuelve a intentar los que quedaron en ERROR
+    python manage.py sincronizar_pases --todos       # republica todos (p. ej. tras cambiar los textos del pase)
 """
 
 import logging
@@ -32,15 +33,20 @@ class Command(BaseCommand):
                             help="Tope de pases a Google por segundo (por defecto WALLET_GOOGLE_POR_SEGUNDO).")
         parser.add_argument("--reintentar-errores", action="store_true",
                             help="Antes de empezar, marca como pendientes los pases en ERROR.")
+        parser.add_argument("--todos", action="store_true",
+                            help="Antes de empezar, marca como pendientes todos los pases ya emitidos (no suenan: "
+                                 "el aviso con sonido es solo cuando suben los tickets).")
 
     def handle(self, *args, continuo=False, pausa=30, lote=100, reintentar_errores=False, por_segundo=None,
-               **opciones):
+               todos=False, **opciones):
         lote, pausa = max(1, lote), max(5, pausa)
         self.por_segundo = settings.WALLET_GOOGLE_POR_SEGUNDO if por_segundo is None else max(0.0, por_segundo)
         if reintentar_errores:
-            n = PaseWallet.objects.filter(estado_sync=PaseWallet.Sync.ERROR).update(
-                estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0, proximo_intento=None)
+            n = PaseWallet.objects.filter(estado_sync=PaseWallet.Sync.ERROR).encolar(reiniciar_reintentos=True)
             self.stdout.write(f"{n} pase(s) con error vuelven a la cola.")
+        if todos:
+            n = PaseWallet.objects.encolar(reiniciar_reintentos=True)
+            self.stdout.write(f"{n} pase(s) en cola para republicarse.")
         while True:
             total = self._vaciar_cola(lote)
             if total:

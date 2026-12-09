@@ -5,6 +5,7 @@ import { api, SorteoApiError } from "../api";
 import { BarraProgreso } from "../components/BarraProgreso";
 import { BotonesWallet } from "../components/BotonesWallet";
 import { DarDeBaja } from "../components/DarDeBaja";
+import { SubirFactura } from "../components/SubirFactura";
 import { Alerta, Marco, botonClase } from "../components/Marco";
 import { fechaSorteo, formatearBs, mensajeSorteo } from "../formato";
 import { sesionTarjeta } from "../sesion";
@@ -133,13 +134,20 @@ export function MiTarjetaPage() {
             {/* Un solo número: punto y participación son lo mismo, mostrarlos por separado hacía pensar en dos cosas. */}
             <div className="flex items-end justify-between gap-4">
               <div>
-                <p className="font-label-md text-label-md text-white/80">Tus puntos</p>
+                <p className="font-label-md text-label-md text-white/80">Tus tickets</p>
                 <p className="font-display text-display leading-none">{progreso.puntos}</p>
               </div>
               <p className="max-w-[11rem] text-right font-label-md text-label-md text-white/80">
-                Cada punto es una oportunidad de ganar.
+                Cada ticket es una oportunidad de ganar.
               </p>
             </div>
+            {tarjeta.tickets && tarjeta.tickets.length > 0 && (
+              <ul aria-label="Tus números de ticket" className="mt-4 flex flex-wrap gap-2">
+                {tarjeta.tickets.map((t) => (
+                  <li key={t} className="rounded-lg bg-white/15 px-3 py-1.5 font-mono text-sm font-bold tracking-wide">{t}</li>
+                ))}
+              </ul>
+            )}
             <div className="mt-5">
               <BarraProgreso sobrante={progreso.sobrante} bsPorPunto={campania.bs_por_punto} faltan={progreso.faltan} />
             </div>
@@ -163,6 +171,10 @@ export function MiTarjetaPage() {
             Si no lo pueden leer, dicta el código. No lo compartas.
           </p>
         </section>
+
+        {campania.activa && (
+          <SubirFactura montoMinimo={Number(campania.monto_minimo_compra) > 0 ? campania.monto_minimo_compra : null} />
+        )}
 
         <BotonesWallet estadoGoogle={tarjeta.pases.google} estadoApple={tarjeta.pases.apple} onPublicado={recargar} motivoDeshabilitado={motivoSinWallet(campania.estado)} />
 

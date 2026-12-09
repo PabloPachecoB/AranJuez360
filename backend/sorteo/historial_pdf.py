@@ -105,7 +105,7 @@ def generar(usuario, cuenta_id: int, campania_id=None) -> tuple[bytes, str]:
         estado = "Aprobada" if compra.estado == CompraSorteo.Estado.APROBADA else "Devuelta"
         if compra.estado == CompraSorteo.Estado.DEVUELTA and compra.motivo_devolucion:
             estado += f": {compra.motivo_devolucion}"
-        filas.append([_p(f"{cuando:%d/%m/%Y}"), _p(f"{cuando:%H:%M}"), _p(compra.empresa.nombre),
+        filas.append([_p(f"{cuando:%d/%m/%Y}"), _p(f"{cuando:%H:%M}"), _p(compra.origen),
                       _p(compra.comprobante), _p(_bs(compra.monto)), _p(estado),
                       _p(ranking._persona(compra.aprobada_por) or "—")])
     lista = Table(filas, colWidths=[19 * mm, 12 * mm, 30 * mm, 25 * mm, 22 * mm, 30 * mm, 42 * mm], repeatRows=1)
@@ -120,7 +120,7 @@ def generar(usuario, cuenta_id: int, campania_id=None) -> tuple[bytes, str]:
     ancho, alto = doc.width, doc.height - 18 * mm  # espacio para el título de cada foto
     for compra in con_foto:
         cuando = _local(compra.aprobada_en)
-        partes += [PageBreak(), _p(f"Comprobante {compra.comprobante} · {compra.empresa.nombre}", _h2),
+        partes += [PageBreak(), _p(f"Comprobante {compra.comprobante} · {compra.origen}", _h2),
                    _p(f"{cuando:%d/%m/%Y %H:%M} · {_bs(compra.monto)}", _sub), Spacer(1, 3 * mm)]
         imagen = _foto(compra, ancho, alto)
         partes.append(imagen if imagen else _p("No se pudo leer la foto de este comprobante.", _sub))

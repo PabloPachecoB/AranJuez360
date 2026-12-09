@@ -31,6 +31,8 @@ class Usuario(AbstractUser):
         NEGOCIO = "NEGOCIO", "Negocio"
         CAJERO = "CAJERO", "Cajero"
         OFICINA = "OFICINA", "Oficina"
+        # Personal del Paseo en recepción: valida facturas de cualquier local para el sorteo.
+        VALIDADOR = "VALIDADOR", "Validador de facturas"
 
     class Ocupacion(models.TextChoices):
         """A qué se dedica el cliente (para saber a quién llegan las promociones y eventos)."""

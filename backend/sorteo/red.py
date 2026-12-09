@@ -55,6 +55,27 @@ class LimiteSorteo(ScopedRateThrottle):
         return ip_cliente(request)
 
 
+class LimitePorTarjeta(LimiteSorteo):
+    """Para las vistas del titular: cuenta por tarjeta (cambiar de red no da más intentos)."""
+
+    def get_cache_key(self, request, view):
+        cuenta = getattr(request.user, "cuenta", None)
+        if cuenta is None:
+            return super().get_cache_key(request, view)
+        return self.cache_format % {"scope": self.scope, "ident": f"tarjeta-{cuenta.pk}"}
+
+
+class LimiteDiarioPorTarjeta(LimitePorTarjeta):
+    """Segundo límite (`<throttle_scope>_dia`) por tarjeta."""
+
+    def allow_request(self, request, view):
+        alcance = getattr(view, "throttle_scope", None)
+        if not alcance:
+            return True
+        view_dia = type("VistaDia", (), {"throttle_scope": f"{alcance}_dia"})()
+        return super().allow_request(request, view_dia)
+
+
 class LimiteDiario(LimiteSorteo):
     """Segundo límite para la misma vista: usa el alcance `<throttle_scope>_dia` (p. ej. jarvis_dia)."""
 

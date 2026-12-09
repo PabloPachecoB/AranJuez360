@@ -53,7 +53,6 @@ def reintentar(pase_id: int) -> str:
     if pase is None:
         raise SorteoError("pase_no_existe", "No se encontró ese pase.", 404)
     if pase.estado_sync == PaseWallet.Sync.ERROR:
-        PaseWallet.objects.filter(pk=pase.pk).update(estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0,
-                                                     proximo_intento=None)
+        PaseWallet.objects.filter(pk=pase.pk).encolar(reiniciar_reintentos=True)
         return PaseWallet.Sync.PENDIENTE
     return pase.estado_sync

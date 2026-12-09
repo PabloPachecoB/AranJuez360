@@ -132,7 +132,7 @@ class PaseGoogleTests(SorteoBase):
         estado = _ClienteFalso.publicados[-1]
         self.assertEqual((estado.bs_por_punto, estado.faltan_bs), ("150,50", 151))
         como = {m["id"]: m["body"] for m in objeto_lealtad(CFG, estado)["textModulesData"]}["como"]
-        self.assertIn("Cada Bs 150,50 en compras", como)
+        self.assertIn("Cada Bs 150,50 en facturas aprobadas es 1 ticket", como)
         self.assertNotIn("200", como)
 
     def test_reintenta_la_clase_tras_un_corte_de_red_en_la_primera_emision(self):

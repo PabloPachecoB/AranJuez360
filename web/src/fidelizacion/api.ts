@@ -36,10 +36,11 @@ function aTexto(valor: unknown): string {
   return Array.isArray(valor) ? String(valor[0] ?? "") : typeof valor === "string" ? valor : "";
 }
 
-async function pedir<T>(ruta: string, opciones: { metodo?: "GET" | "POST"; cuerpo?: unknown; sesion?: boolean } = {}): Promise<T> {
+async function pedir<T>(ruta: string, opciones: { metodo?: "GET" | "POST" | "DELETE"; cuerpo?: unknown; sesion?: boolean } = {}): Promise<T> {
   const { metodo = "GET", cuerpo, sesion = false } = opciones;
   const cabeceras: Record<string, string> = {};
-  if (cuerpo !== undefined) cabeceras["Content-Type"] = "application/json";
+  const esForm = cuerpo instanceof FormData;
+  if (cuerpo !== undefined && !esForm) cabeceras["Content-Type"] = "application/json";
   if (sesion) {
     const token = sesionTarjeta.obtener();
     if (token) cabeceras["Authorization"] = `Tarjeta ${token}`;
@@ -50,7 +51,7 @@ async function pedir<T>(ruta: string, opciones: { metodo?: "GET" | "POST"; cuerp
     res = await fetch(`${BASE}${ruta}`, {
       method: metodo,
       headers: cabeceras,
-      body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
+      body: esForm ? cuerpo : cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
     });
   } catch {
     throw new SorteoApiError(0, "red", "Sin conexión. Revisa tu internet.");
@@ -102,3 +103,45 @@ const real: ApiSorteo = {
 export const SIMULADO = import.meta.env.DEV && import.meta.env.VITE_SORTEO_SIMULADO === "1";
 
 export const api: ApiSorteo = SIMULADO ? sesionSimulada(SorteoApiError) : real;
+
+// --- Facturas que el cliente sube desde su tarjeta (recepción las revisa) ---
+
+export type EstadoFacturaEnviada = "PENDIENTE" | "APROBADA" | "RECHAZADA";
+
+export interface FacturaEnviada {
+  id: number;
+  nit_emisor: string;
+  comprobante: string;
+  monto: string;
+  fecha_factura: string;
+  estado: EstadoFacturaEnviada;
+  motivo_rechazo: string;
+  enviada_en: string;
+}
+
+export function misFacturas(): Promise<{ results: FacturaEnviada[] }> {
+  return pedir("/mi-tarjeta/facturas/", { sesion: true });
+}
+
+export function subirFactura(datos: {
+  nit: string;
+  numero: string;
+  monto: string;
+  fecha: string;
+  foto: File;
+  clave: string;
+}): Promise<FacturaEnviada & { ya_enviada: boolean }> {
+  const form = new FormData();
+  form.append("nit_emisor", datos.nit);
+  form.append("comprobante", datos.numero);
+  form.append("monto", datos.monto.replace(",", "."));
+  form.append("fecha_factura", datos.fecha);
+  form.append("clave", datos.clave);
+  form.append("foto", datos.foto);
+  return pedir("/mi-tarjeta/facturas/", { metodo: "POST", cuerpo: form, sesion: true });
+}
+
+/** Retira una factura que todavía nadie revisó (se borra con su foto). */
+export function retirarFactura(id: number): Promise<void> {
+  return pedir(`/mi-tarjeta/facturas/${id}/`, { metodo: "DELETE", sesion: true });
+}

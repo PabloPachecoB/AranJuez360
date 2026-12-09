@@ -188,7 +188,9 @@ class AdminCampaniaTests(TestCase):
         self.client.force_login(self.su)
 
     def crear(self, **datos):
-        base = {"nombre": "Otra", "estado": "BORRADOR", "bs_por_punto": "200", "inicio": "", "cierre": "", "fecha_sorteo": ""}
+        base = {"nombre": "Otra", "estado": "BORRADOR", "bs_por_punto": "200", "inicio": "", "cierre": "", "fecha_sorteo": "",
+                # Lo que el formulario trae ya lleno (valores por defecto de la campaña).
+                "monto_minimo_compra": "0", "prefijo_ticket": "T"}
         return self.client.post("/admin/sorteo/campania/add/", {**base, **datos})
 
     def test_segunda_campania_activa_muestra_un_mensaje_claro(self):

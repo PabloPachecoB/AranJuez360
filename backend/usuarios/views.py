@@ -278,6 +278,41 @@ class PorteroAdminViewSet(
         return Response({"status": "enviado", "email": portero.email})
 
 
+
+class ValidadorAdminViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Validadores de facturas en recepción (sorteo). No se borran: se desactivan (is_active=false)."""
+
+    serializer_class = PorteroSerializer
+    permission_classes = [EsAdmin]
+    queryset = Usuario.objects.filter(rol=Usuario.Rol.VALIDADOR).order_by("first_name")
+
+    def perform_create(self, serializer):
+        datos = serializer.validated_data
+        nombre = f"{datos['first_name']} {datos.get('last_name', '')}".strip()
+        email = datos.pop("email")
+        serializer.instance = services.crear_cuenta_con_acceso(
+            email, Usuario.Rol.VALIDADOR, nombre, **datos
+        )
+
+    def perform_update(self, serializer):
+        email = serializer.validated_data.get("email")
+        if email:
+            serializer.save(username=email)
+        else:
+            serializer.save()
+
+    @action(detail=True, methods=["post"], url_path="reenviar-acceso")
+    def reenviar_acceso(self, request, pk=None):
+        portero = self.get_object()  # mismo flujo que porteros
+        services.reenviar_acceso(portero, portero.get_full_name() or portero.username)
+        return Response({"status": "enviado", "email": portero.email})
+
 class UsuarioAdminViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet
 ):
