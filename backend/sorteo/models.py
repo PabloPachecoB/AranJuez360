@@ -389,7 +389,7 @@ def almacen_comprobantes():
 def ruta_comprobante(compra, nombre):
     """Nombre imposible de adivinar; la extensión ya viene validada (jpg/png)."""
     extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else "jpg"
-    return f"{compra.empresa_id}/{uuid.uuid4().hex}.{extension}"
+    return f"{compra.empresa_id or 'recepcion'}/{uuid.uuid4().hex}.{extension}"
 
 
 class CompraSorteo(models.Model):
@@ -459,6 +459,13 @@ class CompraSorteo(models.Model):
 
     def __str__(self):
         return f"{self.comprobante} · Bs {self.monto} · {self.estado}"
+
+    @property
+    def origen(self) -> str:
+        """Dónde se validó, para el admin: el local o, si la validó recepción, «Recepción · NIT …»."""
+        if self.empresa_id:
+            return self.empresa.nombre
+        return f"Recepción · NIT {self.nit_emisor}" if self.nit_emisor else "Recepción del Paseo"
 
 
 class TicketSorteo(models.Model):

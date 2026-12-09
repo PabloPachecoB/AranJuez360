@@ -169,6 +169,23 @@ class TicketsRecepcionTests(SorteoBase):
             call_command("cambiar_bs_por_ticket", "300", "--prefijo", "X", motivo="Cambio letra", confirmar=True,
                          stdout=StringIO())
 
+    def test_pantallas_del_admin_con_facturas_de_recepcion(self):
+        """Revisión de Alan en el #67: una compra de recepción no tiene local y daba 500 en estas tres."""
+        self.validar("1001", "300", nit="1020304025")
+        admin = Usuario.objects.create_user("admin@x.bo", password="x", rol=Usuario.Rol.ADMIN)
+        self.client.force_authenticate(admin)
+        ficha = self.get(f"admin/participantes/{self.cuenta.pk}/")
+        self.assertEqual(ficha.status_code, 200)
+        self.assertIn("Recepción · NIT 1020304025", str(ficha.data))
+        csv = self.get("admin/exportar/compras/")
+        self.assertEqual(csv.status_code, 200)
+        contenido = b"".join(csv.streaming_content) if csv.streaming else csv.content
+        self.assertIn("Recepción · NIT 1020304025", contenido.decode("utf-8-sig"))
+        pdf = self.get(f"admin/participantes/{self.cuenta.pk}/pdf/")
+        self.assertEqual(pdf.status_code, 200)
+        cuerpo = b"".join(pdf.streaming_content) if pdf.streaming else pdf.content
+        self.assertTrue(cuerpo.startswith(b"%PDF"))
+
     def test_un_local_no_ve_ni_anula_facturas_de_recepcion(self):
         compra_id = self.validar("1", "300").data["id"]
         cafe = Empresa.objects.create(nombre="Café X", email_contacto="cafe@x.bo")

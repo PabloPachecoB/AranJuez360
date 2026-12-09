@@ -194,7 +194,7 @@ def ficha(cuenta_id: int, campania_id=None) -> dict:
         },
         "compras": [{
             "id": c.pk,
-            "local": c.empresa.nombre,
+            "local": c.origen,
             "fecha": c.aprobada_en.isoformat(),
             "comprobante": c.comprobante,
             "monto": str(c.monto),
