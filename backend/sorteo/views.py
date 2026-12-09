@@ -25,6 +25,7 @@ from .serializers import (
     RechazarEnvioSerializer,
     AccionCampaniaSerializer,
     CampaniaSerializer,
+    HorarioCampaniaSerializer,
     CompraSerializer,
     DesafioSerializer,
     DevolucionSerializer,
@@ -425,11 +426,16 @@ class CampaniaAccionView(_SinCache):
     """lanzar · pausar · reanudar · extender · cerrar. Devuelve el panel completo (cambian varias campañas)."""
 
     permission_classes = [EsAdmin]
-    ACCIONES = ("lanzar", "pausar", "reanudar", "extender", "cerrar")
+    ACCIONES = ("lanzar", "pausar", "reanudar", "extender", "cerrar", "horarios")
 
     def post(self, request, pk, accion):
         if accion not in self.ACCIONES:
             raise SorteoError("accion_desconocida", "Acción no válida.", 404)
+        if accion == "horarios":
+            entrada = HorarioCampaniaSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            campanias.configurar_horarios(pk, entrada.validated_data, request.user)
+            return Response(_panel_campanias())
         entrada = AccionCampaniaSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         d = entrada.validated_data

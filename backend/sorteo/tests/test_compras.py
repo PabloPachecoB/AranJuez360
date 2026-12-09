@@ -79,6 +79,7 @@ class ComprasTests(SorteoBase):
         Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.PAUSADA)
         resp = self.comprar()
         self.assertEqual((resp.status_code, resp.data["codigo"]), (409, "sorteo_en_pausa"))
+        self.assertIn("las facturas no suman tickets", str(resp.data["detail"]))
         self.assertFalse(CompraSorteo.objects.exists())
 
     def test_sin_sorteo_cerrado_no_suma(self):

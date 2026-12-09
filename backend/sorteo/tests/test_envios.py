@@ -3,8 +3,10 @@
 import shutil
 import tempfile
 import uuid
-from datetime import timedelta
+from datetime import datetime, time, timedelta, timezone as dt_timezone
 from io import BytesIO
+from unittest import mock
+from zoneinfo import ZoneInfo
 
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -252,7 +254,71 @@ class EnviosTests(SorteoBase):
         self.como(self.validador)
         respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
         self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (409, "sorteo_en_pausa"))
+        self.assertIn("las facturas no suman tickets", str(respuesta.data["detail"]))
         self.assertFalse(CompraSorteo.objects.exists())
+
+    def test_no_aprueba_desde_el_dia_del_sorteo_ni_despues(self):
+        envio_id = self.subir("CORTE-SORTEO", "300").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        self.como(self.validador)
+        for estado in (Campania.Estado.ACTIVA, Campania.Estado.CERRADA):
+            Campania.objects.filter(pk=self.campania.pk).update(estado=estado)
+            for dia in (self.campania.fecha_sorteo, self.campania.fecha_sorteo + timedelta(days=1)):
+                with self.subTest(estado=estado, dia=dia), mock.patch("sorteo.horarios.ahora", return_value=
+                        datetime.combine(dia, time(hour=12), tzinfo=ZoneInfo("America/La_Paz"))):
+                    respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+                self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (409, "revision_finalizada"))
+        self.assertFalse(CompraSorteo.objects.exists())
+        self.assertFalse(TicketSorteo.objects.exists())
+        self.assertEqual(FacturaEnviada.objects.get().estado, "PENDIENTE")
+
+    def test_puede_terminar_la_revision_hasta_el_dia_anterior_al_sorteo(self):
+        envio_id = self.subir("ANTES-DEL-CORTE", "300").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        self.como(self.validador)
+        with mock.patch("sorteo.horarios.ahora", return_value=datetime.combine(
+                self.campania.fecha_sorteo - timedelta(days=1), time(hour=12), tzinfo=ZoneInfo("America/La_Paz"))):
+            respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(respuesta.data["tickets_nuevos"], ["N-000001"])
+
+    def test_reintentar_una_aprobacion_anterior_al_corte_no_emite_otros_tickets(self):
+        envio_id = self.subir("REINTENTO-TRAS-CORTE", "300").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        self.como(self.validador)
+        self.assertEqual(self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {}).status_code, 200)
+        with mock.patch("sorteo.horarios.ahora", return_value=datetime.combine(
+                self.campania.fecha_sorteo, time(hour=12), tzinfo=ZoneInfo("America/La_Paz"))):
+            respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(CompraSorteo.objects.count(), 1)
+        self.assertEqual(TicketSorteo.objects.count(), 1)
+
+    def test_sin_fecha_de_sorteo_no_se_emiten_tickets_de_pendientes(self):
+        envio_id = self.subir("SIN-FECHA-SORTEO", "300").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        Campania.objects.filter(pk=self.campania.pk).update(fecha_sorteo=None)
+        self.como(self.validador)
+        respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+        self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (409, "fecha_sorteo_requerida"))
+        self.assertFalse(CompraSorteo.objects.exists())
+        self.assertFalse(TicketSorteo.objects.exists())
+
+    def test_el_corte_usa_la_medianoche_de_la_paz_y_no_la_de_utc(self):
+        antes = self.subir("ANTES-MEDIANOCHE", "300").data["id"]
+        despues = self.subir("DESDE-MEDIANOCHE", "300").data["id"]
+        self.como(self.validador)
+        # 02:00 UTC del día del sorteo aún son las 22:00 del día anterior en La Paz.
+        antes_del_corte = datetime.combine(self.campania.fecha_sorteo, time(hour=2), tzinfo=dt_timezone.utc)
+        corte = datetime.combine(self.campania.fecha_sorteo, time(hour=4), tzinfo=dt_timezone.utc)
+        with mock.patch("django.utils.timezone.now", return_value=antes_del_corte):
+            respuesta = self.post(f"recepcion/bandeja/{antes}/aprobar/", {})
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        with mock.patch("django.utils.timezone.now", return_value=corte):
+            respuesta = self.post(f"recepcion/bandeja/{despues}/aprobar/", {})
+        self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (409, "revision_finalizada"))
+        self.assertEqual(CompraSorteo.objects.count(), 1)
+        self.assertEqual(TicketSorteo.objects.count(), 1)
 
     def test_la_excepcion_no_permite_compras_nuevas_por_la_api(self):
         envio_id = self.subir("ORIGINAL", "300").data["id"]

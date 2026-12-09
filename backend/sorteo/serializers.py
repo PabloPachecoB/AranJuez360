@@ -120,6 +120,21 @@ class AccionCampaniaSerializer(serializers.Serializer):
     fecha_sorteo = serializers.DateField(required=False, allow_null=True)
 
 
+class HorarioCampaniaSerializer(serializers.Serializer):
+    horarios_validacion = serializers.JSONField()
+    hora_cierre_validacion = serializers.TimeField(input_formats=["%H:%M"], format="%H:%M")
+    motivo = serializers.CharField(min_length=5, max_length=100, trim_whitespace=True)
+
+    def validate_horarios_validacion(self, valor):
+        from django.core.exceptions import ValidationError
+        from .horarios import validar_franjas
+        try:
+            validar_franjas(valor)
+        except ValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+        return valor
+
+
 class CompraSerializer(serializers.Serializer):
     """Compra que registra la caja. El monto se valida en `compras` (Decimal, Bs con hasta 2 decimales)."""
 

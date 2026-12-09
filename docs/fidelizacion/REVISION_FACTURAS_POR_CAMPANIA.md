@@ -28,19 +28,17 @@ Cerrar termina la recepción de facturas nuevas; no traslada ni elimina las que 
 Antes de exportar la lista definitiva de tickets o hacer el sorteo, recepción debe terminar de revisar la bandeja
 de esa campaña. La excepción permite completar esa revisión; no vuelve a abrir la campaña.
 
-### Pendiente del PR: corte de emisión de tickets
+### Corte de emisión de tickets y horarios
 
-Alan señaló que falta impedir en el servidor las aprobaciones posteriores al sorteo. Se preparó y probó
-localmente un límite desde las **00:00 de `fecha_sorteo`, en America/La_Paz**, con la campaña bloqueada y sin
-crear compras ni tickets al rechazar la operación. Esa propuesta no está publicada ni desplegada.
+Alan señaló que faltaba impedir en el servidor las aprobaciones posteriores al sorteo. Después, el responsable
+pidió que administración pudiera definir las franjas diarias y el corte. El PR incorpora ambos controles:
+ver [Horarios de validación](HORARIOS_VALIDACION.md). El corte combina `fecha_sorteo` con una hora configurable
+en America/La_Paz; se comprueba con la campaña bloqueada. Los reintentos no emiten tickets nuevos.
 
-La propuesta también rechaza aprobar sin fecha configurada y conserva los reintentos de aprobaciones previas.
-Sin embargo, los PDF recibidos después describen una promoción hasta el **6 de enero de 2027** y un sorteo a
-las **19:00**: medianoche no es una hora de corte indicada por esas bases.
-
-Antes de publicar ese cambio se debe confirmar la versión definitiva de las bases y resolver la hora de cierre
-de recepción y de la lista final. Ver [Referencia de los cupones físicos](REFERENCIA_VIAJE_CON_SANTA.md).
-Mientras tanto, el PR sigue en borrador: exportar no congela la lista y no se certifica que esté lista para el sorteo.
+Los PDF describen sorteo el **6 de enero de 2027 a las 19:00**. Administración debe configurar el corte que
+corresponda: el valor inicial de las campañas es 00:00 y no se presenta como una hora extraída de las bases.
+La excepción de una campaña CERRADA permite revisar pendientes únicamente dentro del horario y antes del corte.
+Sin fecha de sorteo no se aprueba un pendiente. Exportar antes del corte no congela la lista por sí solo.
 
 ## Cambios de código
 
@@ -69,24 +67,23 @@ con otra regla → aprobar en recepción → ver el envío aprobado y el progres
 
 Validación local del 2026-12-09:
 
-- Backend completo: **770 pruebas, 769 aprobadas y 1 omitida** porque requiere PostgreSQL con bloqueo de filas.
-- Navegador: **41/41 e2e aprobadas**, incluidos el flujo normal y el cambio entre campañas.
+- Backend completo tras añadir horarios: **787 pruebas, 786 aprobadas y 1 omitida** porque requiere PostgreSQL con bloqueo de filas.
+- Navegador: **42/42 e2e aprobadas**, incluidos el flujo normal, el cambio entre campañas y los horarios.
 - `python manage.py makemigrations --check --dry-run`: **No changes detected**.
 - `python manage.py check`: sin incidencias.
 
-La propuesta local de corte, todavía sin publicar, pasó después **775 pruebas de backend: 774 aprobadas y una
-omitida**. Incluye cinco regresiones de fecha, zona horaria, ausencia de fecha y reintentos. En los ocho e2e
-afectados pasaron siete inicialmente; recepción falló por un selector que coincidía con dos nombres del
-historial. Se limitó el selector al formulario de la factura y esa prueba pasó al repetirla con el historial
-existente. No se repitió la suite completa de 41 casos para este último ajuste.
+Incluye cinco regresiones del corte y doce de horarios, permisos y disponibilidad de la tarjeta. La prueba
+de horarios se repitió y pasó después de ajustar el desplazamiento del diálogo en móvil. Se comprobó
+visualmente en 1280×720 y 390×844. `npm run build` pasó; mantiene el aviso de tamaño de paquetes de Vite.
 
 La prueba con teléfonos físicos y la de concurrencia con PostgreSQL real siguen pendientes; la prueba omitida
 en SQLite no las certifica. No se usó Docker ni se modificó el VPS.
 
 ## Alcance para desplegar
 
-Esta corrección no añade campos, migraciones, dependencias ni variables de entorno. El PR completo conserva
-la migración `sorteo.0016_pasewallet_version_cambios` de la corrección anterior de Wallet.
+La corrección original de campaña no añade campos. El PR completo incluye la migración
+`sorteo.0016_pasewallet_version_cambios` y ahora `sorteo.0017_horarios_validacion` para las franjas y el corte.
+No se añaden dependencias ni variables de entorno.
 
 No se modificaron datos del VPS ni se trasladan automáticamente compras aprobadas por una versión anterior.
 Si existiera un caso histórico mal asociado, necesita revisión auditada antes de cambiar sus tickets o saldos.

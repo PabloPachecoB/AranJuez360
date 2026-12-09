@@ -225,11 +225,15 @@ y alcance: [Facturas pendientes: campaña original y cierre](fidelizacion/REVISI
 Validación tras este arreglo: **769 pruebas del backend aprobadas y 1 omitida** por necesitar PostgreSQL;
 **41/41 e2e aprobadas**; comprobación de migraciones sin cambios. No añade una migración nueva.
 
-**Pendiente de Alan en el #70:** impedir aprobaciones después del sorteo. La propuesta local de corte a las
-00:00 pasó 775 pruebas de backend (774 aprobadas y una omitida), pero no está publicada: los PDF recibidos
-indican sorteo el 6 de enero de 2027 a las 19:00. Confirmar las bases definitivas y la hora de cierre antes de
-aplicarla. [Cupones físicos y diferencias del registro digital](fidelizacion/REFERENCIA_VIAJE_CON_SANTA.md):
+**Observación de Alan y pedido del responsable en el #70:** se añade corte definitivo y
+[horarios de validación configurables por admin](fidelizacion/HORARIOS_VALIDACION.md), por ejemplo
+10:00–12:00 y 14:00–23:00. El corte del día del sorteo se configura aparte; revisar su valor inicial 00:00
+antes de producción. Los PDF indican sorteo el 6 de enero de 2027 a las 19:00. Wallet y la tarjeta siguen
+disponibles fuera de horario. [Cupones físicos y diferencias del registro digital](fidelizacion/REFERENCIA_VIAJE_CON_SANTA.md):
 conservar Bs 50 mínimo y Bs 300 por cupón; quedan por resolver edad, CI/nacimiento y equivalencia del ánfora.
+
+Validación tras añadir horarios: **786 pruebas backend aprobadas y una omitida; 42/42 e2e aprobadas**.
+Compilación web y comprobación de migraciones correctas. Incluye migración aditiva `sorteo.0017_horarios_validacion`.
 
 ### [ ] T5 — Caché compartida (Redis)
 

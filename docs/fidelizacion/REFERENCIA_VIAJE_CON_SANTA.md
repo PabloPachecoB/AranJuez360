@@ -52,10 +52,10 @@ espacios de numeración en blanco; no permite deducir el último número ya entr
   sorteo automático ni una regla técnica para congelar la lista digital.
 - Antes de mezclar cupones ya entregados con nuevos tickets digitales, acordar cómo registrar los físicos,
   conservar su numeración y evitar participaciones duplicadas. No se importaron ni renumeraron cupones.
-- El corte local propuesto al atender el PR #70 usa las 00:00 de `fecha_sorteo`, porque el modelo solo
-  guarda una fecha. Ese corte adelanta la exclusión respecto del sorteo de las 19:00 y no se debe presentar
-  como una regla extraída de estos PDF. Está pendiente confirmar las bases y definir la hora de cierre de
-  recepción y de la lista final. El cambio local no está publicado ni desplegado.
+- Tras recibir los PDF, el responsable pidió horarios configurables por el administrador. El PR #70 añade
+  [franjas de validación y hora de corte](HORARIOS_VALIDACION.md), sin fijar 19:00 por código. El valor inicial
+  conservador es 00:00; administración debe guardar el corte que corresponda antes de usarlo. Las franjas
+  diarias y el corte final son independientes. Esto no acredita que las bases de proyecto sean definitivas.
 - Las fechas 31 de diciembre y 5 de enero mencionadas en conversaciones anteriores no son las fechas
   de estas bases. Para esta referencia se conserva el 6 de enero, sin modificar campañas ya lanzadas.
 

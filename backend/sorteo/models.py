@@ -1,5 +1,6 @@
 import os
 import uuid
+from datetime import time
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -12,6 +13,7 @@ from django.db.models import Q
 from paseo_erp.validadores import validar_imagen_subida
 
 from .texto import correo_canonico, iniciales_apellidos
+from .horarios import validar_franjas
 
 
 class Campania(models.Model):
@@ -34,6 +36,9 @@ class Campania(models.Model):
     inicio = models.DateField(null=True, blank=True)
     cierre = models.DateField(null=True, blank=True)
     fecha_sorteo = models.DateField(null=True, blank=True)
+    horarios_validacion = models.JSONField(default=list, blank=True, validators=[validar_franjas])
+    hora_cierre_validacion = models.TimeField(default=time(0, 0),
+        help_text="Corte definitivo el día del sorteo, hora de Bolivia. Configurar desde el panel de campañas.")
     # Cada factura debe ser de al menos este monto para sumar (0 = sin mínimo). Las facturas se acumulan.
     monto_minimo_compra = models.DecimalField(
         "monto mínimo por factura", max_digits=10, decimal_places=2, default=0,

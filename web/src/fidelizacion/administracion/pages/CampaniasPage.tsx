@@ -24,6 +24,9 @@ interface Campania {
   inicio: string | null
   cierre: string | null
   fecha_sorteo: string | null
+  horarios_validacion: { desde: string; hasta: string }[]
+  hora_cierre_validacion: string
+  puede_configurar_horarios: boolean
   lanzada_en: string | null
   lanzada_por: string | null
   dias_para_cierre: number | null
@@ -44,7 +47,7 @@ interface Panel {
 
 type Dialogo =
   | { tipo: 'nueva' }
-  | { tipo: 'editar' | 'renombrar' | 'lanzar' | 'pausar' | 'reanudar' | 'extender' | 'cerrar' | 'eliminar'; campania: Campania }
+  | { tipo: 'editar' | 'renombrar' | 'lanzar' | 'pausar' | 'reanudar' | 'extender' | 'cerrar' | 'eliminar' | 'horarios'; campania: Campania }
 
 const RUTA = '/sorteo/admin/campanias/'
 
@@ -84,7 +87,7 @@ function Chip({ estado }: { estado: EstadoCampania }) {
 }
 
 /** Ventana modal accesible (elemento <dialog>: Esc la cierra y el foco queda dentro). */
-function Ventana({ titulo, children, onCerrar }: { titulo: string; children: ReactNode; onCerrar: () => void }) {
+function Ventana({ titulo, children, onCerrar, desplazable = false }: { titulo: string; children: ReactNode; onCerrar: () => void; desplazable?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   // Sin cleanup que llame close(): dispararía onClose (y en modo estricto cerraría la ventana recién abierta).
   // Al desmontarse, el <dialog> sale del DOM y el modo modal termina solo.
@@ -97,15 +100,15 @@ function Ventana({ titulo, children, onCerrar }: { titulo: string; children: Rea
       ref={ref}
       aria-label={titulo}
       onClose={onCerrar}
-      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-2xl bg-surface-container-lowest p-0 text-on-surface shadow-2xl backdrop:bg-on-surface/40"
+      className={`m-auto w-[min(34rem,calc(100vw-2rem))] rounded-2xl bg-surface-container-lowest p-0 text-on-surface shadow-2xl backdrop:bg-on-surface/40 ${desplazable ? 'max-h-[calc(100dvh-2rem)] overflow-hidden open:flex open:flex-col' : ''}`}
     >
-      <div className="flex items-start justify-between gap-space-sm border-b border-outline-variant/40 px-space-lg py-space-md">
+      <div className="flex shrink-0 items-start justify-between gap-space-sm border-b border-outline-variant/40 px-space-lg py-space-md">
         <h2 className="font-headline-sm text-headline-sm">{titulo}</h2>
         <button type="button" aria-label="Cerrar" className="grid size-10 place-items-center rounded-lg hover:bg-surface-container-low" onClick={onCerrar}>
           <Icono nombre="close" />
         </button>
       </div>
-      <div className="px-space-lg py-space-md">{children}</div>
+      <div className={`px-space-lg py-space-md ${desplazable ? 'min-h-0 overflow-y-auto' : ''}`}>{children}</div>
     </dialog>
   )
 }
@@ -193,6 +196,73 @@ function FormCampania({ campania, soloNombre, onListo, onCerrar }: {
       </div>
     </form>
   )
+}
+
+function FormHorario({ campania, onListo, onCerrar }: {
+  campania: Campania; onListo: (mensaje: string) => void; onCerrar: () => void
+}) {
+  const [limitar, setLimitar] = useState(campania.horarios_validacion.length > 0)
+  const [franjas, setFranjas] = useState(campania.horarios_validacion.length ? campania.horarios_validacion : [
+    { desde: '10:00', hasta: '12:00' }, { desde: '14:00', hasta: '23:00' },
+  ])
+  const [corte, setCorte] = useState(campania.hora_cierre_validacion)
+  const [motivo, setMotivo] = useState('')
+  const [error, setError] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  async function guardar(e: FormEvent) {
+    e.preventDefault()
+    setEnviando(true)
+    setError('')
+    try {
+      await api(`${RUTA}${campania.id}/horarios/`, { method: 'POST', body: {
+        horarios_validacion: limitar ? franjas : [], hora_cierre_validacion: corte, motivo,
+      } })
+      onListo('Horario de validación guardado. La tarjeta y Wallet siguen disponibles.')
+    } catch (err) {
+      setError(err instanceof ApiError ? Object.values(err.fields).flat().join(' ') || err.message : 'No se pudo guardar el horario.')
+    } finally { setEnviando(false) }
+  }
+  function cambiar(i: number, clave: 'desde' | 'hasta', valor: string) {
+    setFranjas(franjas.map((f, n) => n === i ? { ...f, [clave]: valor } : f))
+  }
+  return (
+    <form onSubmit={guardar} className="flex flex-col gap-space-md">
+      <p className="font-body-sm text-body-sm text-on-surface-variant">
+        Hora de Bolivia · America/La_Paz. Estos horarios se repiten todos los días y controlan la aprobación de facturas.
+        Los clientes pueden consultar su tarjeta y subir facturas fuera de horario mientras la campaña reciba envíos.
+      </p>
+      <label className="flex min-h-11 items-center gap-space-sm font-label-md text-label-md">
+        <input type="checkbox" checked={limitar} onChange={(e) => setLimitar(e.target.checked)} />
+        Limitar a franjas diarias
+      </label>
+      {limitar ? <div className="flex flex-col gap-space-sm">
+        {franjas.map((f, i) => <fieldset key={i} className="rounded-lg bg-surface-container-low p-space-sm">
+          <legend className="font-label-sm text-label-sm">Franja {i + 1}</legend>
+          <div className="grid grid-cols-2 gap-space-sm">
+            <Campo etiqueta={`Desde · franja ${i + 1}`}><input type="time" required className={`${campo} min-w-0`} value={f.desde} onChange={(e) => cambiar(i, 'desde', e.target.value)} /></Campo>
+            <Campo etiqueta={`Hasta · franja ${i + 1}`}><input type="time" required className={`${campo} min-w-0`} value={f.hasta} onChange={(e) => cambiar(i, 'hasta', e.target.value)} /></Campo>
+          </div>
+          {franjas.length > 1 && <button type="button" className={boton} onClick={() => setFranjas(franjas.filter((_, n) => n !== i))}>Quitar franja {i + 1}</button>}
+        </fieldset>)}
+        {franjas.length < 4 && <button type="button" className={boton} onClick={() => setFranjas([...franjas, { desde: '', hasta: '' }])}>Añadir franja</button>}
+      </div> : <p className="font-body-sm text-body-sm text-on-surface-variant">Sin restricción diaria: se puede validar a cualquier hora hasta el corte definitivo.</p>}
+      <Campo etiqueta="Corte el día del sorteo" ayuda={`El ${fecha(campania.fecha_sorteo)} a esta hora deja de emitir tickets. Define el corte antes de realizar el sorteo; una vez vencido no se puede reabrir.`}>
+        <input type="time" required className={campo} value={corte} onChange={(e) => setCorte(e.target.value)} />
+      </Campo>
+      <Campo etiqueta="Motivo del cambio" ayuda="Queda en el historial con tu usuario.">
+        <input required minLength={5} maxLength={100} className={campo} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+      </Campo>
+      {error && <p role="alert" className="font-body-sm text-body-sm text-error">{error}</p>}
+      <div className="flex justify-end gap-space-sm">
+        <button type="button" className={boton} onClick={onCerrar}>Cancelar</button>
+        <button type="submit" className={principal} disabled={enviando}>{enviando ? 'Guardando…' : 'Guardar horario'}</button>
+      </div>
+    </form>
+  )
+}
+
+function resumenHorario(c: Campania) {
+  return `${c.horarios_validacion.map((f) => `${f.desde}–${f.hasta}`).join(' y ') || 'Sin restricción diaria'} · Corte del sorteo: ${c.hora_cierre_validacion} · Hora de Bolivia`
 }
 
 const TEXTOS: Record<'lanzar' | 'pausar' | 'reanudar' | 'extender' | 'cerrar' | 'eliminar', { titulo: string; boton: string; puntos: (c: Campania) => string[] }> = {
@@ -375,6 +445,7 @@ function BotonesAcciones({ campania, abrir }: { campania: Campania; abrir: (d: D
   const a = new Set(campania.acciones)
   return (
     <div className="flex flex-wrap gap-space-sm">
+      {campania.puede_configurar_horarios && <button type="button" className={boton} onClick={() => abrir({ tipo: 'horarios', campania })}><Icono nombre="schedule" />Horario de validación</button>}
       {a.has('lanzar') && <button type="button" className={principal} onClick={() => abrir({ tipo: 'lanzar', campania })}><Icono nombre="rocket_launch" />Lanzar</button>}
       {a.has('reanudar') && <button type="button" className={principal} onClick={() => abrir({ tipo: 'reanudar', campania })}><Icono nombre="play_arrow" />Reanudar</button>}
       {a.has('editar') && <button type="button" className={boton} onClick={() => abrir({ tipo: 'editar', campania })}><Icono nombre="edit" />Editar</button>}
@@ -421,6 +492,7 @@ function SorteoEnCurso({ campania, abrir }: { campania: Campania; abrir: (d: Dia
           <Dato etiqueta="Cierre" valor={fecha(campania.cierre)} nota={notaCierre} />
           <Dato etiqueta="Sorteo" valor={fecha(campania.fecha_sorteo)} />
         </dl>
+        <p className="font-body-sm text-body-sm text-on-surface-variant tabular-nums">{resumenHorario(campania)}</p>
         <BotonesAcciones campania={campania} abrir={abrir} />
         <Historial eventos={campania.eventos} />
       </div>
@@ -621,7 +693,12 @@ export default function CampaniasPage() {
           <FormCampania campania={dialogo.campania} soloNombre={dialogo.tipo === 'renombrar'} onListo={(m) => listo(null, m)} onCerrar={() => setDialogo(null)} />
         </Ventana>
       )}
-      {dialogo && dialogo.tipo !== 'nueva' && dialogo.tipo !== 'editar' && dialogo.tipo !== 'renombrar' && (
+      {dialogo?.tipo === 'horarios' && (
+        <Ventana titulo="Horario de validación" desplazable onCerrar={() => setDialogo(null)}>
+          <FormHorario campania={dialogo.campania} onListo={(m) => listo(null, m)} onCerrar={() => setDialogo(null)} />
+        </Ventana>
+      )}
+      {dialogo && dialogo.tipo !== 'nueva' && dialogo.tipo !== 'editar' && dialogo.tipo !== 'renombrar' && dialogo.tipo !== 'horarios' && (
         <Ventana titulo={TEXTOS[dialogo.tipo].titulo} onCerrar={() => setDialogo(null)}>
           <FormAccion accion={dialogo.tipo} campania={dialogo.campania} onListo={listo} onCerrar={() => setDialogo(null)} />
         </Ventana>

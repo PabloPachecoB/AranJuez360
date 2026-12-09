@@ -35,7 +35,7 @@ class CampaniaAdmin(admin.ModelAdmin):
 
     list_display = ("nombre", "estado", "bs_por_punto", "inicio", "cierre", "fecha_sorteo", "lanzada_en")
     list_filter = ("estado",)
-    readonly_fields = ("estado", "lanzada_por", "lanzada_en")
+    readonly_fields = ("estado", "lanzada_por", "lanzada_en", "horarios_validacion", "hora_cierre_validacion")
     inlines = [EventoCampaniaInline]
     actions = ["lanzar", "pausar", "reanudar", "cerrar"]
     MOTIVO = "Desde el admin técnico de Django"

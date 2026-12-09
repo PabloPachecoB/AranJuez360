@@ -21,7 +21,7 @@ from django.db.models import Count
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from . import pase
+from . import horarios, pase
 from .errores import SorteoError
 from .models import Campania, EventoCampania, PaseWallet
 
@@ -151,6 +151,32 @@ def eliminar(pk, actor) -> None:
         campania.delete()
 
 
+def configurar_horarios(pk, datos, actor) -> Campania:
+    """Solo admin; guarda con el mismo bloqueo usado al aprobar y deja constancia del cambio."""
+    from usuarios.models import Usuario
+    if actor.rol != Usuario.Rol.ADMIN:
+        raise SorteoError("sin_permiso", "Solo administración puede configurar los horarios.", 403)
+    motivo = _motivo(datos.get("motivo"))
+    with transaction.atomic():
+        campania = _bloquear(pk)
+        corte = horarios.limite(campania)
+        if campania.estado != E.BORRADOR and (corte is None or horarios.ahora() >= corte):
+            raise SorteoError("revision_finalizada", "El plazo de revisión terminó y no se puede reabrir.", 409)
+        antes = _texto_horario(campania)
+        campania.horarios_validacion = datos["horarios_validacion"]
+        campania.hora_cierre_validacion = datos["hora_cierre_validacion"]
+        _validar(campania)
+        campania.save(update_fields=["horarios_validacion", "hora_cierre_validacion"])
+        _registrar(campania, T.EDITADA, actor,
+                   f"Horarios: {motivo[:100]} · {antes} → {_texto_horario(campania)}")
+    return campania
+
+
+def _texto_horario(campania):
+    franjas = ", ".join(f'{f["desde"]}-{f["hasta"]}' for f in campania.horarios_validacion) or "24 h"
+    return f"{franjas}; corte {campania.hora_cierre_validacion:%H:%M}"
+
+
 def lanzar(pk, actor) -> Campania:
     with transaction.atomic():
         campania = _bloquear(pk)
@@ -211,6 +237,9 @@ def extender(pk, actor, motivo, cierre=None, fecha_sorteo=None) -> Campania:
         campania = _bloquear(pk)
         if campania.estado not in EN_CURSO:
             raise SorteoError("no_en_curso", "Solo se extiende un sorteo activo o en pausa.", 409)
+        corte = horarios.limite(campania)
+        if corte is not None and horarios.ahora() >= corte:
+            raise SorteoError("revision_finalizada", "El plazo de revisión terminó y no se puede reabrir.", 409)
         nuevo_cierre = cierre or campania.cierre
         nueva_fecha = fecha_sorteo or campania.fecha_sorteo
         errores = {}
@@ -291,6 +320,10 @@ def datos_admin(campania) -> dict:
         "inicio": campania.inicio.isoformat() if campania.inicio else None,
         "cierre": campania.cierre.isoformat() if campania.cierre else None,
         "fecha_sorteo": campania.fecha_sorteo.isoformat() if campania.fecha_sorteo else None,
+        "horarios_validacion": campania.horarios_validacion,
+        "hora_cierre_validacion": campania.hora_cierre_validacion.strftime("%H:%M"),
+        "puede_configurar_horarios": campania.estado == E.BORRADOR or (
+            horarios.limite(campania) is not None and horarios.ahora() < horarios.limite(campania)),
         "lanzada_en": campania.lanzada_en.isoformat() if campania.lanzada_en else None,
         "lanzada_por": _persona(campania.lanzada_por) if campania.lanzada_en else None,
         "dias_para_cierre": dias,

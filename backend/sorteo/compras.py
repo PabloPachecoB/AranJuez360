@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from usuarios.models import Usuario
 
-from . import services, tickets
+from . import horarios, services, tickets
 from .campanias import hoy
 from .codigos import normalizar_codigo_tarjeta
 from .errores import SorteoError
@@ -80,7 +80,7 @@ def sorteo_que_acepta_compras(dia=None) -> Campania:
     if campania is None:
         pausada = Campania.objects.filter(estado=Campania.Estado.PAUSADA).exists()
         if pausada:
-            raise SorteoError("sorteo_en_pausa", "El sorteo está en pausa: por ahora las compras no suman puntos.", 409)
+            raise SorteoError("sorteo_en_pausa", "El sorteo está en pausa: por ahora las facturas no suman tickets.", 409)
         raise SorteoError("sin_sorteo", "No hay un sorteo en curso: esta compra no suma puntos.", 409)
     return _en_fechas(campania, dia)
 
@@ -157,7 +157,7 @@ def _registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
                 # Una campaña cerrada no recibe compras nuevas: solo se termina un envío registrado a tiempo.
                 # La pausa sí detiene también las revisiones; no se busca otro sorteo como alternativa.
                 if vigente is not None and vigente.estado == Campania.Estado.PAUSADA:
-                    raise SorteoError("sorteo_en_pausa", "El sorteo está en pausa: por ahora las compras no suman puntos.", 409)
+                    raise SorteoError("sorteo_en_pausa", "El sorteo está en pausa: por ahora las facturas no suman tickets.", 409)
                 if vigente is None or vigente.estado not in (Campania.Estado.ACTIVA, Campania.Estado.CERRADA):
                     raise SorteoError("sin_sorteo", "No hay un sorteo válido para esta factura.", 409)
                 validar_fecha_factura(fecha_factura, vigente)
@@ -165,6 +165,7 @@ def _registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
                 sorteo_que_acepta_compras(dia)  # lanza el error que corresponde (pausa o sin sorteo)
                 raise SorteoError("sin_sorteo", "No hay un sorteo en curso: esta compra no suma puntos.", 409)
             _en_fechas(vigente, dia)
+            horarios.validar_momento(vigente, exigir_fecha=envio is not None)
             if vigente.monto_minimo_compra and monto < vigente.monto_minimo_compra:
                 raise SorteoError(
                     "monto_menor_al_minimo",
