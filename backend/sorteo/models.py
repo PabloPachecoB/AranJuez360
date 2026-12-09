@@ -343,6 +343,7 @@ class EventoCampania(models.Model):
         CERRADA_AUTO = "CERRADA_AUTO", "Cerrada automáticamente al vencer"
         RANKING_CSV = "RANKING_CSV", "Ranking exportado a CSV"
         COMPRAS_CSV = "COMPRAS_CSV", "Compras exportadas a CSV"
+        REGLA_CAMBIADA = "REGLA_CAMBIADA", "Bs por ticket cambiados (con recálculo)"
 
     campania = models.ForeignKey(Campania, on_delete=models.CASCADE, related_name="eventos")
     tipo = models.CharField(max_length=15, choices=Tipo.choices)
@@ -415,6 +416,8 @@ class CompraSorteo(models.Model):
     codigo_tarjeta = models.CharField(max_length=12)
     # Número de factura o ticket en mayúsculas y sin espacios sobrantes: único dentro del local.
     comprobante = models.CharField(max_length=40)
+    # Fecha impresa en la factura (recepción la exige: solo valen las de la campaña). Vacía en compras de caja viejas.
+    fecha_factura = models.DateField(null=True, blank=True)
     monto = models.DecimalField(max_digits=10, decimal_places=2)
     foto = models.ImageField(
         upload_to=ruta_comprobante, storage=almacen_comprobantes, blank=True,
@@ -516,6 +519,7 @@ class FacturaEnviada(models.Model):
     campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="facturas_enviadas")
     nit_emisor = models.CharField(max_length=20)
     comprobante = models.CharField(max_length=40)
+    fecha_factura = models.DateField()
     monto = models.DecimalField(max_digits=10, decimal_places=2)
     foto = models.ImageField(
         upload_to=ruta_factura_enviada, storage=almacen_comprobantes,

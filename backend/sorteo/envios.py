@@ -7,8 +7,10 @@
 - Rechazar pide un motivo y se avisa al cliente por correo.
 """
 import logging
+from datetime import date
 
 from django.conf import settings
+from django.core.cache import caches
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -24,6 +26,7 @@ E = FacturaEnviada.Estado
 
 # Tope de facturas esperando revisión por cliente: suficiente para una tanda de compras, frena el abuso.
 MAXIMO_PENDIENTES = 15
+_AVISO_CLAVE = "sorteo-aviso-recepcion"
 
 
 def _ya_aprobada(nit: str, comprobante: str) -> bool:
@@ -35,7 +38,8 @@ def _ya_existe(nit: str, comprobante: str) -> SorteoError:
     return SorteoError("comprobante_repetido", f"La factura {comprobante} del NIT {nit} ya fue registrada.", 409)
 
 
-def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, monto, foto, clave) -> tuple[FacturaEnviada, bool]:
+def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, monto, foto, clave,
+           fecha_factura: date) -> tuple[FacturaEnviada, bool]:
     """El cliente sube una factura. Devuelve (envío, nuevo). Reintentar con la misma clave devuelve el mismo."""
     previo = FacturaEnviada.objects.filter(clave_idempotencia=clave, cuenta=cuenta).first()
     if previo is not None:
@@ -50,6 +54,7 @@ def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, mon
     if not foto:
         raise SorteoError("foto_requerida", "Sube una foto de la factura donde se lea completa.", 400)
     campania = compras.sorteo_que_acepta_compras()
+    compras.validar_fecha_factura(fecha_factura, campania)
     if campania.monto_minimo_compra and monto < campania.monto_minimo_compra:
         raise SorteoError("monto_menor_al_minimo",
                           f"Cada factura debe ser de al menos Bs {campania.monto_minimo_compra:.2f} para participar.", 400)
@@ -64,8 +69,9 @@ def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, mon
                                   "Ya tienes muchas facturas esperando revisión. Espera a que recepción las revise.", 429)
             envio = FacturaEnviada.objects.create(
                 cuenta=cuenta, campania=campania, nit_emisor=nit, comprobante=comprobante, monto=monto,
-                foto=foto, clave_idempotencia=clave,
+                fecha_factura=fecha_factura, foto=foto, clave_idempotencia=clave,
             )
+            transaction.on_commit(avisar_a_recepcion)
             services._auditar(cuenta, EventoAuditoria.Tipo.FACTURA_ENVIADA,
                               detalle=f"{nit} · {comprobante} · Bs {monto}")
     except IntegrityError:
@@ -93,7 +99,8 @@ def _bloquear_pendiente(pk: int) -> FacturaEnviada:
     return envio
 
 
-def aprobar(usuario: Usuario, pk: int, *, nit_emisor: str = "", comprobante: str = "", monto=None) -> FacturaEnviada:
+def aprobar(usuario: Usuario, pk: int, *, nit_emisor: str = "", comprobante: str = "", monto=None,
+            fecha_factura: date | None = None) -> FacturaEnviada:
     """Recepción aprueba (puede corregir NIT, número y monto mirando la foto). Crea la compra y sus tickets."""
     with transaction.atomic():
         envio = _bloquear_pendiente(pk)
@@ -104,15 +111,17 @@ def aprobar(usuario: Usuario, pk: int, *, nit_emisor: str = "", comprobante: str
         nit = compras.normalizar_nit(nit_emisor) or envio.nit_emisor
         numero = compras.normalizar_comprobante(comprobante) or envio.comprobante
         importe = compras._monto(monto) if monto not in (None, "") else envio.monto
+        fecha = fecha_factura or envio.fecha_factura
         codigo = services.asegurar_codigo(envio.cuenta).codigo
         compra, _ = compras.registrar(
             usuario, codigo=codigo, comprobante=numero, monto=importe, clave=envio.clave_idempotencia,
             foto=envio.foto.name, nit_emisor=nit, dia=timezone.localtime(envio.enviada_en).date(),
+            fecha_factura=fecha,
         )
-        envio.nit_emisor, envio.comprobante, envio.monto = nit, numero, importe
+        envio.nit_emisor, envio.comprobante, envio.monto, envio.fecha_factura = nit, numero, importe, fecha
         envio.estado, envio.compra = E.APROBADA, compra
         envio.revisada_por, envio.revisada_en = usuario, timezone.now()
-        envio.save(update_fields=["nit_emisor", "comprobante", "monto", "estado", "compra",
+        envio.save(update_fields=["nit_emisor", "comprobante", "monto", "fecha_factura", "estado", "compra",
                                   "revisada_por", "revisada_en"])
     envio.tickets_nuevos = getattr(compra, "tickets_nuevos", [])
     return envio
@@ -168,6 +177,7 @@ def datos_cliente(envio: FacturaEnviada) -> dict:
         "nit_emisor": envio.nit_emisor,
         "comprobante": envio.comprobante,
         "monto": f"{envio.monto:.2f}",
+        "fecha_factura": envio.fecha_factura.isoformat(),
         "estado": envio.estado,
         "motivo_rechazo": envio.motivo_rechazo,
         "enviada_en": envio.enviada_en.isoformat(),
@@ -184,12 +194,56 @@ def datos_bandeja(envio: FacturaEnviada) -> dict:
     }
 
 
+def _borrar_foto_al_confirmar(nombre: str) -> None:
+    if nombre:
+        transaction.on_commit(lambda: FacturaEnviada._meta.get_field("foto").storage.delete(nombre))
+
+
+def retirar(cuenta: CuentaFidelizacion, pk: int) -> None:
+    """El cliente retira una factura que todavía nadie revisó (la subió mal): se borra con su foto.
+
+    Idea del PR #68 (Alan). Una aprobada o rechazada no se retira; la de otra tarjeta, 404 (no revela que existe).
+    """
+    with transaction.atomic():
+        envio = FacturaEnviada.objects.select_for_update().filter(pk=pk, cuenta=cuenta).first()
+        if envio is None:
+            raise SorteoError("envio_no_existe", "No se encontró esa factura.", 404)
+        if envio.estado != E.PENDIENTE:
+            raise SorteoError("estado_invalido", "Esa factura ya fue revisada: no se puede retirar.", 409)
+        nombre = envio.foto.name
+        envio.delete()
+        _borrar_foto_al_confirmar(nombre)
+
+
+def avisar_a_recepcion() -> None:
+    """Correo corto a recepción: «hay facturas por revisar». Uno cada `SORTEO_AVISO_RECEPCION_MINUTOS` como mucho.
+
+    Sin fotos, nombres ni montos (los datos se ven en el panel, con permiso). Si el correo falla, la factura igual
+    queda en la bandeja. Basado en el aviso del PR #68 (Alan).
+    """
+    destinos = settings.SORTEO_CORREO_RECEPCION
+    if not destinos:
+        return
+    if not caches["sorteo_throttle"].add(_AVISO_CLAVE, 1, timeout=max(settings.SORTEO_AVISO_RECEPCION_MINUTOS, 1) * 60):
+        return
+    pendientes = FacturaEnviada.objects.filter(estado=E.PENDIENTE).count()
+    try:
+        send_mail(
+            subject="Sorteo Paseo: hay facturas por revisar en recepción",
+            message=(f"Hay {pendientes} factura(s) que los clientes subieron desde su celular esperando revisión.\n\n"
+                     f"Revísalas en el panel, pestaña «Subidas por clientes»: {settings.WEB_PANEL_URL}\n"),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=list(destinos),
+        )
+    except Exception as exc:  # el correo nunca rompe el envío del cliente
+        logger.warning("No se pudo avisar a recepción por correo (%s).", type(exc).__name__)
+
+
 def descartar_pendientes(cuenta: CuentaFidelizacion) -> int:
     """Al dar de baja la tarjeta: las facturas que nadie revisó se borran con su foto (traen datos de la persona)."""
     pendientes = list(FacturaEnviada.objects.filter(cuenta=cuenta, estado=E.PENDIENTE))
     for envio in pendientes:
         nombre = envio.foto.name
         envio.delete()
-        if nombre:
-            transaction.on_commit(lambda n=nombre: FacturaEnviada._meta.get_field("foto").storage.delete(n))
+        _borrar_foto_al_confirmar(nombre)
     return len(pendientes)

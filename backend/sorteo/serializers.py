@@ -130,6 +130,9 @@ class CompraSerializer(serializers.Serializer):
     clave = serializers.UUIDField(error_messages={"invalid": "Clave de la compra no válida."})
     # NIT de quien emitió la factura (recepción lo toma del QR de Impuestos). Opcional para la caja de un local.
     nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    # Fecha impresa en la factura: recepción la exige (solo valen las de la campaña).
+    fecha_factura = serializers.DateField(required=False, allow_null=True, default=None,
+                                          error_messages={"invalid": "Fecha de la factura no válida."})
     # Foto del ticket: JPG o PNG, con los mismos topes de tamaño que toda imagen subida.
     foto = serializers.ImageField(
         required=False, allow_null=True,
@@ -146,6 +149,8 @@ class FacturaEnviadaSerializer(serializers.Serializer):
     comprobante = serializers.CharField(max_length=40, error_messages={
         "blank": "Escribe el número de la factura.", "max_length": "El número es demasiado largo."})
     monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto total de la factura."})
+    fecha_factura = serializers.DateField(error_messages={
+        "required": "Escribe la fecha de la factura.", "invalid": "Fecha de la factura no válida."})
     clave = serializers.UUIDField(error_messages={"invalid": "Clave no válida."})
     foto = serializers.ImageField(
         validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message="La foto debe ser JPG o PNG."),
@@ -160,6 +165,7 @@ class AprobarEnvioSerializer(serializers.Serializer):
     nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     comprobante = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
     monto = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
+    fecha_factura = serializers.DateField(required=False, allow_null=True, default=None)
 
 
 class RechazarEnvioSerializer(serializers.Serializer):

@@ -304,5 +304,12 @@ SORTEO_ENVIOS_DIA_POR_IP = env.int("SORTEO_ENVIOS_DIA_POR_IP", default=5)
 SORTEO_IP_HEADER = env("SORTEO_IP_HEADER", default="").strip()
 # Enlace público a los términos y condiciones. Solo https; vacío: el registro no muestra enlace.
 SORTEO_TERMINOS_URL = env("SORTEO_TERMINOS_URL", default="").strip()
+# Campaña con canje en recepción (idea del PR #66 y #68, Alan): las cajas de los locales ya no registran
+# compras del sorteo, salvo SORTEO_REGISTRO_EN_CAJA=True. Siguen viendo su historial.
+SORTEO_REGISTRO_EN_CAJA = env.bool("SORTEO_REGISTRO_EN_CAJA", default=False)
+# Aviso a recepción cuando un cliente sube una factura (lista separada por comas; vacío = solo la bandeja).
+# Sin fotos, nombres ni montos; uno cada SORTEO_AVISO_RECEPCION_MINUTOS como mucho.
+SORTEO_CORREO_RECEPCION = [c.strip() for c in env("SORTEO_CORREO_RECEPCION", default="").split(",") if c.strip()]
+SORTEO_AVISO_RECEPCION_MINUTOS = env.int("SORTEO_AVISO_RECEPCION_MINUTOS", default=10)
 if SORTEO_TERMINOS_URL and not SORTEO_TERMINOS_URL.startswith("https://"):
     SORTEO_TERMINOS_URL = ""

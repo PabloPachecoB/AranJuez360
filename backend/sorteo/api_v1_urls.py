@@ -28,6 +28,7 @@ urlpatterns = [
     path("negocio/compras/", views.ComprasNegocioView.as_view(), name="sorteo-negocio-compras"),
     path("recepcion/compras/", views.ComprasRecepcionView.as_view(), name="sorteo-recepcion-compras"),
     path("mi-tarjeta/facturas/", views.MisFacturasView.as_view(), name="sorteo-mis-facturas"),
+    path("mi-tarjeta/facturas/<int:pk>/", views.RetirarFacturaView.as_view(), name="sorteo-retirar-factura"),
     path("recepcion/bandeja/", views.BandejaRecepcionView.as_view(), name="sorteo-recepcion-bandeja"),
     path("recepcion/bandeja/<int:pk>/aprobar/", views.AprobarEnvioView.as_view(), name="sorteo-envio-aprobar"),
     path("recepcion/bandeja/<int:pk>/rechazar/", views.RechazarEnvioView.as_view(), name="sorteo-envio-rechazar"),

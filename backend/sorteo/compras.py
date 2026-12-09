@@ -8,6 +8,7 @@ Reglas (docs/TAREAS_AGENTES.md, T1):
 - Un local solo ve y devuelve sus compras; el admin del Paseo puede devolver cualquiera.
 - El pase de Wallet se actualiza fuera de la petición (lo marca PENDIENTE; lo publica `sincronizar_pases`).
 """
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
@@ -54,6 +55,24 @@ def _monto(valor) -> Decimal:
     return monto
 
 
+def validar_fecha_factura(fecha: date | None, campania: Campania) -> None:
+    """La factura tiene que ser de la campaña (entre su inicio y su cierre) y nunca de un día futuro.
+
+    Idea y textos del PR #66 (Alan): las facturas desde el inicio de la campaña valen aunque las traigan después.
+    """
+    if fecha is None:
+        raise SorteoError("fecha_requerida", "Escribe la fecha de la factura.", 400)
+    if fecha > hoy():
+        raise SorteoError("fecha_invalida", "La fecha de la factura no puede ser futura.", 400)
+    if (campania.inicio and fecha < campania.inicio) or (campania.cierre and fecha > campania.cierre):
+        periodo = " del %s al %s" % (
+            campania.inicio.strftime("%d/%m/%Y") if campania.inicio else "inicio",
+            campania.cierre.strftime("%d/%m/%Y") if campania.cierre else "cierre",
+        )
+        raise SorteoError("factura_fuera_de_campania",
+                          f"La factura es del {fecha.strftime('%d/%m/%Y')}: solo valen las de la campaña{periodo}.", 400)
+
+
 def sorteo_que_acepta_compras(dia=None) -> Campania:
     """El sorteo en curso, si hoy acepta compras. Si no, un error que la caja puede mostrar tal cual."""
     campania = services.campania_activa()
@@ -86,7 +105,7 @@ def _previa(clave) -> CompraSorteo | None:
 
 
 def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
-              foto=None, nit_emisor: str = "", dia=None) -> tuple[CompraSorteo, bool]:
+              foto=None, nit_emisor: str = "", dia=None, fecha_factura: date | None = None) -> tuple[CompraSorteo, bool]:
     """Registra y aprueba la compra. Devuelve (compra, nueva). Reintentar con la misma clave devuelve la misma.
 
     En recepción (VALIDADOR) la factura se identifica por NIT del emisor + número, en todo el Paseo.
@@ -105,6 +124,8 @@ def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
     monto = _monto(monto)
     cuenta = services.resolver_codigo(codigo)
     campania = sorteo_que_acepta_compras(dia)
+    if recepcion or fecha_factura is not None:
+        validar_fecha_factura(fecha_factura, campania)
 
     try:
         with transaction.atomic():
@@ -129,7 +150,8 @@ def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
                 cuenta=cuenta, campania=vigente, empresa_id=None if recepcion else usuario.empresa_id,
                 nit_emisor=nit_emisor,
                 codigo_tarjeta=normalizar_codigo_tarjeta(codigo) or "",
-                comprobante=comprobante, monto=monto, clave_idempotencia=clave, aprobada_por=usuario,
+                comprobante=comprobante, monto=monto, fecha_factura=fecha_factura,
+                clave_idempotencia=clave, aprobada_por=usuario,
                 foto=foto or "",
             )
             origen = "Recepción" if recepcion else f"Empresa {usuario.empresa_id}"
@@ -208,6 +230,7 @@ def datos(compra: CompraSorteo) -> dict:
         "nombre": compra.cuenta.nombre_reducido,
         "comprobante": compra.comprobante,
         "nit_emisor": compra.nit_emisor,
+        "fecha_factura": compra.fecha_factura.isoformat() if compra.fecha_factura else None,
         "monto": str(compra.monto),
         "fecha": compra.aprobada_en.isoformat(),
         "estado": compra.estado,

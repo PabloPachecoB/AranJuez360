@@ -95,6 +95,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
 
   const [comprobante, setComprobante] = useState("");
   const [nit, setNit] = useState("");
+  const [fechaFactura, setFechaFactura] = useState("");
   const [leyendoFactura, setLeyendoFactura] = useState(false);
   const [avisoFactura, setAvisoFactura] = useState<{ texto: string; error: boolean } | null>(null);
   const [monto, setMonto] = useState("");
@@ -162,6 +163,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
       setNit(datos.nit);
       setComprobante(datos.numero);
       if (datos.monto) setMonto((m) => m || datos.monto!.replace(".", ","));
+      if (datos.fecha) setFechaFactura(datos.fecha);
       setLeyendoFactura(false);
       setAvisoFactura({
         texto: datos.monto ? "Factura leída. Revisa que el monto coincida." : "Factura leída. Escribe el monto total de la factura.",
@@ -215,6 +217,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
   function limpiarFactura() {
     setComprobante("");
     setNit("");
+    setFechaFactura("");
     setMonto("");
     setFoto(null);
     setFotoUrl(null);
@@ -237,6 +240,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
     setCliente(null);
     setCodigoManual("");
     setNit("");
+    setFechaFactura("");
     setLeyendoFactura(false);
     setAvisoFactura(null);
     setComprobante("");
@@ -271,7 +275,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
   const comprobanteValido = comprobante.trim().length > 0;
   const nitValido = nit.replace(/\D/g, "").length >= 5;
   const formularioListo =
-    comprobanteValido && montoAnalizado.valor !== null && (recepcion ? nitValido : foto !== null);
+    comprobanteValido && montoAnalizado.valor !== null && (recepcion ? nitValido && !!fechaFactura : foto !== null);
 
   async function confirmarAprobacion() {
     if (enCurso.current || !cliente || montoAnalizado.valor === null) return;
@@ -287,6 +291,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
         clave: claveCompra.current,
         foto,
         nitEmisor: recepcion ? nit.replace(/\D/g, "") : undefined,
+        fechaFactura: recepcion ? fechaFactura : undefined,
       }, modo);
       setResultado(compra);
       setPaso("resultado");
@@ -568,6 +573,19 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
               onChange={(e) => setComprobante(e.target.value)}
             />
           </label>
+          {recepcion && (
+            <label className={labelClase}>
+              Fecha de la factura
+              <input
+                type="date"
+                required
+                max={new Date().toLocaleDateString("en-CA")}
+                className={inputClase}
+                value={fechaFactura}
+                onChange={(e) => setFechaFactura(e.target.value)}
+              />
+            </label>
+          )}
           <label className={labelClase}>
             Monto de la compra (Bs)
             <input
@@ -640,6 +658,14 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
               <div className="flex justify-between gap-space-sm">
                 <span className="font-body-md text-body-md text-on-surface-variant">NIT emisor</span>
                 <span className="font-body-md text-body-md text-on-surface font-semibold">{nit}</span>
+              </div>
+            )}
+            {recepcion && (
+              <div className="flex justify-between gap-space-sm">
+                <span className="font-body-md text-body-md text-on-surface-variant">Fecha</span>
+                <span className="font-body-md text-body-md text-on-surface font-semibold">
+                  {fechaFactura.split("-").reverse().join("/")}
+                </span>
               </div>
             )}
             <div className="flex justify-between gap-space-sm">

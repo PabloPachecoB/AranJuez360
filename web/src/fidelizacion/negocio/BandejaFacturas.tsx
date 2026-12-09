@@ -29,6 +29,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
   const [nit, setNit] = useState(factura.nit_emisor);
   const [numero, setNumero] = useState(factura.comprobante);
   const [monto, setMonto] = useState(factura.monto.replace(".", ","));
+  const [fecha, setFecha] = useState(factura.fecha_factura);
   const [rechazando, setRechazando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -54,7 +55,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
     setGuardando(true);
     setError(null);
     try {
-      const r = await aprobarFacturaEnviada(factura.id, { nit_emisor: nit, comprobante: numero, monto });
+      const r = await aprobarFacturaEnviada(factura.id, { nit_emisor: nit, comprobante: numero, monto, fecha_factura: fecha });
       alTerminar(
         r.tickets_nuevos.length
           ? `Aprobada. ${factura.cliente} recibió: ${r.tickets_nuevos.join(", ")}.`
@@ -110,6 +111,10 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
         <input className={inputClase} value={numero} onChange={(e) => setNumero(e.target.value)} />
       </label>
       <label className={labelClase}>
+        Fecha de la factura
+        <input className={inputClase} type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+      </label>
+      <label className={labelClase}>
         Monto total (Bs)
         <input className={inputClase} inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} />
       </label>
@@ -120,7 +125,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
           <button type="button" onClick={() => setRechazando(true)} disabled={guardando} className={botonSecundario}>
             No aceptar
           </button>
-          <button type="button" onClick={aprobar} disabled={guardando || nit.length < 5 || !numero.trim() || !monto.trim()} className={`${botonPrimario} flex-1`}>
+          <button type="button" onClick={aprobar} disabled={guardando || nit.length < 5 || !numero.trim() || !monto.trim() || !fecha} className={`${botonPrimario} flex-1`}>
             {guardando ? "Aprobando…" : "Aprobar factura"}
           </button>
         </div>

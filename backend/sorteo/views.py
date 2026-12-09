@@ -235,6 +235,10 @@ class ComprasNegocioView(_ConLimite):
         return Response({"results": [compras.datos(c) for c in lista]})
 
     def post(self, request):
+        if not settings.SORTEO_REGISTRO_EN_CAJA and request.user.rol != Usuario.Rol.ADMIN:
+            raise SorteoError("canje_en_recepcion",
+                              "Las facturas del sorteo ahora se canjean en recepción del Paseo. "
+                              "Indica al cliente que pase por recepción.", 403)
         entrada = CompraSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         compra, nueva = compras.registrar(request.user, **entrada.validated_data)
@@ -294,6 +298,17 @@ class MisFacturasView(_ConLimite):
         envio, nuevo = envios.enviar(request.user.cuenta, **entrada.validated_data)
         return Response({**envios.datos_cliente(envio), "ya_enviada": not nuevo},
                         status=status.HTTP_201_CREATED if nuevo else status.HTTP_200_OK)
+
+
+class RetirarFacturaView(_SinCache):
+    """El titular retira una factura suya que todavía nadie revisó."""
+
+    authentication_classes = [SesionTarjeta]
+    permission_classes = [EsTitular]
+
+    def delete(self, request, pk):
+        envios.retirar(request.user.cuenta, pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class BandejaRecepcionView(_SinCache):

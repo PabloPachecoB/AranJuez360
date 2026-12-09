@@ -1,7 +1,7 @@
 // El cliente sube sus facturas desde la tarjeta (llega con el QR del tótem). Recepción las revisa con la foto:
 // hasta entonces no suman. Si la foto trae el QR de Impuestos, el NIT y el número se llenan solos.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { misFacturas, subirFactura, SorteoApiError, type FacturaEnviada } from "../api";
+import { misFacturas, retirarFactura, subirFactura, SorteoApiError, type FacturaEnviada } from "../api";
 import { leerQrDeFoto } from "../negocio/facturaQr";
 import { prepararFotoTicket, TIPOS_FOTO } from "../negocio/fotoTicket";
 import { formatearBs } from "../formato";
@@ -26,6 +26,7 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
   const [nit, setNit] = useState("");
   const [numero, setNumero] = useState("");
   const [monto, setMonto] = useState("");
+  const [fecha, setFecha] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preparando, setPreparando] = useState(false);
@@ -65,6 +66,7 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
         setNit(qr.nit);
         setNumero(qr.numero);
         if (qr.monto) setMonto(qr.monto.replace(".", ","));
+        if (qr.fecha) setFecha(qr.fecha);
         setAviso(qr.monto ? "Leímos la factura. Revisa que los datos coincidan." : "Leímos el QR de la factura. Escribe el monto total.");
       } else {
         setAviso("No encontramos el QR en la foto: escribe los datos mirando la factura.");
@@ -83,12 +85,13 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
     setError(null);
     setEnviando(true);
     try {
-      await subirFactura({ nit, numero, monto, foto, clave: clave.current });
+      await subirFactura({ nit, numero, monto, fecha, foto, clave: clave.current });
       setFoto(null);
       setFotoUrl(null);
       setNit("");
       setNumero("");
       setMonto("");
+      setFecha("");
       clave.current = nuevaClave();
       setAviso("¡Listo! Recepción la revisará. Te llega un correo con tus tickets cuando la aprueben.");
       cargar();
@@ -149,12 +152,17 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
               onChange={(e) => setNumero(e.target.value)} />
           </label>
           <label className={etiqueta}>
+            Fecha de la factura
+            <input className={campo} type="date" max={new Date().toLocaleDateString("en-CA")} value={fecha}
+              onChange={(e) => setFecha(e.target.value)} />
+          </label>
+          <label className={etiqueta}>
             Monto total (Bs)
             <input className={campo} inputMode="decimal" autoComplete="off" placeholder="Ej.: 150,50" value={monto}
               onChange={(e) => setMonto(e.target.value)} />
           </label>
           {error && <Alerta>{error}</Alerta>}
-          <button type="submit" disabled={enviando || preparando || !foto || nit.length < 5 || !numero.trim() || !monto.trim()} className={botonClase}>
+          <button type="submit" disabled={enviando || preparando || !foto || nit.length < 5 || !numero.trim() || !monto.trim() || !fecha} className={botonClase}>
             {enviando ? "Enviando…" : "Enviar factura"}
           </button>
         </form>
@@ -172,6 +180,19 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
                   {ESTADO[f.estado].texto}
                 </span>
               </div>
+              {f.estado === "PENDIENTE" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    retirarFactura(f.id)
+                      .then(cargar)
+                      .catch((err) => setError(err instanceof SorteoApiError ? err.message : "No se pudo retirar."));
+                  }}
+                  className="self-start font-label-md text-label-md text-primary underline"
+                >
+                  Retirar (la subí mal)
+                </button>
+              )}
               {f.estado === "RECHAZADA" && f.motivo_rechazo && (
                 <span className="font-body-sm text-body-sm text-on-surface-variant">Motivo: {f.motivo_rechazo}</span>
               )}

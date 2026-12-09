@@ -25,10 +25,10 @@ def deseados(total: Decimal, bs_por_ticket: Decimal) -> int:
     return int((Decimal(total) / Decimal(bs_por_ticket)).to_integral_value(rounding=ROUND_FLOOR))
 
 
-def sincronizar(cuenta: CuentaFidelizacion, campania: Campania) -> list[TicketSorteo]:
+def sincronizar(cuenta: CuentaFidelizacion, campania: Campania, *, avisar: bool = True) -> list[TicketSorteo]:
     """Deja la cuenta con tantos tickets válidos como le corresponden. Devuelve los tickets nuevos.
 
-    Requiere transacción abierta y la campaña bloqueada por quien llama.
+    Requiere transacción abierta y la campaña bloqueada por quien llama. `avisar=False`: sin correo al cliente.
     """
     from . import services
 
@@ -54,7 +54,8 @@ def sincronizar(cuenta: CuentaFidelizacion, campania: Campania) -> list[TicketSo
     )
     for t in nuevos:
         t.campania = campania
-    transaction.on_commit(lambda: enviar_correo(cuenta, campania, [t.codigo for t in nuevos]))
+    if avisar:
+        transaction.on_commit(lambda: enviar_correo(cuenta, campania, [t.codigo for t in nuevos]))
     return nuevos
 
 

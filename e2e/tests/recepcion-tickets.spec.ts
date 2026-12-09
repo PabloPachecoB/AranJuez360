@@ -7,6 +7,7 @@ import { asegurarSorteo, crearTarjeta } from '../utilidades/sorteo';
 async function llenarFactura(page: Page, nit: string, numero: string, monto: string) {
   await page.getByLabel('NIT de quien emitió la factura').fill(nit);
   await page.getByLabel('Número de factura').fill(numero);
+  await page.getByLabel('Fecha de la factura').fill(new Date().toLocaleDateString('en-CA'));
   await page.getByLabel('Monto de la compra (Bs)').fill(monto);
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Confirmar aprobación' }).click();

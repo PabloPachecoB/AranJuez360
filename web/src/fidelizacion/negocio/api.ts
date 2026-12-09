@@ -57,6 +57,8 @@ function aCompra(c: CompraApi): CompraRegistrada {
 function errorDeCaja(err: unknown): Error {
   if (!(err instanceof ApiError)) return new ErrorRed("Sin conexión. Revisa tu internet e inténtalo de nuevo.");
   if (err.status === 401) return new Error("Tu sesión venció. Vuelve a iniciar sesión.");
+  // La caja de un local ya no canjea: el servidor explica que es en recepción.
+  if (err.status === 403 && err.fields.codigo === "canje_en_recepcion") return new Error(err.message);
   if (err.status === 403) return new Error("Tu usuario no puede registrar compras del sorteo. Revisa que tu cuenta esté activa.");
   if (err.status === 429) return new Error("Demasiadas operaciones seguidas. Espera un minuto e inténtalo de nuevo.");
   if (err.status >= 500) return new ErrorRed("No disponible por ahora. Prueba en unos minutos.");
@@ -87,6 +89,7 @@ export async function registrarCompra(datos: {
   clave: string;
   foto: File | null;
   nitEmisor?: string;
+  fechaFactura?: string;
 }, modo: ModoEscaner = "caja"): Promise<CompraRegistrada> {
   const form = new FormData();
   form.append("codigo", datos.codigo);
@@ -94,6 +97,7 @@ export async function registrarCompra(datos: {
   form.append("monto", datos.monto);
   form.append("clave", datos.clave);
   if (datos.nitEmisor) form.append("nit_emisor", datos.nitEmisor);
+  if (datos.fechaFactura) form.append("fecha_factura", datos.fechaFactura);
   if (datos.foto) form.append("foto", datos.foto);
   try {
     return aCompra(await apiForm<CompraApi>(RUTA_COMPRAS[modo], form, "POST"));
@@ -128,6 +132,7 @@ export interface FacturaPorRevisar {
   nit_emisor: string;
   comprobante: string;
   monto: string;
+  fecha_factura: string;
   estado: "PENDIENTE" | "APROBADA" | "RECHAZADA";
   motivo_rechazo: string;
   enviada_en: string;
@@ -154,7 +159,7 @@ export async function fotoFacturaEnviada(id: number): Promise<Blob> {
 
 export async function aprobarFacturaEnviada(
   id: number,
-  correccion: { nit_emisor: string; comprobante: string; monto: string },
+  correccion: { nit_emisor: string; comprobante: string; monto: string; fecha_factura: string },
 ): Promise<FacturaPorRevisar> {
   try {
     return await api(`/sorteo/recepcion/bandeja/${id}/aprobar/`, {

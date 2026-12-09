@@ -35,9 +35,10 @@ class TicketsRecepcionTests(SorteoBase):
         self.client.force_authenticate(self.validador)
         mail.outbox.clear()
 
-    def validar(self, numero="1001", monto="150", nit="1020304025", clave=None):
+    def validar(self, numero="1001", monto="150", nit="1020304025", clave=None, fecha=None):
         return self.post(self.RUTA, {"codigo": self.tarjeta["codigo"], "comprobante": numero, "monto": monto,
-                                     "nit_emisor": nit, "clave": str(clave or uuid.uuid4())})
+                                     "nit_emisor": nit, "clave": str(clave or uuid.uuid4()),
+                                     "fecha_factura": (fecha or HOY).isoformat()})
 
     def test_cada_300_un_ticket_numerado_y_el_sobrante_se_acumula(self):
         r = self.validar("1", "150")
@@ -77,8 +78,9 @@ class TicketsRecepcionTests(SorteoBase):
         cafe = Empresa.objects.create(nombre="Café X", email_contacto="cafe@x.bo")
         caja = Usuario.objects.create_user("caja@x.bo", password="x", rol=Usuario.Rol.CAJERO, empresa=cafe)
         self.client.force_authenticate(caja)
-        r = self.post("negocio/compras/", {"codigo": self.tarjeta["codigo"], "comprobante": "1001", "monto": "300",
-                                           "nit_emisor": "1020304025", "clave": str(uuid.uuid4())})
+        with self.settings(SORTEO_REGISTRO_EN_CAJA=True):
+            r = self.post("negocio/compras/", {"codigo": self.tarjeta["codigo"], "comprobante": "1001",
+                                               "monto": "300", "nit_emisor": "1020304025", "clave": str(uuid.uuid4())})
         self.assertEqual(r.status_code, 409)
         # Mismo número de otro NIT sí es otra factura.
         self.client.force_authenticate(self.validador)
@@ -115,6 +117,58 @@ class TicketsRecepcionTests(SorteoBase):
             self.client.force_authenticate(persona)
             self.assertEqual(self.validar().status_code, 403, persona.rol)
 
+    def test_fecha_de_la_factura_dentro_de_la_campania(self):
+        r = self.validar("1", "300", fecha=HOY - timedelta(days=5))  # antes del inicio
+        self.assertEqual((r.status_code, r.data["codigo"]), (400, "factura_fuera_de_campania"))
+        r = self.validar("1", "300", fecha=HOY + timedelta(days=1))
+        self.assertEqual((r.status_code, r.data["codigo"]), (400, "fecha_invalida"))
+        r = self.post(self.RUTA, {"codigo": self.tarjeta["codigo"], "comprobante": "1", "monto": "300",
+                                  "nit_emisor": "1020304025", "clave": str(uuid.uuid4())})
+        self.assertEqual((r.status_code, r.data["codigo"]), (400, "fecha_requerida"))
+        r = self.validar("1", "300", fecha=HOY - timedelta(days=4))  # el día del inicio vale
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["fecha_factura"], (HOY - timedelta(days=4)).isoformat())
+
+    def test_la_caja_de_un_local_ya_no_registra_salvo_que_se_active(self):
+        cafe = Empresa.objects.create(nombre="Café X", email_contacto="cafe@x.bo")
+        caja = Usuario.objects.create_user("caja@x.bo", password="x", rol=Usuario.Rol.CAJERO, empresa=cafe)
+        self.client.force_authenticate(caja)
+        datos = {"codigo": self.tarjeta["codigo"], "comprobante": "C1", "monto": "300", "clave": str(uuid.uuid4())}
+        r = self.post("negocio/compras/", datos)
+        self.assertEqual((r.status_code, r.data["codigo"]), (403, "canje_en_recepcion"))
+        self.assertEqual(self.get("negocio/compras/").status_code, 200)  # su historial lo sigue viendo
+        with self.settings(SORTEO_REGISTRO_EN_CAJA=True):
+            self.assertEqual(self.post("negocio/compras/", datos).status_code, 201)
+
+    def test_comando_cambia_bs_por_ticket_y_recalcula_los_tickets(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from sorteo.models import EventoCampania
+
+        self.validar("1", "730")  # con 300: 2 tickets
+        self.assertEqual(TicketSorteo.objects.filter(estado="VALIDO").count(), 2)
+        salida = StringIO()
+        call_command("cambiar_bs_por_ticket", "200", motivo="Prueba del cambio", stdout=salida)
+        self.assertIn("No se cambió nada", salida.getvalue())
+        self.campania.refresh_from_db()
+        self.assertEqual(self.campania.bs_por_punto, 300)
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("cambiar_bs_por_ticket", "200", "--minimo", "60", motivo="Prueba del cambio",
+                         confirmar=True, stdout=StringIO())
+        self.campania.refresh_from_db()
+        self.assertEqual((self.campania.bs_por_punto, self.campania.monto_minimo_compra), (200, 60))
+        self.assertEqual(TicketSorteo.objects.filter(estado="VALIDO").count(), 3)  # 730 / 200
+        self.assertTrue(EventoCampania.objects.filter(tipo="REGLA_CAMBIADA").exists())
+        call_command("cambiar_bs_por_ticket", "300", motivo="Volver a 300", confirmar=True, stdout=StringIO())
+        validos = TicketSorteo.objects.filter(estado="VALIDO").order_by("numero")
+        self.assertEqual([t.numero for t in validos], [1, 2])  # el 3 queda anulado y no se reusa
+        from django.core.management.base import CommandError
+        with self.assertRaises(CommandError):  # ya hay tickets con la letra N
+            call_command("cambiar_bs_por_ticket", "300", "--prefijo", "X", motivo="Cambio letra", confirmar=True,
+                         stdout=StringIO())
+
     def test_un_local_no_ve_ni_anula_facturas_de_recepcion(self):
         compra_id = self.validar("1", "300").data["id"]
         cafe = Empresa.objects.create(nombre="Café X", email_contacto="cafe@x.bo")
@@ -124,8 +178,9 @@ class TicketsRecepcionTests(SorteoBase):
         r = self.post(f"compras/{compra_id}/devolver/", {"motivo": "No es mía pero lo intento"})
         self.assertEqual(r.status_code, 404)
         # Y recepción no ve las compras de los locales.
-        self.post("negocio/compras/", {"codigo": self.tarjeta["codigo"], "comprobante": "X1", "monto": "100",
-                                       "clave": str(uuid.uuid4())})
+        with self.settings(SORTEO_REGISTRO_EN_CAJA=True):
+            self.post("negocio/compras/", {"codigo": self.tarjeta["codigo"], "comprobante": "X1", "monto": "100",
+                                           "clave": str(uuid.uuid4())})
         self.client.force_authenticate(self.validador)
         self.assertEqual([c["comprobante"] for c in self.get(self.RUTA).data["results"]], ["1"])
 
@@ -146,7 +201,7 @@ class TicketsConcurrenciaTests(TransactionTestCase):
         def aprobar(codigo, i):
             try:
                 compras.registrar(validador, codigo=codigo, comprobante=f"F{i}", monto="300",
-                                  clave=uuid.uuid4(), nit_emisor="1020304025")
+                                  clave=uuid.uuid4(), nit_emisor="1020304025", fecha_factura=HOY)
             except Exception as exc:  # noqa: BLE001
                 errores.append(exc)
             finally:

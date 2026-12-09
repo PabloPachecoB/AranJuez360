@@ -46,7 +46,8 @@ class EnviosTests(SorteoBase):
 
     # --- ayudas ---
     def subir(self, numero="1001", monto="350", nit="1020304025", clave=None, sesion=None, foto=True):
-        datos = {"nit_emisor": nit, "comprobante": numero, "monto": monto, "clave": str(clave or uuid.uuid4())}
+        datos = {"nit_emisor": nit, "comprobante": numero, "monto": monto, "clave": str(clave or uuid.uuid4()),
+                 "fecha_factura": HOY.isoformat()}
         if foto:
             datos["foto"] = _png()
         return self.client.post(f"{self.URL}mi-tarjeta/facturas/", datos, format="multipart",
@@ -87,7 +88,8 @@ class EnviosTests(SorteoBase):
         codigo = self.client.get(f"{self.URL}mi-tarjeta/", **self.auth(self.sesion)).data["codigo"]
         self.como(self.validador)
         self.post("recepcion/compras/", {"codigo": codigo, "comprobante": "55", "monto": "100",
-                                         "nit_emisor": "1020304025", "clave": str(uuid.uuid4())})
+                                         "nit_emisor": "1020304025", "clave": str(uuid.uuid4()),
+                                         "fecha_factura": HOY.isoformat()})
         self.como(None)
         r = self.subir("55")
         self.assertEqual((r.status_code, r.data["codigo"]), (409, "comprobante_repetido"))
@@ -161,7 +163,9 @@ class EnviosTests(SorteoBase):
     def test_subida_a_tiempo_se_aprueba_aunque_la_campania_ya_haya_cerrado(self):
         envio_id = self.subir("1001", "300").data["id"]
         Campania.objects.filter(pk=self.campania.pk).update(cierre=HOY - timedelta(days=1))
-        FacturaEnviada.objects.filter(pk=envio_id).update(enviada_en=timezone.now() - timedelta(days=2))
+        # La compró y la subió hace 2 días, antes del cierre.
+        FacturaEnviada.objects.filter(pk=envio_id).update(enviada_en=timezone.now() - timedelta(days=2),
+                                                         fecha_factura=HOY - timedelta(days=2))
         self.como(self.validador)
         r = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
         self.assertEqual((r.status_code, r.data["estado"]), (200, "APROBADA"), r.data)
@@ -204,3 +208,42 @@ class EnviosTests(SorteoBase):
         self.subir("2")
         r = self.subir("3")
         self.assertEqual((r.status_code, r.data["codigo"]), (429, "demasiadas_pendientes"))
+
+    # --- integrado del PR #68 (Alan): fecha, retirar y aviso a recepción ---
+    def test_la_fecha_de_la_factura_debe_ser_de_la_campania(self):
+        datos = {"nit_emisor": "1020304025", "comprobante": "9", "monto": "300", "clave": str(uuid.uuid4()),
+                 "fecha_factura": (HOY - timedelta(days=10)).isoformat(), "foto": _png()}
+        r = self.client.post(f"{self.URL}mi-tarjeta/facturas/", datos, format="multipart", **self.auth(self.sesion))
+        self.assertEqual((r.status_code, r.data["codigo"]), (400, "factura_fuera_de_campania"))
+
+    def test_el_cliente_retira_una_pendiente_y_se_borra_la_foto(self):
+        envio_id = self.subir("1001").data["id"]
+        envio = FacturaEnviada.objects.get()
+        almacen, nombre = envio.foto.storage, envio.foto.name
+        otra = self.activar(correo="otra@ejemplo.com", celular="72222222").data["sesion"]
+        ruta = f"{self.URL}mi-tarjeta/facturas/{envio_id}/"
+        self.assertEqual(self.client.delete(ruta, **self.auth(otra)).status_code, 404)  # no es suya
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(ruta, **self.auth(self.sesion)).status_code, 204)
+        self.assertFalse(FacturaEnviada.objects.exists())
+        self.assertFalse(almacen.exists(nombre))
+
+    def test_una_revisada_no_se_retira(self):
+        envio_id = self.subir("1001").data["id"]
+        self.como(self.validador)
+        self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+        self.como(None)
+        r = self.client.delete(f"{self.URL}mi-tarjeta/facturas/{envio_id}/", **self.auth(self.sesion))
+        self.assertEqual(r.status_code, 409)
+
+    @override_settings(SORTEO_CORREO_RECEPCION=["recepcion@paseo.bo"], SORTEO_AVISO_RECEPCION_MINUTOS=10)
+    def test_aviso_a_recepcion_sin_datos_y_sin_repetir(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.subir("1", "350")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.subir("2", "777")
+        avisos = [m for m in mail.outbox if m.to == ["recepcion@paseo.bo"]]
+        self.assertEqual(len(avisos), 1)  # el segundo, dentro de los 10 minutos, no se repite
+        self.assertNotIn("María", avisos[0].body)
+        self.assertNotIn("350", avisos[0].body)
+        self.assertNotIn(self.cuenta.correo, avisos[0].body)

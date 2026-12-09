@@ -5,6 +5,7 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
+from django.test import override_settings
 from django.utils import timezone
 
 from empresas.models import Empresa
@@ -17,6 +18,7 @@ from .base import SorteoBase
 HOY = timezone.localdate()
 
 
+@override_settings(SORTEO_REGISTRO_EN_CAJA=True)  # estas pruebas cubren el registro por la caja de un local
 class ComprasTests(SorteoBase):
     RUTA = "negocio/compras/"
 

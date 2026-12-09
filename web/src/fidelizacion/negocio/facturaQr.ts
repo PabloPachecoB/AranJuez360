@@ -14,6 +14,13 @@ export interface DatosFactura {
   numero: string;
   /** Solo las computarizadas traen el monto en el QR; en las electrónicas se escribe mirando la factura. */
   monto?: string;
+  /** Fecha AAAA-MM-DD (solo las computarizadas la traen en el QR). */
+  fecha?: string;
+}
+
+function fechaIso(texto: string): string | undefined {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texto.trim());
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : undefined;
 }
 
 const soloDigitos = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
@@ -43,7 +50,12 @@ function desdeComputarizada(texto: string): DatosFactura | null {
   const numero = soloDigitos(partes[1]);
   if (nit.length < 5 || !numero) return null;
   const total = partes[4].replace(",", ".");
-  return { nit, numero, monto: /^\d{1,7}(\.\d{1,2})?$/.test(total) ? total : undefined };
+  return {
+    nit,
+    numero,
+    monto: /^\d{1,7}(\.\d{1,2})?$/.test(total) ? total : undefined,
+    fecha: fechaIso(partes[3]),
+  };
 }
 
 export function leerQrFactura(texto: string): DatosFactura | null {

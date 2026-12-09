@@ -19,6 +19,7 @@ test('el cliente sube su factura, recepción la aprueba y el cliente ve su ticke
   const numero = `C${String(Date.now()).slice(-6)}`;
   await seccion.getByLabel('NIT de la tienda (arriba, en la factura)').fill('1020304025');
   await seccion.getByLabel('Número de factura').fill(numero);
+  await seccion.getByLabel('Fecha de la factura').fill(new Date().toLocaleDateString('en-CA'));
   await seccion.getByLabel('Monto total (Bs)').fill('5000');
   await seccion.getByRole('button', { name: 'Enviar factura' }).click();
   await expect(seccion.getByText('Recepción la revisará')).toBeVisible();
