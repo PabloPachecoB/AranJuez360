@@ -125,6 +125,23 @@ function Contenido() {
     }
     return <CajeroApp />;
   }
+  // Recepción del Paseo: valida facturas de cualquier local y entrega tickets del sorteo.
+  if (usuario.rol === "VALIDADOR") {
+    return (
+      <Paseo360>
+        <div className="cajero">
+          <header className="cajero-barra">
+            <div>
+              <strong>Recepción · Paseo Aranjuez</strong>
+              <span className="muted"> · {usuario.first_name || usuario.email}</span>
+            </div>
+            <button type="button" className="btn ghost small" onClick={cerrarSesion}>Cerrar sesión</button>
+          </header>
+          <main className="main"><EscanearPage modo="recepcion" /></main>
+        </div>
+      </Paseo360>
+    );
+  }
   if (usuario.rol === "CLIENTE") return <ClienteApp />;
 
   return (

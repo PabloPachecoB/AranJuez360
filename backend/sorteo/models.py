@@ -23,7 +23,7 @@ class Campania(models.Model):
         PAUSADA = "PAUSADA", "Pausada"
         CERRADA = "CERRADA", "Cerrada"
 
-    CAMPOS_BLOQUEADOS = ("bs_por_punto", "inicio", "cierre", "fecha_sorteo")
+    CAMPOS_BLOQUEADOS = ("bs_por_punto", "inicio", "cierre", "fecha_sorteo", "monto_minimo_compra", "prefijo_ticket")
 
     nombre = models.CharField(max_length=80, default="Sorteo Paseo")
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.BORRADOR, db_index=True)
@@ -34,6 +34,19 @@ class Campania(models.Model):
     inicio = models.DateField(null=True, blank=True)
     cierre = models.DateField(null=True, blank=True)
     fecha_sorteo = models.DateField(null=True, blank=True)
+    # Cada factura debe ser de al menos este monto para sumar (0 = sin mínimo). Las facturas se acumulan.
+    monto_minimo_compra = models.DecimalField(
+        "monto mínimo por factura", max_digits=10, decimal_places=2, default=0,
+        help_text="Una factura menor a este monto no suma. 0 = sin mínimo.",
+    )
+    # Cada «Bs por punto» aprobados = 1 ticket numerado (p. ej. N-000001) que entra al sorteo final.
+    prefijo_ticket = models.CharField("letra de los tickets", max_length=3, default="T")
+    ultimo_ticket = models.PositiveIntegerField(default=0, editable=False)
+    # En el sorteo final, ¿una misma persona puede ganar más de un lugar? (lo dicen las bases del sorteo)
+    ganadores_distintos = models.BooleanField(
+        "un premio por persona", default=False,
+        help_text="Si sale otro ticket de alguien que ya ganó, se vuelve a sortear.",
+    )
     lanzada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
     )
@@ -49,6 +62,7 @@ class Campania(models.Model):
                 violation_error_message="Ya hay otra campaña activa: páusala o ciérrala primero.",
             ),
             models.CheckConstraint(check=Q(bs_por_punto__gt=0), name="sorteo_bs_por_punto_positivo"),
+            models.CheckConstraint(check=Q(monto_minimo_compra__gte=0), name="sorteo_monto_minimo_no_negativo"),
         ]
 
     def __str__(self):
@@ -390,7 +404,13 @@ class CompraSorteo(models.Model):
 
     cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.PROTECT, related_name="compras")
     campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="compras")
-    empresa = models.ForeignKey("empresas.Empresa", on_delete=models.PROTECT, related_name="compras_sorteo")
+    # Vacía cuando la registró un validador del Paseo en recepción (no una caja de un local).
+    empresa = models.ForeignKey(
+        "empresas.Empresa", null=True, blank=True, on_delete=models.PROTECT, related_name="compras_sorteo",
+    )
+    # NIT de quien emitió la factura (viene en su QR de Impuestos). Con el número, identifica la factura en todo el
+    # Paseo: la misma factura no suma dos veces, la suba quien la suba.
+    nit_emisor = models.CharField(max_length=20, blank=True, default="")
     # Código de tarjeta escaneado (opaco, sin datos de la persona): para el historial del local.
     codigo_tarjeta = models.CharField(max_length=12)
     # Número de factura o ticket en mayúsculas y sin espacios sobrantes: único dentro del local.
@@ -425,12 +445,52 @@ class CompraSorteo(models.Model):
                 name="sorteo_comprobante_unico_por_local",
                 violation_error_message="Ese comprobante ya fue registrado en este local.",
             ),
+            models.UniqueConstraint(
+                fields=["nit_emisor", "comprobante"], condition=Q(estado="APROBADA") & ~Q(nit_emisor=""),
+                name="sorteo_factura_unica_por_nit",
+                violation_error_message="Esa factura ya fue registrada.",
+            ),
             models.CheckConstraint(check=Q(monto__gt=0), name="sorteo_compra_monto_positivo"),
         ]
         indexes = [models.Index(fields=["cuenta", "campania", "estado"], name="sorteo_compra_saldo_idx")]
 
     def __str__(self):
         return f"{self.comprobante} · Bs {self.monto} · {self.estado}"
+
+
+class TicketSorteo(models.Model):
+    """Participación numerada en el sorteo final: cada «Bs por punto» aprobados de una cuenta = 1 ticket.
+
+    El número es correlativo dentro de la campaña (N-000001, N-000002...) y nunca se reutiliza. Si una
+    devolución baja el total, los últimos tickets de esa cuenta quedan ANULADOS (no entran al sorteo).
+    """
+
+    class Estado(models.TextChoices):
+        VALIDO = "VALIDO", "Válido"
+        ANULADO = "ANULADO", "Anulado"
+
+    campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="tickets")
+    cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.PROTECT, related_name="tickets")
+    numero = models.PositiveIntegerField()
+    estado = models.CharField(max_length=8, choices=Estado.choices, default=Estado.VALIDO, db_index=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    anulado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["campania", "numero"]
+        verbose_name = "ticket del sorteo"
+        verbose_name_plural = "tickets del sorteo"
+        constraints = [
+            models.UniqueConstraint(fields=["campania", "numero"], name="sorteo_ticket_numero_unico"),
+        ]
+        indexes = [models.Index(fields=["cuenta", "campania", "estado"], name="sorteo_ticket_cuenta_idx")]
+
+    @property
+    def codigo(self) -> str:
+        return f"{self.campania.prefijo_ticket}-{self.numero:06d}"
+
+    def __str__(self):
+        return f"{self.codigo} · {self.estado}"
 
 
 class EventoAuditoria(models.Model):

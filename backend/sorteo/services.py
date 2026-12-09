@@ -557,5 +557,13 @@ def datos_tarjeta(cuenta: CuentaFidelizacion) -> dict:
         "primer_nombre": cuenta.primer_nombre,
         "campania": datos_campania(campania),
         "progreso": progreso,
+        # Tickets numerados de la campaña en curso (cada «Bs por punto» = 1 ticket), para el sorteo final.
+        "tickets": _tickets_de(cuenta, campania),
         "pases": estado_pases(cuenta),
     }
+
+
+def _tickets_de(cuenta: CuentaFidelizacion, campania: Campania | None) -> list[str]:
+    from .tickets import de_la_cuenta  # tickets importa services: se evita la importación circular
+
+    return de_la_cuenta(cuenta, campania)

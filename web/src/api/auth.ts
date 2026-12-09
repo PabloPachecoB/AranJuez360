@@ -1,6 +1,6 @@
 import { api, setTokens } from "./client";
 
-export type Rol = "ADMIN" | "PORTERO" | "CLIENTE" | "NEGOCIO" | "CAJERO" | "OFICINA";
+export type Rol = "ADMIN" | "PORTERO" | "CLIENTE" | "NEGOCIO" | "CAJERO" | "OFICINA" | "VALIDADOR";
 
 export interface Usuario {
   id: number;

@@ -14,10 +14,10 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services
+from . import campanias, canales, compras, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
-from .permissions import EsCajaDelSorteo, EsTitular, PuedeDevolverCompra, PuedeResolverTarjeta
+from .permissions import EsCajaDelSorteo, EsTitular, EsValidador, PuedeDevolverCompra, PuedeResolverTarjeta
 from .red import LimiteSorteo, ip_cliente
 from .serializers import (
     AccionCampaniaSerializer,
@@ -235,12 +235,38 @@ class ComprasNegocioView(_ConLimite):
         entrada = CompraSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         compra, nueva = compras.registrar(request.user, **entrada.validated_data)
-        progreso = services.calcular_progreso(
-            services.total_aprobado(compra.cuenta, compra.campania), compra.campania.bs_por_punto)
-        return Response(
-            {**compras.datos(compra), "progreso": progreso, "ya_registrada": not nueva},
-            status=status.HTTP_201_CREATED if nueva else status.HTTP_200_OK,
-        )
+        return _respuesta_compra(compra, nueva)
+
+
+def _respuesta_compra(compra, nueva: bool) -> Response:
+    progreso = services.calcular_progreso(
+        services.total_aprobado(compra.cuenta, compra.campania), compra.campania.bs_por_punto)
+    return Response(
+        {
+            **compras.datos(compra), "progreso": progreso, "ya_registrada": not nueva,
+            "tickets_nuevos": getattr(compra, "tickets_nuevos", []),
+            "tickets": tickets.de_la_cuenta(compra.cuenta, compra.campania),
+        },
+        status=status.HTTP_201_CREATED if nueva else status.HTTP_200_OK,
+    )
+
+
+class ComprasRecepcionView(_ConLimite):
+    """Recepción del Paseo. GET: últimas facturas validadas en recepción. POST: valida una factura
+    (NIT del emisor + número, de cualquier local) y entrega los tickets que correspondan."""
+
+    permission_classes = [EsValidador]
+    throttle_scope = "sorteo_compra"
+
+    def get(self, request):
+        lista = compras.de_la_empresa(request.user)[:50]
+        return Response({"results": [compras.datos(c) for c in lista]})
+
+    def post(self, request):
+        entrada = CompraSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        compra, nueva = compras.registrar(request.user, **entrada.validated_data)
+        return _respuesta_compra(compra, nueva)
 
 
 class DevolverCompraView(_SinCache):

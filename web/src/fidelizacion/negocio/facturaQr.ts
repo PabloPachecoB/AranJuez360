@@ -1,0 +1,51 @@
+// Lee el QR impreso en las facturas bolivianas para no escribir a mano el NIT y el número.
+//
+// 1) Factura electrónica / en línea (SIAT): el QR es un enlace de consulta de Impuestos con, entre otros,
+//    los parámetros nit (NIT del emisor), cuf y numero (número de factura).
+//    Ej.: https://siat.impuestos.gob.bo/consulta/QR?nit=1020304025&cuf=4F2A...&numero=123&t=2
+// 2) Factura computarizada (antigua, con código de control): datos separados por «|»:
+//    NIT emisor | N° factura | N° autorización | fecha | importe total | ...
+//
+// Lo que no reconoce devuelve null y recepción escribe los datos a mano.
+// El servidor vuelve a validar todo; esto solo ahorra escribir.
+
+export interface DatosFactura {
+  nit: string;
+  numero: string;
+  /** Solo las computarizadas traen el monto en el QR; en las electrónicas se escribe mirando la factura. */
+  monto?: string;
+}
+
+const soloDigitos = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
+
+function desdeEnlaceSiat(texto: string): DatosFactura | null {
+  let url: URL;
+  try {
+    url = new URL(texto.trim());
+  } catch {
+    return null;
+  }
+  // Los nombres de parámetro llegan en distintas mayúsculas según el sistema de facturación del local.
+  const param = (nombre: string) => {
+    for (const [clave, valor] of url.searchParams) if (clave.toLowerCase() === nombre) return valor;
+    return null;
+  };
+  const nit = soloDigitos(param("nit"));
+  const numero = soloDigitos(param("numero"));
+  if (nit.length < 5 || !numero) return null;
+  return { nit, numero };
+}
+
+function desdeComputarizada(texto: string): DatosFactura | null {
+  const partes = texto.split("|").map((p) => p.trim());
+  if (partes.length < 5) return null;
+  const nit = soloDigitos(partes[0]);
+  const numero = soloDigitos(partes[1]);
+  if (nit.length < 5 || !numero) return null;
+  const total = partes[4].replace(",", ".");
+  return { nit, numero, monto: /^\d{1,7}(\.\d{1,2})?$/.test(total) ? total : undefined };
+}
+
+export function leerQrFactura(texto: string): DatosFactura | null {
+  return desdeEnlaceSiat(texto) ?? desdeComputarizada(texto);
+}

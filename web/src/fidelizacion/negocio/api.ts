@@ -1,7 +1,12 @@
 // Llamadas del escáner de negocio y cajero al Sorteo Paseo. Usan la sesión del panel (JWT).
 // Reglas en el servidor (backend/sorteo/compras.py): solo suma con el sorteo en curso y dentro de sus fechas.
 import { api, ApiError, apiForm } from "../../api/client";
-import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet, type ProgresoCliente } from "./tipos";
+import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet, type ModoEscaner, type ProgresoCliente } from "./tipos";
+
+const RUTA_COMPRAS: Record<ModoEscaner, string> = {
+  caja: "/sorteo/negocio/compras/",
+  recepcion: "/sorteo/recepcion/compras/",
+};
 
 const FORMA_CODIGO = /^PA-[A-Z0-9]{6}$/;
 const MENSAJE_TARJETA_INVALIDA = "Esta tarjeta no es válida. Pide al cliente que abra su tarjeta de nuevo.";
@@ -24,6 +29,9 @@ interface CompraApi {
   wallet: EstadoWallet;
   progreso?: ProgresoCliente;
   ya_registrada?: boolean;
+  nit_emisor?: string;
+  tickets_nuevos?: string[];
+  tickets?: string[];
 }
 
 function aCompra(c: CompraApi): CompraRegistrada {
@@ -39,6 +47,9 @@ function aCompra(c: CompraApi): CompraRegistrada {
     wallet: c.wallet,
     progreso: c.progreso,
     yaRegistrada: c.ya_registrada,
+    nitEmisor: c.nit_emisor,
+    ticketsNuevos: c.tickets_nuevos,
+    tickets: c.tickets,
   };
 }
 
@@ -46,7 +57,7 @@ function aCompra(c: CompraApi): CompraRegistrada {
 function errorDeCaja(err: unknown): Error {
   if (!(err instanceof ApiError)) return new ErrorRed("Sin conexión. Revisa tu internet e inténtalo de nuevo.");
   if (err.status === 401) return new Error("Tu sesión venció. Vuelve a iniciar sesión.");
-  if (err.status === 403) return new Error("Tu usuario no puede registrar compras del sorteo. Revisa que tu local esté activo.");
+  if (err.status === 403) return new Error("Tu usuario no puede registrar compras del sorteo. Revisa que tu cuenta esté activa.");
   if (err.status === 429) return new Error("Demasiadas operaciones seguidas. Espera un minuto e inténtalo de nuevo.");
   if (err.status >= 500) return new ErrorRed("No disponible por ahora. Prueba en unos minutos.");
   return err;
@@ -75,24 +86,26 @@ export async function registrarCompra(datos: {
   monto: string;
   clave: string;
   foto: File | null;
-}): Promise<CompraRegistrada> {
+  nitEmisor?: string;
+}, modo: ModoEscaner = "caja"): Promise<CompraRegistrada> {
   const form = new FormData();
   form.append("codigo", datos.codigo);
   form.append("comprobante", datos.comprobante);
   form.append("monto", datos.monto);
   form.append("clave", datos.clave);
+  if (datos.nitEmisor) form.append("nit_emisor", datos.nitEmisor);
   if (datos.foto) form.append("foto", datos.foto);
   try {
-    return aCompra(await apiForm<CompraApi>("/sorteo/negocio/compras/", form, "POST"));
+    return aCompra(await apiForm<CompraApi>(RUTA_COMPRAS[modo], form, "POST"));
   } catch (err) {
     throw errorDeCaja(err);
   }
 }
 
 /** GET /api/v1/sorteo/negocio/compras/ — últimas compras de este local (nunca las de otros). */
-export async function historialLocal(): Promise<CompraRegistrada[]> {
+export async function historialLocal(modo: ModoEscaner = "caja"): Promise<CompraRegistrada[]> {
   try {
-    const datos = await api<{ results: CompraApi[] }>("/sorteo/negocio/compras/");
+    const datos = await api<{ results: CompraApi[] }>(RUTA_COMPRAS[modo]);
     return datos.results.map(aCompra);
   } catch (err) {
     throw errorDeCaja(err);

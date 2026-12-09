@@ -48,6 +48,8 @@ export interface Tarjeta {
   campania: Omit<CampaniaPublica, "canales" | "terminos_url">;
   /** Null mientras no haya una campaña activa. */
   progreso: Progreso | null;
+  /** Tickets numerados de la campaña en curso (N-000001…): cada uno entra al sorteo final. */
+  tickets?: string[];
   pases: { google: EstadoPase; apple: EstadoPase | "NO_DISPONIBLE" };
 }
 

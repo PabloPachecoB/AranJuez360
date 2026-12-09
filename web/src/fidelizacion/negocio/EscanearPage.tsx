@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { devolverCompra, historialLocal, registrarCompra, resolverCodigo } from "./api";
-import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet } from "./tipos";
+import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet, type ModoEscaner } from "./tipos";
+import { leerQrFactura } from "./facturaQr";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 import { QrRegistroCliente } from "./QrRegistroCliente";
 
@@ -129,7 +130,10 @@ const TEXTO_WALLET: Record<EstadoWallet, { texto: string; clase: string }> = {
  * Todo es real (api.ts → backend/sorteo/compras.py): el servidor decide si la compra suma
  * (sorteo en curso, dentro de sus fechas, comprobante no repetido en el local).
  */
-export function EscanearPage() {
+export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
+  // Recepción del Paseo: valida facturas de cualquier local (NIT + número, leídos del QR de la factura)
+  // y entrega tickets numerados. La foto es opcional: la factura en papel está en la mano.
+  const recepcion = modo === "recepcion";
   const [paso, setPaso] = useState<Paso>("buscar");
   const [modoEntrada, setModoEntrada] = useState<"camara" | "manual">("camara");
   const [verQrRegistro, setVerQrRegistro] = useState(false);
@@ -139,6 +143,9 @@ export function EscanearPage() {
   const [cliente, setCliente] = useState<ClienteResuelto | null>(null);
 
   const [comprobante, setComprobante] = useState("");
+  const [nit, setNit] = useState("");
+  const [leyendoFactura, setLeyendoFactura] = useState(false);
+  const [avisoFactura, setAvisoFactura] = useState<{ texto: string; error: boolean } | null>(null);
   const [monto, setMonto] = useState("");
   const [foto, setFoto] = useState<File | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
@@ -192,12 +199,32 @@ export function EscanearPage() {
     },
   );
 
+  // Recepción: la cámara lee el QR impreso en la factura y llena NIT y número (y el monto si viene).
+  const { videoRef: videoFacturaRef, estado: estadoCamaraFactura } = useEscanerQR(
+    paso === "formulario" && leyendoFactura,
+    (valor) => {
+      const datos = leerQrFactura(valor);
+      if (!datos) {
+        setAvisoFactura({ texto: "Ese QR no es de una factura. Escribe el NIT y el número a mano.", error: true });
+        return;
+      }
+      setNit(datos.nit);
+      setComprobante(datos.numero);
+      if (datos.monto) setMonto((m) => m || datos.monto!.replace(".", ","));
+      setLeyendoFactura(false);
+      setAvisoFactura({
+        texto: datos.monto ? "Factura leída. Revisa que el monto coincida." : "Factura leída. Escribe el monto total de la factura.",
+        error: false,
+      });
+    },
+  );
+
   // Al volver a «buscar» se recarga el historial del local (incluye la compra recién aprobada).
   useEffect(() => {
     if (paso !== "buscar") return;
     yaDetectado.current = false;
     let vigente = true;
-    historialLocal()
+    historialLocal(modo)
       .then((lista) => {
         if (!vigente) return;
         setHistorial(lista);
@@ -209,7 +236,7 @@ export function EscanearPage() {
     return () => {
       vigente = false;
     };
-  }, [paso]);
+  }, [paso, modo]);
 
   async function confirmarDevolucion(id: number) {
     if (enviandoDevolucion) return;
@@ -233,10 +260,34 @@ export function EscanearPage() {
     };
   }, [fotoUrl]);
 
+  /** Limpia la factura (no el cliente): para validar otra factura de la misma persona. */
+  function limpiarFactura() {
+    setComprobante("");
+    setNit("");
+    setMonto("");
+    setFoto(null);
+    setFotoUrl(null);
+    setErrorFoto(null);
+    setErrorRegistro(null);
+    setFallaDeRed(false);
+    setResultado(null);
+    setLeyendoFactura(false);
+    setAvisoFactura(null);
+    claveCompra.current = nuevaClave();
+  }
+
+  function otraFacturaMismoCliente() {
+    limpiarFactura();
+    setPaso("formulario");
+  }
+
   function reiniciar() {
     setPaso("buscar");
     setCliente(null);
     setCodigoManual("");
+    setNit("");
+    setLeyendoFactura(false);
+    setAvisoFactura(null);
     setComprobante("");
     setMonto("");
     setFoto(null);
@@ -267,7 +318,9 @@ export function EscanearPage() {
 
   const montoAnalizado = analizarMonto(monto);
   const comprobanteValido = comprobante.trim().length > 0;
-  const formularioListo = comprobanteValido && montoAnalizado.valor !== null && foto !== null;
+  const nitValido = nit.replace(/\D/g, "").length >= 5;
+  const formularioListo =
+    comprobanteValido && montoAnalizado.valor !== null && (recepcion ? nitValido : foto !== null);
 
   async function confirmarAprobacion() {
     if (enCurso.current || !cliente || montoAnalizado.valor === null) return;
@@ -282,7 +335,8 @@ export function EscanearPage() {
         monto: montoAnalizado.valor.toFixed(2),
         clave: claveCompra.current,
         foto,
-      });
+        nitEmisor: recepcion ? nit.replace(/\D/g, "") : undefined,
+      }, modo);
       setResultado(compra);
       setPaso("resultado");
     } catch (err) {
@@ -296,7 +350,9 @@ export function EscanearPage() {
 
   return (
     <div className="max-w-md mx-auto flex flex-col gap-space-lg">
-      <h1 className="font-headline-sm text-headline-sm text-primary">Sorteo Paseo · registrar compra</h1>
+      <h1 className="font-headline-sm text-headline-sm text-primary">
+        {recepcion ? "Sorteo Paseo · validar facturas" : "Sorteo Paseo · registrar compra"}
+      </h1>
 
       {paso === "buscar" && (
         <div className="flex flex-col gap-space-md">
@@ -399,7 +455,7 @@ export function EscanearPage() {
           {historial.length > 0 && (
             <section aria-label="Historial de este local" className="flex flex-col gap-2 mt-space-md">
               <h2 className="font-label-md text-label-md text-on-surface-variant uppercase">
-                Historial de este local
+                {recepcion ? "Facturas validadas en recepción" : "Historial de este local"}
               </h2>
               {historial.map((c) => (
                 <div key={c.id} className="flex flex-col gap-2 p-space-sm bg-surface-container-low rounded-lg">
@@ -407,7 +463,7 @@ export function EscanearPage() {
                     <div className="min-w-0">
                       <p className="font-body-sm text-body-sm text-on-surface">{c.nombreReducido}</p>
                       <p className="font-body-sm text-body-sm text-on-surface-variant break-all">
-                        Comprobante: {c.comprobante}
+                        {c.nitEmisor ? `NIT ${c.nitEmisor} · Factura ${c.comprobante}` : `Comprobante: ${c.comprobante}`}
                       </p>
                       <p className="font-body-sm text-body-sm text-on-surface-variant">
                         {new Date(c.fecha).toLocaleString("es-BO")}
@@ -418,7 +474,7 @@ export function EscanearPage() {
                         {formatearMonto(c.monto)}
                       </p>
                       {c.estado === "DEVUELTA" ? (
-                        <p className="font-body-sm text-body-sm text-error font-semibold">Devuelta</p>
+                        <p className="font-body-sm text-body-sm text-error font-semibold">{recepcion ? "Anulada" : "Devuelta"}</p>
                       ) : (
                         <button
                           type="button"
@@ -428,7 +484,7 @@ export function EscanearPage() {
                           }}
                           className="min-h-10 font-label-md text-label-md text-primary underline"
                         >
-                          Devolver
+                          {recepcion ? "Anular" : "Devolver"}
                         </button>
                       )}
                     </div>
@@ -445,7 +501,7 @@ export function EscanearPage() {
                       }}
                     >
                       <label className={labelClase}>
-                        Motivo de la devolución
+                        {recepcion ? "Motivo de la anulación" : "Motivo de la devolución"}
                         <input
                           className={inputClase}
                           required
@@ -458,7 +514,9 @@ export function EscanearPage() {
                         />
                       </label>
                       <p className="font-body-sm text-body-sm text-on-surface-variant">
-                        La compra deja de sumar puntos al cliente. Queda en el historial.
+                        {recepcion
+                          ? "La factura deja de sumar y, si ya no alcanza, se anula su último ticket. Queda en el historial."
+                          : "La compra deja de sumar puntos al cliente. Queda en el historial."}
                       </p>
                       <div className="flex gap-space-sm">
                         <button type="button" onClick={() => setDevolviendo(null)} className={botonSecundario}>
@@ -469,7 +527,7 @@ export function EscanearPage() {
                           disabled={enviandoDevolucion || motivoDevolucion.trim().length < 5}
                           className={botonPrimario}
                         >
-                          {enviandoDevolucion ? "Devolviendo..." : "Confirmar devolución"}
+                          {enviandoDevolucion ? "Guardando..." : recepcion ? "Confirmar anulación" : "Confirmar devolución"}
                         </button>
                       </div>
                     </form>
@@ -496,8 +554,58 @@ export function EscanearPage() {
             <p className="font-label-md text-label-md text-on-surface-variant">Cliente</p>
             <p className="font-headline-sm text-headline-sm text-on-surface">{cliente.nombreReducido}</p>
           </div>
+          {recepcion && (
+            <div className="flex flex-col gap-space-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  setAvisoFactura(null);
+                  setLeyendoFactura((v) => !v);
+                }}
+                className={leyendoFactura ? botonSecundario : botonPrimario}
+              >
+                {leyendoFactura ? "Cerrar cámara" : "Escanear QR de la factura"}
+              </button>
+              {leyendoFactura && (
+                <div className="rounded-xl overflow-hidden bg-black aspect-square flex items-center justify-center">
+                  {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+                  <video
+                    ref={videoFacturaRef}
+                    className={estadoCamaraFactura === "activa" ? "w-full h-full object-cover" : "hidden"}
+                    muted
+                    playsInline
+                  />
+                  {estadoCamaraFactura !== "activa" && MENSAJES_CAMARA[estadoCamaraFactura] && (
+                    <p role="status" className="font-body-sm text-body-sm text-white text-center px-space-md">
+                      {MENSAJES_CAMARA[estadoCamaraFactura]?.replace(/"Escribir código"/g, "los campos de abajo")}
+                    </p>
+                  )}
+                </div>
+              )}
+              {avisoFactura && (
+                <p role={avisoFactura.error ? "alert" : "status"}
+                  className={avisoFactura.error ? mensajeError : "font-body-sm text-body-sm text-secondary"}>
+                  {avisoFactura.texto}
+                </p>
+              )}
+              <label className={labelClase}>
+                NIT de quien emitió la factura
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  maxLength={20}
+                  autoComplete="off"
+                  placeholder="Ej.: 1020304025"
+                  className={inputClase}
+                  value={nit}
+                  onChange={(e) => setNit(e.target.value.replace(/\D/g, ""))}
+                />
+              </label>
+            </div>
+          )}
           <label className={labelClase}>
-            Número de comprobante
+            {recepcion ? "Número de factura" : "Número de comprobante"}
             <input
               type="text"
               required
@@ -525,7 +633,11 @@ export function EscanearPage() {
             {montoAnalizado.error && <span role="alert" className={mensajeError}>{montoAnalizado.error}</span>}
           </label>
           <label className={labelClase}>
-            {foto ? "Foto del comprobante (puedes cambiarla)" : "Foto del comprobante (que se lea el ticket completo)"}
+            {foto
+              ? "Foto del comprobante (puedes cambiarla)"
+              : recepcion
+                ? "Foto de la factura (opcional)"
+                : "Foto del comprobante (que se lea el ticket completo)"}
             <input
               type="file"
               accept="image/jpeg,image/png"
@@ -573,8 +685,14 @@ export function EscanearPage() {
               <span className="font-body-md text-body-md text-on-surface-variant">Cliente</span>
               <span className="font-body-md text-body-md text-on-surface font-semibold">{cliente.nombreReducido}</span>
             </div>
+            {recepcion && (
+              <div className="flex justify-between gap-space-sm">
+                <span className="font-body-md text-body-md text-on-surface-variant">NIT emisor</span>
+                <span className="font-body-md text-body-md text-on-surface font-semibold">{nit}</span>
+              </div>
+            )}
             <div className="flex justify-between gap-space-sm">
-              <span className="font-body-md text-body-md text-on-surface-variant">Comprobante</span>
+              <span className="font-body-md text-body-md text-on-surface-variant">{recepcion ? "Factura" : "Comprobante"}</span>
               <span className="font-body-md text-body-md text-on-surface font-semibold break-all text-right">
                 {comprobante.trim()}
               </span>
@@ -629,7 +747,9 @@ export function EscanearPage() {
             check_circle
           </span>
           <p className="font-headline-sm text-headline-sm text-on-surface">
-            {resultado.yaRegistrada ? "Esta compra ya estaba aprobada" : "Compra aprobada"}
+            {resultado.yaRegistrada
+              ? recepcion ? "Esta factura ya estaba validada" : "Esta compra ya estaba aprobada"
+              : recepcion ? "Factura validada" : "Compra aprobada"}
           </p>
           <p className="font-body-md text-body-md text-on-surface-variant">
             {resultado.nombreReducido} — {formatearMonto(resultado.monto)}
@@ -640,7 +760,27 @@ export function EscanearPage() {
           {resultado.yaRegistrada && (
             <p className="font-body-sm text-body-sm text-on-surface-variant">No se sumó dos veces.</p>
           )}
-          {resultado.progreso && (
+          {recepcion && resultado.ticketsNuevos && resultado.ticketsNuevos.length > 0 && (
+            <div className="w-full p-space-md rounded-lg bg-primary text-on-primary" role="status">
+              <p className="font-label-md text-label-md uppercase">
+                {resultado.ticketsNuevos.length === 1 ? "Ticket nuevo" : `${resultado.ticketsNuevos.length} tickets nuevos`}
+              </p>
+              <p className="font-headline-sm text-headline-sm font-mono tracking-wide">{resultado.ticketsNuevos.join("  ·  ")}</p>
+              <p className="font-body-sm text-body-sm opacity-90">También le llegan a su correo.</p>
+            </div>
+          )}
+          {recepcion && resultado.progreso && (
+            <div className="w-full p-space-md bg-tertiary-fixed text-on-tertiary-fixed rounded-lg" role="status">
+              <p className="font-headline-sm text-headline-sm">
+                {resultado.tickets?.length ?? resultado.progreso.puntos} ticket
+                {(resultado.tickets?.length ?? resultado.progreso.puntos) === 1 ? "" : "s"} en total
+              </p>
+              <p className="font-body-sm text-body-sm">
+                Le faltan Bs {Number(resultado.progreso.faltan).toLocaleString("es-BO")} para el siguiente ticket.
+              </p>
+            </div>
+          )}
+          {!recepcion && resultado.progreso && (
             <div className="w-full p-space-md bg-tertiary-fixed text-on-tertiary-fixed rounded-lg" role="status">
               <p className="font-headline-sm text-headline-sm">
                 {resultado.progreso.puntos} punto{resultado.progreso.puntos === 1 ? "" : "s"} en este sorteo
@@ -653,9 +793,20 @@ export function EscanearPage() {
           <p className={`font-body-sm text-body-sm ${TEXTO_WALLET[resultado.wallet].clase}`}>
             {TEXTO_WALLET[resultado.wallet].texto}
           </p>
-          <button type="button" onClick={reiniciar} className={botonPrimario}>
-            Registrar otra compra
-          </button>
+          {recepcion ? (
+            <div className="flex w-full flex-col gap-space-sm">
+              <button type="button" onClick={otraFacturaMismoCliente} className={botonPrimario}>
+                Otra factura de {resultado.nombreReducido}
+              </button>
+              <button type="button" onClick={reiniciar} className={botonSecundario}>
+                Siguiente cliente
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={reiniciar} className={botonPrimario}>
+              Registrar otra compra
+            </button>
+          )}
         </div>
       )}
     </div>

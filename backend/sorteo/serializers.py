@@ -99,6 +99,19 @@ class CampaniaSerializer(serializers.Serializer):
     inicio = serializers.DateField(required=False, allow_null=True)
     cierre = serializers.DateField(required=False, allow_null=True)
     fecha_sorteo = serializers.DateField(required=False, allow_null=True)
+    # Sin valor por defecto aquí: si el panel no los manda, la campaña conserva los suyos.
+    monto_minimo_compra = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100000"), required=False,
+        error_messages={"min_value": "No puede ser negativo.", "invalid": "Escribe un monto, por ejemplo 50."},
+    )
+    prefijo_ticket = serializers.RegexField(
+        r"^[A-Za-z]{1,3}$", required=False,
+        error_messages={"invalid": "Usa de 1 a 3 letras, por ejemplo N."},
+    )
+    ganadores_distintos = serializers.BooleanField(required=False)
+
+    def validate_prefijo_ticket(self, valor):
+        return valor.upper()
 
 
 class AccionCampaniaSerializer(serializers.Serializer):
@@ -115,6 +128,8 @@ class CompraSerializer(serializers.Serializer):
         "blank": "Escribe el número de factura o ticket.", "max_length": "El comprobante es demasiado largo."})
     monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto del ticket."})
     clave = serializers.UUIDField(error_messages={"invalid": "Clave de la compra no válida."})
+    # NIT de quien emitió la factura (recepción lo toma del QR de Impuestos). Opcional para la caja de un local.
+    nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     # Foto del ticket: JPG o PNG, con los mismos topes de tamaño que toda imagen subida.
     foto = serializers.ImageField(
         required=False, allow_null=True,

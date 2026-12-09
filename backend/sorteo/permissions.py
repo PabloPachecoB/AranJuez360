@@ -19,7 +19,7 @@ class PuedeResolverTarjeta(BasePermission):
         user = request.user
         if not (user and user.is_authenticated) or isinstance(user, TitularTarjeta):
             return False
-        if user.rol == Usuario.Rol.ADMIN:
+        if user.rol in (Usuario.Rol.ADMIN, Usuario.Rol.VALIDADOR):
             return True
         if user.rol in (Usuario.Rol.NEGOCIO, Usuario.Rol.CAJERO):
             return user.empresa_id is not None and bool(user.empresa.activo)
@@ -40,11 +40,22 @@ class EsCajaDelSorteo(BasePermission):
         return bool(user.empresa.activo) and user.empresa.tipo != Empresa.Tipo.OFICINA
 
 
-class PuedeDevolverCompra(BasePermission):
-    """La caja de un local (solo sus compras, lo filtra el servicio) o el admin del Paseo."""
+class EsValidador(BasePermission):
+    """Personal del Paseo en recepción: valida facturas de cualquier local para el sorteo."""
 
     def has_permission(self, request, view):
         user = request.user
         if not (user and user.is_authenticated) or isinstance(user, TitularTarjeta):
             return False
-        return user.rol == Usuario.Rol.ADMIN or EsCajaDelSorteo().has_permission(request, view)
+        return user.rol == Usuario.Rol.VALIDADOR
+
+
+class PuedeDevolverCompra(BasePermission):
+    """La caja de un local o recepción (solo sus compras, lo filtra el servicio) o el admin del Paseo."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not (user and user.is_authenticated) or isinstance(user, TitularTarjeta):
+            return False
+        return (user.rol in (Usuario.Rol.ADMIN, Usuario.Rol.VALIDADOR)
+                or EsCajaDelSorteo().has_permission(request, view))
