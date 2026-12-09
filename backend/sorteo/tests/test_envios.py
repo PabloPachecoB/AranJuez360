@@ -14,6 +14,7 @@ from django.utils import timezone
 from PIL import Image
 
 from empresas.models import Empresa
+from sorteo import campanias, services
 from sorteo.models import Campania, CompraSorteo, CuentaFidelizacion, FacturaEnviada, PaseWallet, TicketSorteo
 from usuarios.models import Usuario
 
@@ -173,6 +174,133 @@ class EnviosTests(SorteoBase):
         # Después del cierre, el cliente ya no puede subir nuevas.
         self.como(None)
         self.assertEqual(self.subir("1002").data["codigo"], "sorteo_vencido")
+
+    def cerrar_con_envio_a_tiempo(self, envio_id):
+        """El trabajador cierra de verdad la campaña; el envío y la factura son de antes del cierre."""
+        Campania.objects.filter(pk=self.campania.pk).update(cierre=HOY - timedelta(days=1))
+        FacturaEnviada.objects.filter(pk=envio_id).update(
+            enviada_en=timezone.now() - timedelta(days=2), fecha_factura=HOY - timedelta(days=2))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(campanias.cerrar_vencidas(), 1)
+        self.campania.refresh_from_db()
+        self.assertEqual(self.campania.estado, Campania.Estado.CERRADA)
+
+    def siguiente_campania(self, *, inicio=HOY):
+        return Campania.objects.create(
+            nombre="Siguiente sorteo", estado=Campania.Estado.ACTIVA, bs_por_punto=500,
+            monto_minimo_compra=100, prefijo_ticket="V", inicio=inicio,
+            cierre=HOY + timedelta(days=25), fecha_sorteo=HOY + timedelta(days=30))
+
+    def test_factura_a_tiempo_se_aprueba_tras_el_cierre_del_trabajador(self):
+        envio_id = self.subir("CIERRE-REAL", "650").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        self.como(self.validador)
+        with self.captureOnCommitCallbacks(execute=True):
+            respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        envio = FacturaEnviada.objects.get(pk=envio_id)
+        self.assertEqual(envio.compra.campania_id, envio.campania_id)
+        self.assertEqual(respuesta.data["tickets_nuevos"], ["N-000001", "N-000002"])
+        self.assertTrue(any("Navidad Paseo" in correo.subject for correo in mail.outbox))
+
+    def test_pendiente_no_se_traslada_al_sorteo_nuevo_con_fechas_solapadas(self):
+        envio_id = self.subir("MISMA-FECHA", "650").data["id"]
+        Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.CERRADA)
+        nueva = self.siguiente_campania(inicio=self.campania.inicio)
+        self.como(self.validador)
+        respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        envio = FacturaEnviada.objects.get(pk=envio_id)
+        self.assertEqual(envio.compra.campania_id, self.campania.pk)
+        self.assertEqual(respuesta.data["tickets_nuevos"], ["N-000001", "N-000002"])
+        self.assertEqual(services.total_aprobado(self.cuenta, nueva), 0)
+        self.assertFalse(nueva.tickets.exists())
+        nueva.refresh_from_db()
+        self.assertEqual(nueva.ultimo_ticket, 0)
+
+    def test_la_fecha_se_valida_con_la_campania_original_y_no_con_la_nueva(self):
+        envio_id = self.subir("FECHA-ORIGINAL", "650").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        nueva = self.siguiente_campania()  # empieza hoy, después de la fecha de la factura
+        self.como(self.validador)
+        respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {"campania": nueva.pk})
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(CompraSorteo.objects.get().campania_id, self.campania.pk)
+
+    def test_una_correccion_fuera_del_periodo_original_no_suma_en_otro_sorteo(self):
+        envio_id = self.subir("CORRECCION-FECHA", "300").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        self.siguiente_campania()
+        self.como(self.validador)
+        respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {"fecha_factura": HOY.isoformat()})
+        self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (400, "factura_fuera_de_campania"))
+        self.assertFalse(CompraSorteo.objects.exists())
+        self.assertEqual(FacturaEnviada.objects.get().estado, "PENDIENTE")
+
+    def test_una_factura_enviada_fuera_de_plazo_no_aprovecha_el_cierre(self):
+        envio_id = self.subir("ENVIO-TARDIO", "300").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        FacturaEnviada.objects.filter(pk=envio_id).update(enviada_en=timezone.now())
+        self.como(self.validador)
+        respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+        self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (409, "sorteo_vencido"))
+        self.assertFalse(CompraSorteo.objects.exists())
+
+    def test_pausar_sigue_impidiendo_aprobar_una_factura_pendiente(self):
+        envio_id = self.subir("PAUSADA", "300").data["id"]
+        Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.PAUSADA)
+        self.como(self.validador)
+        respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+        self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (409, "sorteo_en_pausa"))
+        self.assertFalse(CompraSorteo.objects.exists())
+
+    def test_la_excepcion_no_permite_compras_nuevas_por_la_api(self):
+        envio_id = self.subir("ORIGINAL", "300").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        self.como(self.validador)
+        respuesta = self.post("recepcion/compras/", {
+            "codigo": services.asegurar_codigo(self.cuenta).codigo, "comprobante": "OTRA",
+            "monto": "300", "nit_emisor": "1020304025", "clave": str(uuid.uuid4()),
+            "fecha_factura": (HOY - timedelta(days=2)).isoformat(),
+            "campania": self.campania.pk, "envio": envio_id, "dia": (HOY - timedelta(days=2)).isoformat(),
+        })
+        self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (409, "sin_sorteo"))
+        self.assertFalse(CompraSorteo.objects.exists())
+
+    def test_reintentar_tras_cambiar_de_campania_no_duplica_compra_ni_tickets(self):
+        envio_id = self.subir("REINTENTO-CIERRE", "650").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        nueva = self.siguiente_campania()
+        self.como(self.validador)
+        for _ in range(2):
+            respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+            self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(CompraSorteo.objects.count(), 1)
+        self.assertEqual(TicketSorteo.objects.filter(campania=self.campania).count(), 2)
+        self.assertFalse(nueva.tickets.exists())
+
+    def test_cuenta_bloqueada_no_aprueba_facturas_del_sorteo_cerrado(self):
+        envio_id = self.subir("BLOQUEADA-CIERRE", "300").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        CuentaFidelizacion.objects.filter(pk=self.cuenta.pk).update(estado=CuentaFidelizacion.Estado.BLOQUEADA)
+        self.como(self.validador)
+        respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+        self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (404, "qr_invalido"))
+        self.assertFalse(CompraSorteo.objects.exists())
+
+    def test_clave_ajena_de_otro_sorteo_no_vincula_su_compra_al_envio(self):
+        envio_id = self.subir("COLISION-CLAVE", "300").data["id"]
+        self.cerrar_con_envio_a_tiempo(envio_id)
+        nueva = self.siguiente_campania()
+        envio = FacturaEnviada.objects.get(pk=envio_id)
+        CompraSorteo.objects.create(cuenta=self.cuenta, campania=nueva, aprobada_por=self.validador,
+                                    comprobante="YA-EXISTE", monto=300, clave_idempotencia=envio.clave_idempotencia)
+        self.como(self.validador)
+        respuesta = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {})
+        self.assertEqual((respuesta.status_code, respuesta.data["codigo"]), (409, "clave_repetida"))
+        envio.refresh_from_db()
+        self.assertEqual(envio.estado, "PENDIENTE")
+        self.assertIsNone(envio.compra_id)
 
     def test_solo_recepcion_ve_la_bandeja_y_las_fotos(self):
         envio_id = self.subir("1001").data["id"]

@@ -2,11 +2,14 @@
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { iniciarSesion, USUARIOS } from '../utilidades/login';
-import { asegurarSorteo, crearTarjeta } from '../utilidades/sorteo';
+import { asegurarSorteo, crearTarjeta, enDias } from '../utilidades/sorteo';
 
 const FOTO = path.join(__dirname, '..', 'fixtures', 'ticket.jpg');
 
-test('el cliente sube su factura, recepción la aprueba y el cliente ve su ticket', async ({ page, browser }) => {
+for (const cambiarCampania of [false, true]) {
+test(cambiarCampania
+  ? 'una factura pendiente conserva su campaña aunque el admin cierre y lance otro sorteo'
+  : 'el cliente sube su factura, recepción la aprueba y el cliente ve su ticket', async ({ page, browser }) => {
   test.setTimeout(120_000);
   await asegurarSorteo(page);
 
@@ -26,6 +29,27 @@ test('el cliente sube su factura, recepción la aprueba y el cliente ve su ticke
   const enviada = seccion.getByRole('list', { name: 'Facturas que enviaste' }).getByRole('listitem').filter({ hasText: numero });
   await expect(enviada).toContainText('Por revisar');
 
+  if (cambiarCampania) {
+    // La factura ya está registrada. Cerrar y lanzar otra campaña no debe moverla al nuevo sorteo.
+    await page.getByRole('button', { name: 'Cerrar sorteo', exact: true }).click();
+    const cierre = page.getByRole('dialog', { name: 'Cerrar sorteo' });
+    await cierre.getByLabel('Motivo').fill('Terminar la campaña anterior de prueba');
+    await cierre.getByLabel('Entiendo que este sorteo no se puede volver a abrir.').check();
+    await cierre.getByRole('button', { name: 'Cerrar sorteo' }).click();
+    await expect(page.getByRole('heading', { name: 'No hay sorteo en curso' })).toBeVisible();
+    await page.getByRole('button', { name: 'Nueva campaña' }).first().click();
+    const nombre = `Sorteo siguiente ${Date.now()}`;
+    const nueva = page.getByRole('dialog', { name: 'Nueva campaña' });
+    await nueva.getByLabel('Nombre del sorteo').fill(nombre);
+    await nueva.getByLabel('Bs en compras por cada punto').fill('500');
+    await nueva.getByLabel('Cierre').fill(enDias(30));
+    await nueva.getByLabel('Fecha del sorteo').fill(enDias(35));
+    await nueva.getByRole('button', { name: 'Crear borrador' }).click();
+    await page.getByRole('listitem').filter({ hasText: nombre }).getByRole('button', { name: 'Lanzar' }).click();
+    await page.getByRole('dialog', { name: 'Lanzar sorteo' }).getByRole('button', { name: 'Lanzar sorteo' }).click();
+    await expect(page.getByRole('region', { name: nombre })).toBeVisible();
+  }
+
   const recepcion = await browser.newPage();
   await iniciarSesion(recepcion, USUARIOS.recepcion);
   await recepcion.getByRole('tab', { name: /Subidas por clientes/ }).click();
@@ -37,6 +61,12 @@ test('el cliente sube su factura, recepción la aprueba y el cliente ve su ticke
 
   await cliente.reload();
   await expect(enviada).toContainText('Aprobada');
-  await expect(cliente.getByRole('list', { name: 'Tus números de ticket' }).getByRole('listitem').first())
-    .toHaveText(/^[A-Z]{1,3}-\d{6}$/);
+  if (cambiarCampania) {
+    await expect(cliente.getByRole('region', { name: 'Tu progreso' }).getByText('0', { exact: true })).toBeVisible();
+    await expect(cliente.getByRole('list', { name: 'Tus números de ticket' })).toHaveCount(0);
+  } else {
+    await expect(cliente.getByRole('list', { name: 'Tus números de ticket' }).getByRole('listitem').first())
+      .toHaveText(/^[A-Z]{1,3}-\d{6}$/);
+  }
 });
+}

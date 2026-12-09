@@ -19,7 +19,7 @@ from usuarios.models import Usuario
 
 from . import compras, services
 from .errores import SorteoError
-from .models import CompraSorteo, CuentaFidelizacion, EventoAuditoria, FacturaEnviada
+from .models import Campania, CompraSorteo, CuentaFidelizacion, EventoAuditoria, FacturaEnviada
 
 logger = logging.getLogger(__name__)
 E = FacturaEnviada.Estado
@@ -94,9 +94,15 @@ def bandeja():
 
 
 def _bloquear_pendiente(pk: int) -> FacturaEnviada:
+    # Mismo orden que dar_de_baja: cuenta antes que envío. Evita cruzar bloqueos con su borrado.
+    cuenta_id = FacturaEnviada.objects.filter(pk=pk).values_list("cuenta_id", flat=True).first()
+    cuenta = CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta_id).first()
+    if cuenta is None:
+        raise SorteoError("envio_no_existe", "No se encontró esa factura.", 404)
     envio = FacturaEnviada.objects.select_for_update().filter(pk=pk).first()
     if envio is None:
         raise SorteoError("envio_no_existe", "No se encontró esa factura.", 404)
+    envio.cuenta = cuenta
     return envio
 
 
@@ -104,7 +110,13 @@ def aprobar(usuario: Usuario, pk: int, *, nit_emisor: str = "", comprobante: str
             fecha_factura: date | None = None) -> FacturaEnviada:
     """Recepción aprueba (puede corregir NIT, número y monto mirando la foto). Crea la compra y sus tickets."""
     with transaction.atomic():
+        # Campaña -> cuenta -> envío: la campaña original se fija y bloquea antes de revisar los datos.
+        campania_id = FacturaEnviada.objects.filter(pk=pk).values_list("campania_id", flat=True).first()
+        campania = Campania.objects.select_for_update().filter(pk=campania_id).first()
+        if campania is None:
+            raise SorteoError("envio_no_existe", "No se encontró esa factura.", 404)
         envio = _bloquear_pendiente(pk)
+        envio.campania = campania
         if envio.estado == E.APROBADA:
             return envio  # otro validador (o un doble clic) ya la aprobó: misma respuesta
         if envio.estado != E.PENDIENTE:
@@ -113,11 +125,8 @@ def aprobar(usuario: Usuario, pk: int, *, nit_emisor: str = "", comprobante: str
         numero = compras.normalizar_comprobante(comprobante) or envio.comprobante
         importe = compras._monto(monto) if monto not in (None, "") else envio.monto
         fecha = fecha_factura or envio.fecha_factura
-        codigo = services.asegurar_codigo(envio.cuenta).codigo
-        compra, _ = compras.registrar(
-            usuario, codigo=codigo, comprobante=numero, monto=importe, clave=envio.clave_idempotencia,
-            foto=envio.foto.name, nit_emisor=nit, dia=timezone.localtime(envio.enviada_en).date(),
-            fecha_factura=fecha,
+        compra, _ = compras.registrar_envio(
+            usuario, envio, comprobante=numero, monto=importe, nit_emisor=nit, fecha_factura=fecha,
         )
         envio.nit_emisor, envio.comprobante, envio.monto, envio.fecha_factura = nit, numero, importe, fecha
         envio.estado, envio.compra = E.APROBADA, compra

@@ -218,6 +218,13 @@ se publica después y que un fallo se reintenta.
   (backend y trabajador de Wallet). Es un campo adicional con valor inicial 0; no modifica compras, tickets ni saldos.
   La prueba final en Android/iPhone reales sigue pendiente.
 
+**Revisión de facturas tras el cierre (2026-12-09, mismo PR #70):** la aprobación usa la campaña original del envío,
+incluido el estado `CERRADA` si se presentó dentro de sus fechas. No puede pasar al sorteo nuevo. La pausa sigue
+bloqueando aprobaciones y las compras nuevas siguen exigiendo campaña activa. Detalle de reglas, bloqueos, pruebas
+y alcance: [Facturas pendientes: campaña original y cierre](fidelizacion/REVISION_FACTURAS_POR_CAMPANIA.md).
+Validación tras este arreglo: **769 pruebas del backend aprobadas y 1 omitida** por necesitar PostgreSQL;
+**41/41 e2e aprobadas**; comprobación de migraciones sin cambios. No añade una migración nueva.
+
 ### [ ] T5 — Caché compartida (Redis)
 
 - `CACHES["sorteo_throttle"]` usa archivos en disco y `default` es memoria local: con varios servidores los límites

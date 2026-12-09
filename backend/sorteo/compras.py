@@ -1,7 +1,8 @@
 """Compras del Sorteo Paseo: el local escanea la tarjeta, revisa el ticket y aprueba la compra.
 
 Reglas (docs/TAREAS_AGENTES.md, T1):
-- Solo suma si hay un sorteo EN CURSO (no en pausa, no cerrado) y hoy está entre su inicio y su cierre.
+- Una compra nueva solo suma en el sorteo EN CURSO y dentro de sus fechas. La excepción son las facturas
+  pendientes enviadas a tiempo: recepción termina su revisión en la campaña original, aunque ya esté cerrada.
 - Cada compra queda ligada a ese sorteo: el siguiente empieza en 0 aunque cambie la regla de Bs por punto.
 - La misma compra no cuenta dos veces: ni con la misma clave (doble clic, corte de red) ni con el mismo
   comprobante en el mismo local, tampoco con dos peticiones a la vez.
@@ -105,13 +106,34 @@ def _previa(clave) -> CompraSorteo | None:
 
 def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
               foto=None, nit_emisor: str = "", dia=None, fecha_factura: date | None = None) -> tuple[CompraSorteo, bool]:
+    """Compra nueva en caja/recepción: siempre requiere una campaña activa."""
+    return _registrar(usuario, codigo=codigo, comprobante=comprobante, monto=monto, clave=clave, foto=foto,
+                      nit_emisor=nit_emisor, dia=dia, fecha_factura=fecha_factura)
+
+
+def registrar_envio(usuario: Usuario, envio, *, comprobante: str, monto, nit_emisor: str,
+                    fecha_factura: date) -> tuple[CompraSorteo, bool]:
+    """Solo para la revisión de un envío bloqueado por envios.aprobar; la campaña nunca viene del formulario."""
+    if usuario.rol != Usuario.Rol.VALIDADOR:
+        raise SorteoError("sin_permiso", "Solo recepción puede revisar esta factura.", 403)
+    codigo = services.asegurar_codigo(envio.cuenta).codigo
+    return _registrar(
+        usuario, codigo=codigo, comprobante=comprobante, monto=monto, clave=envio.clave_idempotencia,
+        foto=envio.foto.name, nit_emisor=nit_emisor, dia=timezone.localtime(envio.enviada_en).date(),
+        fecha_factura=fecha_factura, envio=envio,
+    )
+
+
+def _registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
+               foto=None, nit_emisor: str = "", dia=None, fecha_factura: date | None = None,
+               envio=None) -> tuple[CompraSorteo, bool]:
     """Registra y aprueba la compra. Devuelve (compra, nueva). Reintentar con la misma clave devuelve la misma.
 
     En recepción (VALIDADOR) la factura se identifica por NIT del emisor + número, en todo el Paseo.
     """
     previa = _previa(clave)
     if previa is not None:
-        return _misma_compra(previa, usuario), False
+        return _misma_compra(previa, usuario, envio), False
 
     recepcion = usuario.rol == Usuario.Rol.VALIDADOR
     comprobante = normalizar_comprobante(comprobante)
@@ -122,7 +144,7 @@ def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
         raise SorteoError("nit_requerido", "Escanea el QR de la factura o escribe el NIT de quien la emitió.", 400)
     monto = _monto(monto)
     cuenta = services.resolver_codigo(codigo)
-    campania = sorteo_que_acepta_compras(dia)
+    campania = envio.campania if envio is not None else sorteo_que_acepta_compras(dia)
     if recepcion or fecha_factura is not None:
         validar_fecha_factura(fecha_factura, campania)
 
@@ -131,7 +153,15 @@ def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
             # Se vuelve a revisar con las filas bloqueadas: si el admin pausó o cerró el sorteo, o bloqueó la
             # cuenta, mientras la caja confirmaba, la compra no entra (pausar/cerrar bloquean la misma campaña).
             vigente = Campania.objects.select_for_update().filter(pk=campania.pk).first()
-            if vigente is None or vigente.estado != Campania.Estado.ACTIVA:
+            if envio is not None:
+                # Una campaña cerrada no recibe compras nuevas: solo se termina un envío registrado a tiempo.
+                # La pausa sí detiene también las revisiones; no se busca otro sorteo como alternativa.
+                if vigente is not None and vigente.estado == Campania.Estado.PAUSADA:
+                    raise SorteoError("sorteo_en_pausa", "El sorteo está en pausa: por ahora las compras no suman puntos.", 409)
+                if vigente is None or vigente.estado not in (Campania.Estado.ACTIVA, Campania.Estado.CERRADA):
+                    raise SorteoError("sin_sorteo", "No hay un sorteo válido para esta factura.", 409)
+                validar_fecha_factura(fecha_factura, vigente)
+            elif vigente is None or vigente.estado != Campania.Estado.ACTIVA:
                 sorteo_que_acepta_compras(dia)  # lanza el error que corresponde (pausa o sin sorteo)
                 raise SorteoError("sin_sorteo", "No hay un sorteo en curso: esta compra no suma puntos.", 409)
             _en_fechas(vigente, dia)
@@ -162,7 +192,7 @@ def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
         # Otra petición ganó la carrera: con la misma clave es la misma compra; si no, el ticket ya se usó.
         previa = _previa(clave)
         if previa is not None:
-            return _misma_compra(previa, usuario), False
+            return _misma_compra(previa, usuario, envio), False
         if nit_emisor:
             raise SorteoError("comprobante_repetido",
                               f"La factura {comprobante} del NIT {nit_emisor} ya fue registrada.", 409)
@@ -170,9 +200,10 @@ def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
     return compra, True
 
 
-def _misma_compra(compra: CompraSorteo, usuario: Usuario) -> CompraSorteo:
+def _misma_compra(compra: CompraSorteo, usuario: Usuario, envio=None) -> CompraSorteo:
     # Una clave ajena (de otro local, o de recepción) no revela nada de esa compra.
-    if not CompraSorteo.objects.filter(pk=compra.pk, **_filtro_de(usuario)).exists():
+    coincide_envio = (envio is None or (compra.cuenta_id == envio.cuenta_id and compra.campania_id == envio.campania_id))
+    if not coincide_envio or not CompraSorteo.objects.filter(pk=compra.pk, **_filtro_de(usuario)).exists():
         raise SorteoError("clave_repetida", "No se pudo registrar la compra. Vuelve a intentarlo.", 409)
     return compra
 
