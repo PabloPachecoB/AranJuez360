@@ -28,6 +28,20 @@ Cerrar termina la recepción de facturas nuevas; no traslada ni elimina las que 
 Antes de exportar la lista definitiva de tickets o hacer el sorteo, recepción debe terminar de revisar la bandeja
 de esa campaña. La excepción permite completar esa revisión; no vuelve a abrir la campaña.
 
+### Pendiente del PR: corte de emisión de tickets
+
+Alan señaló que falta impedir en el servidor las aprobaciones posteriores al sorteo. Se preparó y probó
+localmente un límite desde las **00:00 de `fecha_sorteo`, en America/La_Paz**, con la campaña bloqueada y sin
+crear compras ni tickets al rechazar la operación. Esa propuesta no está publicada ni desplegada.
+
+La propuesta también rechaza aprobar sin fecha configurada y conserva los reintentos de aprobaciones previas.
+Sin embargo, los PDF recibidos después describen una promoción hasta el **6 de enero de 2027** y un sorteo a
+las **19:00**: medianoche no es una hora de corte indicada por esas bases.
+
+Antes de publicar ese cambio se debe confirmar la versión definitiva de las bases y resolver la hora de cierre
+de recepción y de la lista final. Ver [Referencia de los cupones físicos](REFERENCIA_VIAJE_CON_SANTA.md).
+Mientras tanto, el PR sigue en borrador: exportar no congela la lista y no se certifica que esté lista para el sorteo.
+
 ## Cambios de código
 
 - `envios.aprobar` toma la campaña guardada en el envío y bloquea las filas en el orden campaña → cuenta → envío.
@@ -59,6 +73,12 @@ Validación local del 2026-12-09:
 - Navegador: **41/41 e2e aprobadas**, incluidos el flujo normal y el cambio entre campañas.
 - `python manage.py makemigrations --check --dry-run`: **No changes detected**.
 - `python manage.py check`: sin incidencias.
+
+La propuesta local de corte, todavía sin publicar, pasó después **775 pruebas de backend: 774 aprobadas y una
+omitida**. Incluye cinco regresiones de fecha, zona horaria, ausencia de fecha y reintentos. En los ocho e2e
+afectados pasaron siete inicialmente; recepción falló por un selector que coincidía con dos nombres del
+historial. Se limitó el selector al formulario de la factura y esa prueba pasó al repetirla con el historial
+existente. No se repitió la suite completa de 41 casos para este último ajuste.
 
 La prueba con teléfonos físicos y la de concurrencia con PostgreSQL real siguen pendientes; la prueba omitida
 en SQLite no las certifica. No se usó Docker ni se modificó el VPS.

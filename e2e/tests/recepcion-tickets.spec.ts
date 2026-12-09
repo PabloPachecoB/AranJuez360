@@ -27,7 +27,9 @@ test('recepción valida facturas de varios locales y el cliente recibe tickets n
   await recepcion.getByRole('button', { name: 'Escribir código' }).first().click();
   await recepcion.getByLabel('Código del cliente').fill(codigo);
   await recepcion.getByRole('button', { name: 'Buscar cliente' }).click();
-  await expect(recepcion.getByText('Lucía P. C.')).toBeVisible();
+  // El historial puede contener otros clientes con el mismo nombre reducido.
+  const formulario = recepcion.locator('form').filter({ has: recepcion.getByLabel('Monto de la compra (Bs)') });
+  await expect(formulario.getByText('Lucía P. C.', { exact: true })).toBeVisible();
   await expect(recepcion.getByRole('button', { name: 'Escanear QR de la factura' })).toBeVisible();
 
   // Factura de un local: sin foto (en recepción es opcional).

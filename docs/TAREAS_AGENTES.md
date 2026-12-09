@@ -225,6 +225,12 @@ y alcance: [Facturas pendientes: campaña original y cierre](fidelizacion/REVISI
 Validación tras este arreglo: **769 pruebas del backend aprobadas y 1 omitida** por necesitar PostgreSQL;
 **41/41 e2e aprobadas**; comprobación de migraciones sin cambios. No añade una migración nueva.
 
+**Pendiente de Alan en el #70:** impedir aprobaciones después del sorteo. La propuesta local de corte a las
+00:00 pasó 775 pruebas de backend (774 aprobadas y una omitida), pero no está publicada: los PDF recibidos
+indican sorteo el 6 de enero de 2027 a las 19:00. Confirmar las bases definitivas y la hora de cierre antes de
+aplicarla. [Cupones físicos y diferencias del registro digital](fidelizacion/REFERENCIA_VIAJE_CON_SANTA.md):
+conservar Bs 50 mínimo y Bs 300 por cupón; quedan por resolver edad, CI/nacimiento y equivalencia del ánfora.
+
 ### [ ] T5 — Caché compartida (Redis)
 
 - `CACHES["sorteo_throttle"]` usa archivos en disco y `default` es memoria local: con varios servidores los límites
