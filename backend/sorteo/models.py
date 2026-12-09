@@ -329,6 +329,7 @@ class EventoCampania(models.Model):
         CERRADA_AUTO = "CERRADA_AUTO", "Cerrada automáticamente al vencer"
         RANKING_CSV = "RANKING_CSV", "Ranking exportado a CSV"
         COMPRAS_CSV = "COMPRAS_CSV", "Compras exportadas a CSV"
+        REGLA_CAMBIADA = "REGLA_CAMBIADA", "Bs por ticket cambiados (con recálculo)"
 
     campania = models.ForeignKey(Campania, on_delete=models.CASCADE, related_name="eventos")
     tipo = models.CharField(max_length=15, choices=Tipo.choices)
@@ -378,9 +379,10 @@ def ruta_comprobante(compra, nombre):
 
 
 class CompraSorteo(models.Model):
-    """Compra que un local verificó y aprobó para el sorteo. Suma solo en la campaña en la que se registró.
+    """Factura que recepción del Paseo validó y aprobó para el sorteo. Suma solo en la campaña en la que se registró.
 
-    El negocio la aprueba al registrarla (revisa el ticket delante del cliente). Una devolución no la borra:
+    Recepción la aprueba al registrarla (revisa la factura delante del cliente) y elige el local que la emitió.
+    Antes la registraba la caja de cada local (`SORTEO_REGISTRO_EN_CAJA`). Una devolución no la borra:
     la marca DEVUELTA y deja de sumar, con quién y por qué. Montos siempre en Decimal.
     """
 
@@ -396,6 +398,9 @@ class CompraSorteo(models.Model):
     # Número de factura o ticket en mayúsculas y sin espacios sobrantes: único dentro del local.
     comprobante = models.CharField(max_length=40)
     monto = models.DecimalField(max_digits=10, decimal_places=2)
+    # Fecha impresa en la factura: recepción la anota y debe caer dentro de la campaña. Vacía en las compras
+    # que registraban las cajas antes del canje en recepción.
+    fecha_factura = models.DateField(null=True, blank=True)
     foto = models.ImageField(
         upload_to=ruta_comprobante, storage=almacen_comprobantes, blank=True,
         validators=[FileExtensionValidator(["jpg", "jpeg", "png"]), validar_imagen_subida],

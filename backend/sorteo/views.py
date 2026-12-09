@@ -17,11 +17,12 @@ from usuarios.permissions import EsAdmin
 from . import campanias, canales, compras, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
-from .permissions import EsCajaDelSorteo, EsTitular, PuedeDevolverCompra, PuedeResolverTarjeta
+from .permissions import EsCajaDelSorteo, EsRecepcionDelSorteo, EsTitular, PuedeDevolverCompra, PuedeResolverTarjeta
 from .red import LimiteSorteo, ip_cliente
 from .serializers import (
     AccionCampaniaSerializer,
     CampaniaSerializer,
+    CanjeSerializer,
     CompraSerializer,
     DesafioSerializer,
     DevolucionSerializer,
@@ -232,15 +233,51 @@ class ComprasNegocioView(_ConLimite):
         return Response({"results": [compras.datos(c) for c in lista]})
 
     def post(self, request):
+        if not settings.SORTEO_REGISTRO_EN_CAJA:
+            raise SorteoError("canje_en_recepcion",
+                              "Las facturas ahora se canjean en la recepción del Paseo: la caja ya no suma puntos.", 403)
         entrada = CompraSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
-        compra, nueva = compras.registrar(request.user, **entrada.validated_data)
-        progreso = services.calcular_progreso(
-            services.total_aprobado(compra.cuenta, compra.campania), compra.campania.bs_por_punto)
-        return Response(
-            {**compras.datos(compra), "progreso": progreso, "ya_registrada": not nueva},
-            status=status.HTTP_201_CREATED if nueva else status.HTTP_200_OK,
-        )
+        return _respuesta_compra(*compras.registrar(request.user, **entrada.validated_data))
+
+
+def _respuesta_compra(compra, nueva: bool) -> Response:
+    progreso = services.calcular_progreso(
+        services.total_aprobado(compra.cuenta, compra.campania), compra.campania.bs_por_punto)
+    return Response(
+        {**compras.datos(compra), "progreso": progreso, "ya_registrada": not nueva},
+        status=status.HTTP_201_CREATED if nueva else status.HTTP_200_OK,
+    )
+
+
+# --- Recepción del Paseo: canje de facturas por tickets -----------------------------------------------
+
+class NegociosRecepcionView(_SinCache):
+    """Locales del Paseo que emiten facturas (para elegir de cuál es cada una). Sin datos de contacto."""
+
+    permission_classes = [EsRecepcionDelSorteo]
+
+    def get(self, request):
+        lista = compras.negocios_para_canje().values("id", "nombre")
+        return Response({"results": list(lista), "factura_minima": str(compras.factura_minima())})
+
+
+class ComprasRecepcionView(_ConLimite):
+    """GET: últimos canjes (`?codigo=` los de un cliente). POST: valida y aprueba una factura de cualquier local."""
+
+    permission_classes = [EsRecepcionDelSorteo]
+    throttle_scope = "sorteo_compra"
+
+    def get(self, request):
+        codigo = request.query_params.get("codigo")
+        cuenta = services.resolver_codigo(codigo) if codigo else None
+        lista = compras.de_recepcion(cuenta)[:50]
+        return Response({"results": [compras.datos(c) for c in lista]})
+
+    def post(self, request):
+        entrada = CanjeSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return _respuesta_compra(*compras.registrar(request.user, **entrada.validated_data))
 
 
 class DevolverCompraView(_SinCache):

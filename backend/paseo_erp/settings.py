@@ -303,3 +303,7 @@ SORTEO_IP_HEADER = env("SORTEO_IP_HEADER", default="").strip()
 SORTEO_TERMINOS_URL = env("SORTEO_TERMINOS_URL", default="").strip()
 if SORTEO_TERMINOS_URL and not SORTEO_TERMINOS_URL.startswith("https://"):
     SORTEO_TERMINOS_URL = ""
+# Canje de facturas: lo hace recepción del Paseo. Monto mínimo de cada factura (se acumulan hasta los Bs por
+# ticket de la campaña). Con SORTEO_REGISTRO_EN_CAJA=True las cajas de los locales vuelven a poder registrar.
+SORTEO_FACTURA_MINIMA = (env("SORTEO_FACTURA_MINIMA", default="50") or "50").strip()
+SORTEO_REGISTRO_EN_CAJA = env.bool("SORTEO_REGISTRO_EN_CAJA", default=False)

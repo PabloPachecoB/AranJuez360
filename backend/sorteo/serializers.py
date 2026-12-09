@@ -124,6 +124,17 @@ class CompraSerializer(serializers.Serializer):
     )
 
 
+class CanjeSerializer(CompraSerializer):
+    """Factura que valida recepción: además, el local que la emitió y su fecha (dentro de la campaña)."""
+
+    negocio = serializers.IntegerField(error_messages={
+        "required": "Elige el local que emitió la factura.", "null": "Elige el local que emitió la factura.",
+        "invalid": "Elige el local que emitió la factura."})
+    fecha_factura = serializers.DateField(error_messages={
+        "required": "Escribe la fecha de la factura.", "null": "Escribe la fecha de la factura.",
+        "invalid": "La fecha de la factura no es válida (usa AAAA-MM-DD)."})
+
+
 class DevolucionSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=250, required=False, allow_blank=True)
 

@@ -22,6 +22,8 @@ class Usuario(AbstractUser):
     - NEGOCIO: responsable de un negocio o emprendimiento; ficha, productos y caja.
     - CAJERO: personal de caja de un negocio; solo atiende solicitudes de puntos.
     - OFICINA: responsable de una oficina en alquiler; ficha y servicios propios.
+    - RECEPCION: personal de recepción del Paseo; valida las facturas de los clientes y les da sus tickets del
+      sorteo. Una cuenta por persona (rotan en la jornada): cada canje queda con quién lo hizo.
     """
 
     class Rol(models.TextChoices):
@@ -31,6 +33,7 @@ class Usuario(AbstractUser):
         NEGOCIO = "NEGOCIO", "Negocio"
         CAJERO = "CAJERO", "Cajero"
         OFICINA = "OFICINA", "Oficina"
+        RECEPCION = "RECEPCION", "Recepción"
 
     class Ocupacion(models.TextChoices):
         """A qué se dedica el cliente (para saber a quién llegan las promociones y eventos)."""

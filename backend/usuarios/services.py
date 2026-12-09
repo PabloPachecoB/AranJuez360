@@ -1,4 +1,4 @@
-"""Cuentas creadas por el admin (negocios, oficinas, porteros) con credenciales por correo."""
+"""Cuentas creadas por el admin (negocios, oficinas, porteros, recepción) con credenciales por correo."""
 
 import secrets
 
@@ -15,6 +15,7 @@ _DESCRIPCION_ROL = {
     ),
     Usuario.Rol.OFICINA: "completar la ficha de tu oficina (logo, ubicación, horarios y servicios)",
     Usuario.Rol.PORTERO: "registrar las visitas de los clientes en la entrada del Paseo",
+    Usuario.Rol.RECEPCION: "validar en recepción las facturas de los clientes y entregarles sus tickets del sorteo",
 }
 
 

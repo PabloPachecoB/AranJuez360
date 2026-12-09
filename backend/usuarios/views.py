@@ -254,14 +254,17 @@ class PorteroAdminViewSet(
 
     serializer_class = PorteroSerializer
     permission_classes = [EsAdmin]
-    queryset = Usuario.objects.filter(rol=Usuario.Rol.PORTERO).order_by("first_name")
+    rol = Usuario.Rol.PORTERO
+
+    def get_queryset(self):
+        return Usuario.objects.filter(rol=self.rol).order_by("first_name")
 
     def perform_create(self, serializer):
         datos = serializer.validated_data
         nombre = f"{datos['first_name']} {datos.get('last_name', '')}".strip()
         email = datos.pop("email")
         serializer.instance = services.crear_cuenta_con_acceso(
-            email, Usuario.Rol.PORTERO, nombre, **datos
+            email, self.rol, nombre, **datos
         )
 
     def perform_update(self, serializer):
@@ -276,6 +279,12 @@ class PorteroAdminViewSet(
         portero = self.get_object()
         services.reenviar_acceso(portero, portero.get_full_name() or portero.username)
         return Response({"status": "enviado", "email": portero.email})
+
+
+class RecepcionAdminViewSet(PorteroAdminViewSet):
+    """Personal de recepción del Paseo: una cuenta por persona. Como los porteros: no se borran, se desactivan."""
+
+    rol = Usuario.Rol.RECEPCION
 
 
 class UsuarioAdminViewSet(

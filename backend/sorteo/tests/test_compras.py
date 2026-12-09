@@ -5,6 +5,7 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
+from django.test import override_settings
 from django.utils import timezone
 
 from empresas.models import Empresa
@@ -17,7 +18,14 @@ from .base import SorteoBase
 HOY = timezone.localdate()
 
 
+@override_settings(SORTEO_REGISTRO_EN_CAJA=True, SORTEO_FACTURA_MINIMA="0.01")
 class ComprasTests(SorteoBase):
+    """El núcleo de las compras, por la caja del local (con el registro en caja reabierto).
+
+    Lo propio del canje en recepción (local elegido, fecha, mínimo de Bs 50, caja cerrada) está en
+    test_recepcion.py.
+    """
+
     RUTA = "negocio/compras/"
 
     def setUp(self):

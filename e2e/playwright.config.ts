@@ -65,6 +65,9 @@ export function entornoBackend(): Record<string, string> {
     EMAIL_BACKEND: 'django.core.mail.backends.filebased.EmailBackend',
     EMAIL_FILE_PATH: CARPETA_CORREOS,
     AUTH_THROTTLE_RATE: '1000/min',
+    // compras-sorteo.spec.ts todavía registra desde la caja del local; cuando la web tenga la pantalla de
+    // recepción, esa prueba pasa a recepción y esta línea se quita (por defecto la caja ya no registra).
+    SORTEO_REGISTRO_EN_CAJA: 'True',
     PYTHONIOENCODING: 'utf-8',
   };
 }

@@ -5,6 +5,7 @@ from . import views
 
 router = DefaultRouter()
 router.register(r"admin/porteros", views.PorteroAdminViewSet, basename="admin-porteros")
+router.register(r"admin/recepcion", views.RecepcionAdminViewSet, basename="admin-recepcion")
 router.register(r"admin/usuarios", views.UsuarioAdminViewSet, basename="admin-usuarios")
 
 urlpatterns = [
