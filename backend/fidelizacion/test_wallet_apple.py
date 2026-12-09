@@ -120,11 +120,12 @@ class PaseAppleTests(SimpleTestCase):
         self.assertEqual(pase["barcodes"][0]["message"], "PA-TEST01")
         self.assertEqual(pase["barcodes"][0]["format"], "PKBarcodeFormatQR")
         self.assertEqual(tarjeta["headerFields"][0]["value"], 6)
-        self.assertEqual(tarjeta["primaryFields"][0]["value"], 6)
-        self.assertEqual([c["value"] for c in tarjeta["secondaryFields"]], ["Bs 70", "2 compras", "20 dic"])
+        self.assertEqual(tarjeta["primaryFields"][0]["value"], "Aún no")  # ESTADO no trae números de ticket
+        self.assertEqual(tarjeta["headerFields"][0]["label"], "TICKETS")
+        self.assertEqual([c["value"] for c in tarjeta["secondaryFields"]], ["Bs 70", "2 facturas", "20 dic"])
         self.assertEqual(tarjeta["auxiliaryFields"][0]["value"], "María")  # solo el primer nombre
         como = next(c["value"] for c in tarjeta["backFields"] if c["key"] == "como")
-        self.assertIn("Cada Bs 200 en compras", como)
+        self.assertIn("Cada Bs 200 en facturas aprobadas es 1 ticket", como)
         self.assertTrue(pase["sharingProhibited"])
 
     def test_sin_datos_de_contacto(self):
@@ -200,8 +201,8 @@ class ClienteAPNsTests(SimpleTestCase):
 
     def test_avisa_y_detecta_tokens_muertos(self):
         cliente, llamadas = self.cliente({"aa": (200, ""), "bb": (410, "Unregistered"),
-                                          "cc": (400, "BadDeviceToken"), "dd": (400, "BadPriority")})
-        self.assertEqual(cliente.avisar(["aa", "bb", "cc", "dd"]), ["bb", "cc"])
+                                          "cc": (400, "BadDeviceToken")})
+        self.assertEqual(cliente.avisar(["aa", "bb", "cc"]), ["bb", "cc"])
         primera = llamadas[0]
         self.assertEqual(str(primera.url), "https://api.push.apple.com/3/device/aa")
         self.assertEqual(primera.headers["apns-topic"], "pass.bo.prueba.sorteo")
@@ -209,14 +210,34 @@ class ClienteAPNsTests(SimpleTestCase):
 
     def test_un_fallo_de_red_no_frena_a_los_demas(self):
         import httpx
+        from .wallet_apple import APNsError
 
+        tokens = []
         def responder(peticion):
+            tokens.append(peticion.url.path.rsplit("/", 1)[1])
             if peticion.url.path.endswith("/caido"):
                 raise httpx.ConnectError("sin red")
             return httpx.Response(200)
 
         cliente = ClienteAPNs(config_de_prueba(), cliente_http=httpx.Client(transport=httpx.MockTransport(responder)))
-        self.assertEqual(cliente.avisar(["caido", "bien"]), [])
+        with self.assertRaises(APNsError) as ctx:
+            cliente.avisar(["caido", "bien"])
+        self.assertTrue(ctx.exception.transitorio)
+        self.assertEqual(tokens, ["caido", "bien"])
+
+    def test_errores_http_conservan_los_tokens_muertos_y_no_exponen_datos(self):
+        from .wallet_apple import APNsError
+
+        for codigo, pasajero in ((429, True), (503, True), (403, False), (400, False)):
+            with self.subTest(codigo=codigo):
+                cliente, llamadas = self.cliente({"muerto": (410, "Unregistered"),
+                                                 "privado": (codigo, "BadPriority"), "bien": (200, "")})
+                with self.assertRaises(APNsError) as ctx:
+                    cliente.avisar(["muerto", "privado", "bien"])
+                self.assertEqual(ctx.exception.transitorio, pasajero)
+                self.assertEqual(ctx.exception.muertos, ("muerto",))
+                self.assertEqual(len(llamadas), 3)
+                self.assertNotIn("privado", str(ctx.exception))
 
     def test_arma_la_conexion_tls_http2_con_el_certificado(self):
         with tempfile.TemporaryDirectory() as carpeta:
@@ -230,3 +251,15 @@ class ClienteAPNsTests(SimpleTestCase):
     def test_sin_llave_no_crea_conexion(self):
         with self.assertRaises(WalletNoConfigurado):
             ClienteAPNs(config_de_prueba())  # sin ruta_llave
+
+
+class PaseAppleTicketsTests(SimpleTestCase):
+    def test_muestra_el_ultimo_ticket_y_la_lista(self):
+        from dataclasses import replace
+
+        estado = replace(ESTADO, puntos=2, tickets=("N-000003", "N-000007"))
+        tarjeta = contenido_pase(config_de_prueba(), estado)["storeCard"]
+        self.assertEqual(tarjeta["primaryFields"][0]["value"], "N-000007")
+        reverso = {c["key"]: c["value"] for c in tarjeta["backFields"]}
+        self.assertEqual(reverso["tickets"], "N-000003, N-000007")
+        self.assertIn("tickets para el sorteo", tarjeta["headerFields"][0]["changeMessage"])

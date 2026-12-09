@@ -138,6 +138,8 @@ class EstadoTarjeta:
     aviso: str = ""
     # Mensajes del Paseo que se ven en el detalle de la tarjeta: (id, título, texto), el más nuevo primero.
     mensajes: tuple = ()
+    # Tickets numerados válidos de la campaña («N-000001»...), en orden. Cada uno entra al sorteo final.
+    tickets: tuple = ()
 
     @property
     def id_pase(self) -> str:
@@ -242,24 +244,46 @@ def clase_lealtad(cfg: ConfigWallet) -> dict:
     return clase
 
 
+# Cuántos números de ticket se listan en el detalle del pase (el resto se resume): el pase tiene que seguir liviano.
+TICKETS_EN_EL_PASE = 30
+
+
+def plural(n: int, singular: str, plural_: str) -> str:
+    return f"{n} {singular if n == 1 else plural_}"
+
+
+def texto_tickets(tickets: tuple) -> str:
+    """«N-000001, N-000007» o, si son muchos, los primeros y «y 12 más»."""
+    if not tickets:
+        return "Todavía no tienes tickets."
+    visibles = ", ".join(tickets[:TICKETS_EN_EL_PASE])
+    resto = len(tickets) - TICKETS_EN_EL_PASE
+    return f"{visibles} y {resto} más (los ves todos en tu tarjeta web)." if resto > 0 else visibles
+
+
+def como_participar(bs_por_punto: str) -> str:
+    return (f"Cada Bs {bs_por_punto} en facturas aprobadas es 1 ticket para el sorteo; lo que sobra se acumula. "
+            "Valida tus facturas en recepción del Paseo o súbelas desde tu tarjeta web.")
+
+
 def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
-    pendientes = f"{estado.pendientes} compra{'s' if estado.pendientes != 1 else ''}"
+    pendientes = plural(estado.pendientes, "factura", "facturas")
     objeto = {
         "id": cfg.objeto_id(estado.id_pase),
         "classId": cfg.clase_id,
         "state": "ACTIVE" if estado.activo else "INACTIVE",
         "accountId": estado.codigo,
-        "loyaltyPoints": {"label": "Puntos", "balance": {"int": estado.puntos}},
-        "secondaryLoyaltyPoints": {"label": "Participaciones", "balance": {"int": estado.participaciones}},
+        # Los id de los módulos no cambian (la plantilla de la clase los usa); cambian los títulos.
+        "loyaltyPoints": {"label": "Tickets", "balance": {"int": estado.puntos}},
         "textModulesData": [
-            {"id": "puntos", "header": "Puntos", "body": str(estado.puntos)},
-            {"id": "participaciones", "header": "Participaciones", "body": str(estado.participaciones)},
+            {"id": "puntos", "header": "Tickets", "body": str(estado.puntos)},
+            {"id": "participaciones", "header": "Último ticket",
+             "body": estado.tickets[-1] if estado.tickets else "Aún no"},
             {"id": "faltan", "header": "Te faltan", "body": f"Bs {estado.faltan_bs}"},
-            {"id": "pendientes", "header": "Pendientes", "body": pendientes},
+            {"id": "pendientes", "header": "Por revisar", "body": pendientes},
             {"id": "sorteo", "header": "Sorteo", "body": estado.fecha_sorteo},
-            {"id": "como", "header": "Cómo sumar",
-             "body": f"Muestra este QR en caja al pagar. Cada Bs {estado.bs_por_punto} en compras validadas "
-                     "es 1 punto y 1 participación; lo que sobra se guarda para la siguiente compra."},
+            {"id": "tickets", "header": "Tus tickets", "body": texto_tickets(estado.tickets)},
+            {"id": "como", "header": "Cómo participar", "body": como_participar(estado.bs_por_punto)},
         ],
         "barcode": {"type": "QR_CODE", "value": estado.codigo, "alternateText": estado.codigo},
     }
@@ -277,7 +301,8 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
         token = firmar_banner(estado.puntos, estado.faltan_bs, estado.participaciones, estado.fecha_sorteo,
                               estado.bs_por_punto)
         objeto["heroImage"] = _imagen(f"{cfg.banner_base_url}/{token}.png",
-                                      f"{estado.puntos} puntos acumulados, te faltan Bs {estado.faltan_bs}")
+                                      f"{plural(estado.puntos, 'ticket', 'tickets')}, "
+                                      f"te faltan Bs {estado.faltan_bs} para el siguiente")
     return objeto
 
 

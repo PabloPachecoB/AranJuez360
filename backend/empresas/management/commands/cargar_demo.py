@@ -206,6 +206,9 @@ class Command(BaseCommand):
             )
             puntos.append(punto)
         self._usuario("caja.cafe@paseo.bo", email="caja.cafe@paseo.bo", rol=Usuario.Rol.CAJERO, empresa=cafe)
+        # Recepción del Paseo: valida facturas de cualquier local para el sorteo (tickets numerados).
+        self._usuario("recepcion@paseo.bo", email="recepcion@paseo.bo", rol=Usuario.Rol.VALIDADOR,
+                      first_name="Recepción", last_name="Paseo")
 
         # Cartelera y eventos reales del Paseo (retira los ficticios de versiones anteriores).
         call_command("importar_agenda_paseo", stdout=self.stdout)

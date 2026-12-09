@@ -22,6 +22,7 @@ import { CajaNegocio, FichaNegocio, FotosNegocio, HorariosNegocio, OfertasNegoci
 import { PrivacidadPage } from "./legal/PrivacidadPage";
 import { EliminarCuentaPage } from "./legal/EliminarCuentaPage";
 import { EscanearPage } from "./fidelizacion/negocio/EscanearPage";
+import { RecepcionPage } from "./fidelizacion/negocio/RecepcionPage";
 import { CartelRegistroPage } from "./fidelizacion/negocio/CartelRegistroPage";
 
 const Recepcion = lazy(() => import("./recepcion/Recepcion"));
@@ -124,6 +125,23 @@ function Contenido() {
       );
     }
     return <CajeroApp />;
+  }
+  // Recepción del Paseo: valida facturas de cualquier local y entrega tickets del sorteo.
+  if (usuario.rol === "VALIDADOR") {
+    return (
+      <Paseo360>
+        <div className="cajero">
+          <header className="cajero-barra">
+            <div>
+              <strong>Recepción · Paseo Aranjuez</strong>
+              <span className="muted"> · {usuario.first_name || usuario.email}</span>
+            </div>
+            <button type="button" className="btn ghost small" onClick={cerrarSesion}>Cerrar sesión</button>
+          </header>
+          <main className="main"><RecepcionPage /></main>
+        </div>
+      </Paseo360>
+    );
   }
   if (usuario.rol === "CLIENTE") return <ClienteApp />;
 

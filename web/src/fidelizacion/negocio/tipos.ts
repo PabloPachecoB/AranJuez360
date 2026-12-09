@@ -40,4 +40,12 @@ export interface CompraRegistrada {
   progreso?: ProgresoCliente;
   /** La misma compra ya estaba registrada (reintento con la misma clave): no sumó de nuevo. */
   yaRegistrada?: boolean;
+  /** NIT de quien emitió la factura (recepción). */
+  nitEmisor?: string;
+  /** Solo al registrarla: tickets que esta compra le dio y todos sus tickets válidos (N-000001…). */
+  ticketsNuevos?: string[];
+  tickets?: string[];
 }
+
+/** Caja de un local (sus compras) o recepción del Paseo (facturas de cualquier local, por NIT + número). */
+export type ModoEscaner = "caja" | "recepcion";

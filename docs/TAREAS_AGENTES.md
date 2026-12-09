@@ -204,6 +204,37 @@ servicio `wallet` del `docker-compose` corre `python manage.py sincronizar_pases
 **Terminado cuando:** aprobar una compra responde sin llamar a Google, y una prueba demuestra que el pase pendiente
 se publica después y que un fallo se reintenta.
 
+**Correcciones de sincronización (2026-12-09, `feature/wallet-sincronizacion`):**
+- Subir, retirar o rechazar una factura encola los pases de esa cuenta en la misma transacción, sin llamar a Google
+  ni a Apple desde esas acciones. Los reintentos idempotentes no agregan otro cambio.
+- `PaseWallet.version_cambios` aumenta con cada cambio encolado. Una publicación anterior deja pendiente la versión
+  nueva, también al bloquear/revocar durante la primera emisión. Se conserva la espera por límites de Google.
+- APNs informa los fallos de red/429/5xx para reintentarlos con espera; un fallo permanente queda visible como ERROR.
+  Los tokens muertos se eliminan aunque otro dispositivo falle.
+- Pruebas de regresión en `test_envios.py`, `test_cola_google.py`, `test_cola_apple.py` y `test_wallet_apple.py`.
+- Validación local: backend **759 aprobadas y 1 omitida** (concurrencia en PostgreSQL); **40/40 e2e** con base de
+  pruebas nueva; `makemigrations --check --dry-run` sin cambios. No se usó Docker ni se modificó el VPS.
+- Al desplegar la versión aprobada, aplicar **`sorteo.0016_pasewallet_version_cambios` antes de iniciar el código nuevo**
+  (backend y trabajador de Wallet). Es un campo adicional con valor inicial 0; no modifica compras, tickets ni saldos.
+  La prueba final en Android/iPhone reales sigue pendiente.
+
+**Revisión de facturas tras el cierre (2026-12-09, mismo PR #70):** la aprobación usa la campaña original del envío,
+incluido el estado `CERRADA` si se presentó dentro de sus fechas. No puede pasar al sorteo nuevo. La pausa sigue
+bloqueando aprobaciones y las compras nuevas siguen exigiendo campaña activa. Detalle de reglas, bloqueos, pruebas
+y alcance: [Facturas pendientes: campaña original y cierre](fidelizacion/REVISION_FACTURAS_POR_CAMPANIA.md).
+Validación tras este arreglo: **769 pruebas del backend aprobadas y 1 omitida** por necesitar PostgreSQL;
+**41/41 e2e aprobadas**; comprobación de migraciones sin cambios. No añade una migración nueva.
+
+**Observación de Alan y pedido del responsable en el #70:** se añade corte definitivo y
+[horarios de validación configurables por admin](fidelizacion/HORARIOS_VALIDACION.md), por ejemplo
+10:00–12:00 y 14:00–23:00. El corte del día del sorteo se configura aparte; revisar su valor inicial 00:00
+antes de producción. Los PDF indican sorteo el 6 de enero de 2027 a las 19:00. Wallet y la tarjeta siguen
+disponibles fuera de horario. [Cupones físicos y diferencias del registro digital](fidelizacion/REFERENCIA_VIAJE_CON_SANTA.md):
+conservar Bs 50 mínimo y Bs 300 por cupón; quedan por resolver edad, CI/nacimiento y equivalencia del ánfora.
+
+Validación tras añadir horarios: **786 pruebas backend aprobadas y una omitida; 42/42 e2e aprobadas**.
+Compilación web y comprobación de migraciones correctas. Incluye migración aditiva `sorteo.0017_horarios_validacion`.
+
 ### [ ] T5 — Caché compartida (Redis)
 
 - `CACHES["sorteo_throttle"]` usa archivos en disco y `default` es memoria local: con varios servidores los límites

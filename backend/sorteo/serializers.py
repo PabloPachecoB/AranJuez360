@@ -99,12 +99,40 @@ class CampaniaSerializer(serializers.Serializer):
     inicio = serializers.DateField(required=False, allow_null=True)
     cierre = serializers.DateField(required=False, allow_null=True)
     fecha_sorteo = serializers.DateField(required=False, allow_null=True)
+    # Sin valor por defecto aquí: si el panel no los manda, la campaña conserva los suyos.
+    monto_minimo_compra = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100000"), required=False,
+        error_messages={"min_value": "No puede ser negativo.", "invalid": "Escribe un monto, por ejemplo 50."},
+    )
+    prefijo_ticket = serializers.RegexField(
+        r"^[A-Za-z]{1,3}$", required=False,
+        error_messages={"invalid": "Usa de 1 a 3 letras, por ejemplo N."},
+    )
+    ganadores_distintos = serializers.BooleanField(required=False)
+
+    def validate_prefijo_ticket(self, valor):
+        return valor.upper()
 
 
 class AccionCampaniaSerializer(serializers.Serializer):
     motivo = serializers.CharField(required=False, allow_blank=True, max_length=250)
     cierre = serializers.DateField(required=False, allow_null=True)
     fecha_sorteo = serializers.DateField(required=False, allow_null=True)
+
+
+class HorarioCampaniaSerializer(serializers.Serializer):
+    horarios_validacion = serializers.JSONField()
+    hora_cierre_validacion = serializers.TimeField(input_formats=["%H:%M"], format="%H:%M")
+    motivo = serializers.CharField(min_length=5, max_length=100, trim_whitespace=True)
+
+    def validate_horarios_validacion(self, valor):
+        from django.core.exceptions import ValidationError
+        from .horarios import validar_franjas
+        try:
+            validar_franjas(valor)
+        except ValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+        return valor
 
 
 class CompraSerializer(serializers.Serializer):
@@ -115,6 +143,11 @@ class CompraSerializer(serializers.Serializer):
         "blank": "Escribe el número de factura o ticket.", "max_length": "El comprobante es demasiado largo."})
     monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto del ticket."})
     clave = serializers.UUIDField(error_messages={"invalid": "Clave de la compra no válida."})
+    # NIT de quien emitió la factura (recepción lo toma del QR de Impuestos). Opcional para la caja de un local.
+    nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    # Fecha impresa en la factura: recepción la exige (solo valen las de la campaña).
+    fecha_factura = serializers.DateField(required=False, allow_null=True, default=None,
+                                          error_messages={"invalid": "Fecha de la factura no válida."})
     # Foto del ticket: JPG o PNG, con los mismos topes de tamaño que toda imagen subida.
     foto = serializers.ImageField(
         required=False, allow_null=True,
@@ -122,6 +155,36 @@ class CompraSerializer(serializers.Serializer):
                     validar_imagen_subida],
         error_messages={"invalid_image": "La foto no es una imagen válida. Toma otra."},
     )
+
+
+class FacturaEnviadaSerializer(serializers.Serializer):
+    """Factura que sube el cliente desde su tarjeta. La foto es obligatoria: recepción revisa con ella."""
+
+    nit_emisor = serializers.CharField(max_length=30, error_messages={"blank": "Escribe el NIT de quien emitió la factura."})
+    comprobante = serializers.CharField(max_length=40, error_messages={
+        "blank": "Escribe el número de la factura.", "max_length": "El número es demasiado largo."})
+    monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto total de la factura."})
+    fecha_factura = serializers.DateField(error_messages={
+        "required": "Escribe la fecha de la factura.", "invalid": "Fecha de la factura no válida."})
+    clave = serializers.UUIDField(error_messages={"invalid": "Clave no válida."})
+    foto = serializers.ImageField(
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message="La foto debe ser JPG o PNG."),
+                    validar_imagen_subida],
+        error_messages={"required": "Sube una foto de la factura.", "invalid_image": "La foto no es una imagen válida."},
+    )
+
+
+class AprobarEnvioSerializer(serializers.Serializer):
+    """Recepción puede corregir lo que el cliente escribió mal, mirando la foto."""
+
+    nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    comprobante = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
+    monto = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
+    fecha_factura = serializers.DateField(required=False, allow_null=True, default=None)
+
+
+class RechazarEnvioSerializer(serializers.Serializer):
+    motivo = serializers.CharField(max_length=250, error_messages={"blank": "Escribe el motivo."})
 
 
 class DevolucionSerializer(serializers.Serializer):

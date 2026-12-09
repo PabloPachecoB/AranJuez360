@@ -35,7 +35,7 @@ class CampaniaAdmin(admin.ModelAdmin):
 
     list_display = ("nombre", "estado", "bs_por_punto", "inicio", "cierre", "fecha_sorteo", "lanzada_en")
     list_filter = ("estado",)
-    readonly_fields = ("estado", "lanzada_por", "lanzada_en")
+    readonly_fields = ("estado", "lanzada_por", "lanzada_en", "horarios_validacion", "hora_cierre_validacion")
     inlines = [EventoCampaniaInline]
     actions = ["lanzar", "pausar", "reanudar", "cerrar"]
     MOTIVO = "Desde el admin técnico de Django"
@@ -90,7 +90,7 @@ class CodigoInline(admin.TabularInline):
 
 def _a_la_cola(cuenta) -> None:
     """Marca sus pases para que sincronizar_pases --continuo los publique (regla 6: nada de Google en la petición)."""
-    cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+    cuenta.pases.encolar()
 
 
 class CuentaForm(forms.ModelForm):

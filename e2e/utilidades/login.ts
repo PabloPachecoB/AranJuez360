@@ -10,6 +10,7 @@ export const USUARIOS = {
   negocio: 'cafearanjuez@paseo.bo',
   cliente: 'cliente@paseo.bo',
   cajero: 'caja.cafe@paseo.bo',
+  recepcion: 'recepcion@paseo.bo',
 } as const;
 
 // El backend e2e guarda los correos como archivos: se toma el código del último enviado a `email`.

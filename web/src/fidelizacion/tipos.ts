@@ -10,6 +10,8 @@ export interface CampaniaPublica {
   estado: EstadoCampania;
   nombre: string | null;
   bs_por_punto: string | null;
+  /** Monto mínimo por factura para participar (0: sin mínimo). */
+  monto_minimo_compra?: string | null;
   fecha_sorteo: string | null;
   canales: Canal[];
   /** Enlace público a los términos; null mientras el Paseo no lo publique. */
@@ -48,6 +50,8 @@ export interface Tarjeta {
   campania: Omit<CampaniaPublica, "canales" | "terminos_url">;
   /** Null mientras no haya una campaña activa. */
   progreso: Progreso | null;
+  /** Tickets numerados de la campaña en curso (N-000001…): cada uno entra al sorteo final. */
+  tickets?: string[];
   pases: { google: EstadoPase; apple: EstadoPase | "NO_DISPONIBLE" };
 }
 

@@ -100,7 +100,7 @@ def compras_csv(actor, campania_id):
 
     def filas():
         for c in compras.iterator(chunk_size=2000):
-            yield [c.aprobada_en, c.comprobante, c.empresa.nombre, c.codigo_tarjeta, c.cuenta.nombre_completo,
+            yield [c.aprobada_en, c.comprobante, c.origen, c.codigo_tarjeta, c.cuenta.nombre_completo,
                    c.monto, _ESTADO_COMPRA.get(c.estado, c.estado), _persona(c.aprobada_por),
                    c.devuelta_en, _persona(c.devuelta_por), c.motivo_devolucion]
 

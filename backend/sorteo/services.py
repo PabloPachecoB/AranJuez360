@@ -411,7 +411,7 @@ def revocar_codigo(cuenta_id: int, actor, motivo: str) -> CodigoTarjeta:
             actual.save(update_fields=["activo", "revocado_en", "revocado_por", "motivo"])
             _auditar(cuenta, EventoAuditoria.Tipo.CODIGO_REVOCADO, actor=actor, detalle=f"{actual.codigo}: {motivo}")
         nuevo = _crear_codigo(cuenta, actor=actor)
-        cuenta.pases.filter(estado_sync=PaseWallet.Sync.SINCRONIZADO).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+        cuenta.pases.encolar()
         return nuevo
 
 
@@ -436,7 +436,7 @@ def cambiar_bloqueo(cuenta_id: int, actor, motivo: str, bloquear: bool) -> Cuent
         cuenta.save(update_fields=["estado"])
         tipo = EventoAuditoria.Tipo.CUENTA_BLOQUEADA if bloquear else EventoAuditoria.Tipo.CUENTA_DESBLOQUEADA
         _auditar(cuenta, tipo, actor=actor, detalle=motivo)
-        cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(estado_sync=PaseWallet.Sync.PENDIENTE)
+        cuenta.pases.encolar()
     return cuenta
 
 
@@ -449,6 +449,7 @@ def dar_de_baja(cuenta_id: int, confirmacion: str) -> None:
     - Borra su nombre, correo y celular (quedan libres: puede volver a registrarse) y desvincula la app.
     - Anula sus códigos y cierra todas sus sesiones; el pase de Wallet pasa a INACTIVE (trabajador).
     - Sus compras se conservan sin datos personales (auditoría del sorteo y de los locales).
+    - Las facturas que subió y nadie revisó todavía se borran, con su foto.
     - Sale del ranking de los sorteos en curso; en uno ya cerrado el resultado no cambia.
     """
     if (confirmacion or "").strip().upper() != CONFIRMACION_BAJA:
@@ -469,9 +470,10 @@ def dar_de_baja(cuenta_id: int, confirmacion: str) -> None:
                                    "correo_verificado_en", "celular_verificado_en", "usuario", "version_sesion"])
         cuenta.codigos.filter(activo=True).update(activo=False)
         DesafioContacto.objects.filter(cuenta=cuenta).delete()  # guardan el correo o celular de destino
+        from .envios import descartar_pendientes  # envios importa services
+        descartar_pendientes(cuenta)  # facturas sin revisar: se borran con su foto
         _auditar(cuenta, EventoAuditoria.Tipo.CUENTA_BAJA)
-        cuenta.pases.exclude(estado_sync=PaseWallet.Sync.SIN_EMITIR).update(
-            estado_sync=PaseWallet.Sync.PENDIENTE, fallos_seguidos=0, proximo_intento=None)
+        cuenta.pases.encolar(reiniciar_reintentos=True)
 
 
 def resolver_codigo(valor: str) -> CuentaFidelizacion:
@@ -520,6 +522,7 @@ def datos_campania(campania: Campania | None) -> dict:
             "estado": Campania.Estado.ACTIVA.value,
             "nombre": campania.nombre,
             "bs_por_punto": str(campania.bs_por_punto.quantize(_CENT)),
+            "monto_minimo_compra": str(campania.monto_minimo_compra.quantize(_CENT)),
             "fecha_sorteo": campania.fecha_sorteo.isoformat() if campania.fecha_sorteo else None,
         }
     ultima = Campania.objects.exclude(estado=Campania.Estado.BORRADOR).order_by("-creada_en").first()
@@ -528,6 +531,7 @@ def datos_campania(campania: Campania | None) -> dict:
         "estado": ultima.estado if ultima else "SIN_CAMPANIA",
         "nombre": ultima.nombre if ultima else None,
         "bs_por_punto": None,
+        "monto_minimo_compra": None,
         "fecha_sorteo": ultima.fecha_sorteo.isoformat() if ultima and ultima.fecha_sorteo else None,
     }
 
@@ -557,5 +561,13 @@ def datos_tarjeta(cuenta: CuentaFidelizacion) -> dict:
         "primer_nombre": cuenta.primer_nombre,
         "campania": datos_campania(campania),
         "progreso": progreso,
+        # Tickets numerados de la campaña en curso (cada «Bs por punto» = 1 ticket), para el sorteo final.
+        "tickets": _tickets_de(cuenta, campania),
         "pases": estado_pases(cuenta),
     }
+
+
+def _tickets_de(cuenta: CuentaFidelizacion, campania: Campania | None) -> list[str]:
+    from .tickets import de_la_cuenta  # tickets importa services: se evita la importación circular
+
+    return de_la_cuenta(cuenta, campania)

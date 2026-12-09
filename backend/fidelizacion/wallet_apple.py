@@ -15,7 +15,7 @@ Configuración por variables de entorno (nunca en git; certificados y llave fuer
 - APPLE_WALLET_WEB_SERVICE_URL: https del servicio que actualiza los pases (opcional; sin él el
   pase no se actualiza solo).
 
-El pase solo lleva el código opaco del cliente, montos, puntos y, si se pasa, su primer nombre.
+El pase solo lleva el código opaco del cliente, montos, tickets y, si se pasa, su primer nombre.
 Nunca correo, celular ni en qué local compró.
 """
 
@@ -165,13 +165,14 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
     serial = estado.id_pase
     if not re.match(r"^[A-Za-z0-9._-]+$", serial):
         raise ValueError("El código del pase solo admite letras, números, punto, guion y guion bajo.")
-    pendientes = f"{estado.pendientes} compra{'s' if estado.pendientes != 1 else ''}"
+    from .wallet_google import como_participar, plural, texto_tickets
+
+    pendientes = plural(estado.pendientes, "factura", "facturas")
     nombre = (estado.primer_nombre or "").strip().split(" ")[0]
 
     reverso = [
-        {"key": "como", "label": "Cómo sumar",
-         "value": f"Muestra este QR en caja al pagar. Cada Bs {estado.bs_por_punto} en compras validadas "
-                  "es 1 punto y 1 participación; lo que sobra se guarda para la siguiente compra."},
+        {"key": "tickets", "label": "Tus tickets", "value": texto_tickets(estado.tickets)},
+        {"key": "como", "label": "Cómo participar", "value": como_participar(estado.bs_por_punto)},
         {"key": "codigo", "label": "Tu código", "value": estado.codigo},
     ]
     if estado.aviso:
@@ -186,13 +187,13 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
         reverso.append({"key": "reglas", "label": "Reglas del sorteo", "value": cfg.reglas_url})
 
     tarjeta = {
-        "headerFields": [{"key": "puntos", "label": "PUNTOS", "value": estado.puntos,
-                          "changeMessage": "Ahora tienes %@ puntos."}],
-        "primaryFields": [{"key": "participaciones", "label": "Participaciones",
-                           "value": estado.participaciones}],
+        "headerFields": [{"key": "puntos", "label": "TICKETS", "value": estado.puntos,
+                          "changeMessage": "Ahora tienes %@ tickets para el sorteo."}],
+        "primaryFields": [{"key": "participaciones", "label": "Último ticket",
+                           "value": estado.tickets[-1] if estado.tickets else "Aún no"}],
         "secondaryFields": [
             {"key": "faltan", "label": "Te faltan", "value": f"Bs {estado.faltan_bs}"},
-            {"key": "pendientes", "label": "Pendientes", "value": pendientes},
+            {"key": "pendientes", "label": "Por revisar", "value": pendientes},
             # Al cerrar o lanzar un sorteo el iPhone avisa en la pantalla bloqueada («Sorteo: Terminado»).
             {"key": "sorteo", "label": "Sorteo", "value": estado.fecha_sorteo, "changeMessage": "Sorteo: %@"},
         ],
@@ -242,6 +243,15 @@ URL_APNS = "https://api.push.apple.com"
 _APNS_TOKEN_MUERTO = frozenset({"BadDeviceToken", "Unregistered", "DeviceTokenNotForTopic"})
 
 
+class APNsError(RuntimeError):
+    """Fallo de notificación, sin tokens ni respuestas privadas en el mensaje."""
+
+    def __init__(self, *, transitorio, muertos=()):
+        super().__init__("No se pudo notificar el cambio a Apple Wallet.")
+        self.transitorio = transitorio
+        self.muertos = tuple(muertos)
+
+
 class ClienteAPNs:
     """Avisa a los iPhone que un pase cambió (push vacío). El iPhone luego pide el pase nuevo al servicio.
 
@@ -270,13 +280,16 @@ class ClienteAPNs:
         return httpx.Client(http2=True, verify=contexto, timeout=timeout, trust_env=False)
 
     def avisar(self, push_tokens) -> list[str]:
-        """Envía el aviso a cada token. Devuelve los tokens muertos (para borrar sus registros)."""
+        """Intenta todos los dispositivos; conserva los fallos para que la cola pueda reintentarlos."""
         muertos = []
+        fallos = False
+        transitorio = False
         for token in push_tokens:
             try:
                 respuesta = self._http.post(f"{URL_APNS}/3/device/{token}", json={},
                                             headers={"apns-topic": self.cfg.pass_type_id, "apns-priority": "5"})
             except httpx.HTTPError:  # un dispositivo o una conexión caída no debe frenar a los demás
+                fallos = transitorio = True
                 continue
             if respuesta.status_code == 410:
                 muertos.append(token)
@@ -287,6 +300,13 @@ class ClienteAPNs:
                     motivo = ""
                 if motivo in _APNS_TOKEN_MUERTO:
                     muertos.append(token)
+                else:
+                    fallos = True
+            elif respuesta.status_code != 200:
+                fallos = True
+                transitorio = transitorio or respuesta.status_code == 429 or respuesta.status_code >= 500
+        if fallos:
+            raise APNsError(transitorio=transitorio, muertos=muertos)
         return muertos
 
 

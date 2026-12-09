@@ -5,6 +5,7 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
+from django.test import override_settings
 from django.utils import timezone
 
 from empresas.models import Empresa
@@ -17,6 +18,7 @@ from .base import SorteoBase
 HOY = timezone.localdate()
 
 
+@override_settings(SORTEO_REGISTRO_EN_CAJA=True)  # estas pruebas cubren el registro por la caja de un local
 class ComprasTests(SorteoBase):
     RUTA = "negocio/compras/"
 
@@ -77,6 +79,7 @@ class ComprasTests(SorteoBase):
         Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.PAUSADA)
         resp = self.comprar()
         self.assertEqual((resp.status_code, resp.data["codigo"]), (409, "sorteo_en_pausa"))
+        self.assertIn("las facturas no suman tickets", str(resp.data["detail"]))
         self.assertFalse(CompraSorteo.objects.exists())
 
     def test_sin_sorteo_cerrado_no_suma(self):
@@ -136,14 +139,14 @@ class ComprasTests(SorteoBase):
         real = compras.sorteo_que_acepta_compras
         llamadas = []
 
-        def sorteo_viejo():
+        def sorteo_viejo(dia=None):
             # La primera revisión ve el sorteo en curso; justo después el admin lo pausa.
             llamadas.append(1)
             if len(llamadas) == 1:
-                campania = real()
+                campania = real(dia)
                 Campania.objects.filter(pk=campania.pk).update(estado=Campania.Estado.PAUSADA)
                 return campania
-            return real()
+            return real(dia)
 
         with mock.patch.object(compras, "sorteo_que_acepta_compras", side_effect=sorteo_viejo):
             resp = self.comprar("F-0001")
@@ -239,7 +242,7 @@ class ComprasTests(SorteoBase):
         publicar.assert_not_called()  # nunca se llama a Google dentro de la petición
         pase.refresh_from_db()
         self.assertEqual(pase.estado_sync, PaseWallet.Sync.PENDIENTE)
-        self.assertEqual(resp.data["wallet"], "sincronizado")  # respuesta armada antes del commit
+        self.assertEqual(resp.data["wallet"], "pendiente")  # el cambio y la cola se confirman juntos
         self.assertEqual(self.get(self.RUTA).data["results"][0]["wallet"], "pendiente")
 
     def test_el_pase_muestra_los_puntos_nuevos(self):
@@ -282,13 +285,14 @@ class ComprasTests(SorteoBase):
             ruta = f"compras/{compra.pk}/foto/"
             foto = self.get(ruta)
             self.assertEqual((foto.status_code, foto["Content-Type"]), (200, "image/png"))
-            foto.close()
+            # Leerla entera (no .close()): cerrar sin leer dispara request_finished y en Postgres cierra la conexión de la prueba.
+            b"".join(foto.streaming_content)
             self.client.force_authenticate(self.caja_otra)
             self.assertEqual(self.get(ruta).status_code, 404)  # otro local: ni confirma que existe
             self.client.force_authenticate(None)
             self.assertEqual(self.get(ruta).status_code, 401)
             self.client.force_authenticate(Usuario.objects.create_user("a@p.bo", password="x", rol=Usuario.Rol.ADMIN))
-            self.get(ruta).close()
+            b"".join(self.get(ruta).streaming_content)
 
     def test_foto_invalida(self):
         from django.core.files.uploadedfile import SimpleUploadedFile

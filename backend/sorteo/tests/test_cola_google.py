@@ -16,7 +16,7 @@ from django.test import SimpleTestCase
 from django.utils import timezone
 
 from fidelizacion.wallet_google import ClienteWallet, WalletErrorAPI
-from sorteo import pase
+from sorteo import pase, services
 from sorteo.models import CuentaFidelizacion, EventoAuditoria, PaseWallet
 from usuarios.models import Usuario
 
@@ -98,6 +98,88 @@ class ColaGoogleTests(SorteoBase):
         registro.refresh_from_db()
         self.assertEqual((registro.estado_sync, registro.fallos_seguidos, registro.proximo_intento),
                          (S.SINCRONIZADO, 0, None))
+
+    def test_un_bloqueo_durante_la_publicacion_se_conserva_para_la_siguiente(self):
+        registro = self.pase_pendiente()
+        vistos = []
+
+        def publicar(cliente, estado, *, avisar=False):
+            vistos.append(estado.activo)
+            services.cambiar_bloqueo(registro.cuenta_id, None, "Bloqueo por revisión", bloquear=True)
+
+        with mock.patch.object(_ClienteFalso, "publicar_pase", new=publicar):
+            pase.procesar_pendientes()
+        self.assertEqual(vistos, [True])
+        registro.refresh_from_db()
+        self.assertEqual((registro.estado_sync, registro.version_cambios), (S.PENDIENTE, 2))
+        # La siguiente vuelta toma la cuenta actual, aunque el llamador conserve un objeto antiguo.
+        pase.publicar_google(registro.cuenta, entre_sorteos=True)
+        self.assertFalse(_ClienteFalso.publicados[-1].activo)
+        registro.refresh_from_db()
+        self.assertEqual(registro.estado_sync, S.SINCRONIZADO)
+
+    def test_revocar_un_pase_que_ya_estaba_pendiente_no_pierde_el_qr_nuevo(self):
+        registro = self.pase_pendiente()
+        codigos = []
+
+        def publicar(cliente, estado, *, avisar=False):
+            codigos.append(estado.codigo)
+            services.revocar_codigo(registro.cuenta_id, None, "Código compartido")
+
+        with mock.patch.object(_ClienteFalso, "publicar_pase", new=publicar):
+            pase.procesar_pendientes()
+        registro.refresh_from_db()
+        self.assertEqual((registro.estado_sync, registro.version_cambios), (S.PENDIENTE, 2))
+        pase.procesar_pendientes()
+        self.assertNotEqual(_ClienteFalso.publicados[-1].codigo, codigos[0])
+
+    def test_cambios_durante_la_primera_emision_tambien_se_encolan(self):
+        registro = self.pase_pendiente()
+        PaseWallet.objects.filter(pk=registro.pk).update(estado_sync=S.SIN_EMITIR)
+
+        def bloquear(cliente, estado, *, avisar=False):
+            services.cambiar_bloqueo(registro.cuenta_id, None, "Bloqueo mientras se emite", bloquear=True)
+
+        with mock.patch.object(_ClienteFalso, "publicar_pase", new=bloquear):
+            pase.publicar_google(registro.cuenta, entre_sorteos=True)
+        registro.refresh_from_db()
+        self.assertEqual((registro.estado_sync, registro.version_cambios), (S.PENDIENTE, 2))
+
+    def test_dos_respuestas_fuera_de_orden_no_cancelan_la_reparacion(self):
+        anterior = self.pase_pendiente()
+        anterior.cuenta.pases.encolar()
+        nuevo = PaseWallet.objects.get(pk=anterior.pk)
+        # Google recibió primero el estado nuevo y luego el antiguo; las respuestas terminan al revés.
+        pase._completar_publicacion(anterior, puntos=0)
+        pase._completar_publicacion(nuevo, puntos=1)
+        nuevo.refresh_from_db()
+        self.assertEqual(nuevo.estado_sync, S.PENDIENTE)
+        pase.procesar_pendientes()
+        nuevo.refresh_from_db()
+        self.assertEqual(nuevo.estado_sync, S.SINCRONIZADO)
+
+    def test_error_de_una_version_antigua_no_sobrescribe_el_reintento_nuevo(self):
+        registro = self.pase_pendiente()
+
+        def fallar(cliente, estado, *, avisar=False):
+            registro.cuenta.pases.encolar(reiniciar_reintentos=True)
+            raise WalletErrorAPI("Google rechazó la versión antigua", estado=400)
+
+        with mock.patch.object(_ClienteFalso, "publicar_pase", new=fallar):
+            pase.procesar_pendientes()
+        registro.refresh_from_db()
+        self.assertEqual((registro.estado_sync, registro.fallos_seguidos), (S.PENDIENTE, 0))
+        self.assertFalse(EventoAuditoria.objects.filter(tipo=EventoAuditoria.Tipo.WALLET_ERROR).exists())
+
+    def test_encolar_cambios_respeta_la_espera_de_google_y_no_emite_pases_nuevos(self):
+        espera = timezone.now() + timedelta(minutes=5)
+        registro = self.pase_pendiente(proximo_intento=espera, fallos_seguidos=2)
+        sin_emitir = PaseWallet.objects.create(cuenta=registro.cuenta, plataforma="APPLE", pase_id="pw-sin-emitir")
+        registro.cuenta.pases.encolar()
+        registro.refresh_from_db()
+        sin_emitir.refresh_from_db()
+        self.assertEqual((registro.proximo_intento, registro.fallos_seguidos), (espera, 2))
+        self.assertEqual((sin_emitir.estado_sync, sin_emitir.version_cambios), (S.SIN_EMITIR, 0))
 
     def test_un_429_frena_toda_la_tanda(self):
         primero, segundo = self.pase_pendiente(), self.pase_pendiente()
