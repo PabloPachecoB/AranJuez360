@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-const ACTUALIZADA = "5 de diciembre de 2026";
+const ACTUALIZADA = "10 de diciembre de 2026";
 const CORREO_PRIVACIDAD = "paseoaranjuez360@paseoaranjuez.com";
 
 /**
@@ -8,7 +8,8 @@ const CORREO_PRIVACIDAD = "paseoaranjuez360@paseoaranjuez.com";
  * Debe coincidir con lo que el código realmente hace; si cambia algo de esto, actualizar la página:
  * - permisos: app/app.json (cámara, Face ID/huella, micrófono);
  * - cuenta de la app: backend/usuarios/models.py (Usuario);
- * - Sorteo Paseo: backend/sorteo/models.py (CuentaFidelizacion) y el pase de Google Wallet
+ * - Sorteo Paseo: backend/sorteo/models.py (CuentaFidelizacion, con cédula y fecha de nacimiento para el
+ *   cupón: backend/sorteo/identidad.py y tickets_pdf.py) y el pase de Google Wallet
  *   (backend/fidelizacion/wallet_google.py: código, puntos y solo el primer nombre);
  * - terceros: correo por SMTP (EMAIL_*), Google Wallet, y el modelo de IA de Jarvis (LLM_PROVIDER / QWEN_*).
  */
@@ -54,9 +55,10 @@ export function PrivacidadPage() {
           <Lista
             items={[
               "Nombres, apellidos, correo y celular, y cuándo verificaste cada uno.",
+              "Cédula de identidad (con complemento, si tiene) y fecha de nacimiento. Las pedimos al registrarte porque van impresas en tus cupones del sorteo y sirven para comprobar la identidad de quien gane.",
               "Cuándo aceptaste los términos del sorteo.",
               "Tus compras validadas para el sorteo: monto, número y foto del comprobante, en qué negocio y cuándo.",
-              "Tus puntos y participaciones.",
+              "Tus puntos y participaciones, y los tickets numerados que te tocan en cada campaña.",
             ]}
           />
           <p>No pedimos ni guardamos números de tarjeta bancaria ni contraseñas de otras cuentas.</p>
@@ -79,7 +81,8 @@ export function PrivacidadPage() {
               "Darte acceso a tu cuenta, a tu saldo de puntos y a tu tarjeta del sorteo.",
               "Enviarte los códigos para verificar tu correo o tu celular y para recuperar tu tarjeta.",
               "Validar tus compras y canjes en los negocios del Paseo, y evitar fraudes o tarjetas repetidas.",
-              "Hacer el sorteo y contactar a quien gane.",
+              "Enviarte por correo tus cupones del sorteo en PDF, con tus tickets, tu nombre, tu cédula y tu fecha de nacimiento.",
+              "Hacer el sorteo, comprobar con tu cédula que quien gana es el titular de la tarjeta y contactarlo.",
               "Que Jarvis te responda y te recomiende según tus pedidos y lo que le cuentes, si hablas con él.",
               "Mejorar el servicio del Paseo con estadísticas generales (por ejemplo, de qué zona vienen más visitantes).",
             ]}
@@ -90,10 +93,10 @@ export function PrivacidadPage() {
         <Seccion titulo="Con quién se comparten">
           <Lista
             items={[
-              <span key="negocios"><strong>Negocios del Paseo:</strong> al escanear tu tarjeta o validar una compra ven solo tu nombre reducido (por ejemplo, «María G.») y el monto de esa compra; nunca tu correo ni tu celular.</span>,
+              <span key="negocios"><strong>Negocios del Paseo:</strong> al escanear tu tarjeta o validar una compra ven solo tu nombre reducido (por ejemplo, «María G.») y el monto de esa compra; nunca tu correo, tu celular, tu cédula ni tu fecha de nacimiento.</span>,
               <span key="admin"><strong>Administración del Paseo:</strong> puede revisar las cuentas, las compras y los puntos para auditar el sorteo y evitar fraudes.</span>,
-              <span key="google"><strong>Google:</strong> si guardas tu tarjeta en Google Wallet, Google recibe lo que se ve en ella: un código opaco, tus puntos, participaciones, cuánto te falta, la fecha del sorteo y tu primer nombre. Nunca tu correo, tu celular ni en qué local compraste. Google trata esos datos según su propia política de privacidad.</span>,
-              <span key="correo"><strong>Proveedor de correo:</strong> los códigos de verificación se envían por un servicio de correo electrónico, que recibe tu correo y el mensaje.</span>,
+              <span key="google"><strong>Google:</strong> si guardas tu tarjeta en Google Wallet, Google recibe lo que se ve en ella: un código opaco, tus puntos, participaciones, cuánto te falta, la fecha del sorteo y tu primer nombre. Nunca tu correo, tu celular, tu cédula, tu fecha de nacimiento ni en qué local compraste. Google trata esos datos según su propia política de privacidad.</span>,
+              <span key="correo"><strong>Proveedor de correo:</strong> los códigos de verificación y tus cupones en PDF se envían por un servicio de correo electrónico, que recibe tu correo y el mensaje. El PDF va solo al correo que verificaste, no se guarda en ningún enlace público y nadie más puede descargarlo.</span>,
               <span key="ia"><strong>Proveedor de inteligencia artificial:</strong> los mensajes y las notas de voz que le envías a Jarvis se procesan con un modelo de IA, que puede funcionar en un servicio en la nube. No le envíes datos sensibles.</span>,
             ]}
           />
@@ -102,7 +105,8 @@ export function PrivacidadPage() {
 
         <Seccion titulo="Cuánto tiempo guardamos tus datos">
           <p>
-            Mientras tu cuenta o tu tarjeta estén activas. Si pides que las eliminemos, borramos tus datos personales;
+            Mientras tu cuenta o tu tarjeta estén activas. Si das de baja tu tarjeta del sorteo, borramos tus datos
+            personales, incluidas tu cédula y tu fecha de nacimiento. Si pides que eliminemos tu cuenta, también;
             podemos conservar un registro mínimo de las compras y transacciones ya validadas por temas contables y
             para la auditoría del sorteo.
           </p>

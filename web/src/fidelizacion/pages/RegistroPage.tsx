@@ -7,14 +7,14 @@ import { enlaceSeguro } from "../formato";
 import { BOLIVIA, ayudaCelular, celularConCodigo } from "../paises";
 import { desafioPendiente, sesionTarjeta } from "../sesion";
 import type { Canal, CampaniaPublica } from "../tipos";
-import { errorCelular, errorCorreo, errorNombre, soloCelular } from "../validacion";
+import { errorCedula, errorCelular, errorCorreo, errorFechaNacimiento, errorNombre, fechaLocalHoy, soloCelular } from "../validacion";
 
 export function RegistroPage() {
   const navegar = useNavigate();
   const [campania, setCampania] = useState<CampaniaPublica | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
-  const [form, setForm] = useState({ nombres: "", apellidos: "", correo: "", celular: "" });
+  const [form, setForm] = useState({ nombres: "", apellidos: "", cedula: "", fecha_nacimiento: "", correo: "", celular: "" });
   const [pais, setPais] = useState<string>(BOLIVIA);
   const [canal, setCanal] = useState<Canal>("CORREO");
   const [terminos, setTerminos] = useState(false);
@@ -56,6 +56,8 @@ export function RegistroPage() {
   function revisar(k: keyof typeof form): string | null {
     if (k === "correo") return errorCorreo(form.correo);
     if (k === "celular") return errorCelular(pais, form.celular);
+    if (k === "cedula") return errorCedula(form.cedula);
+    if (k === "fecha_nacimiento") return errorFechaNacimiento(form.fecha_nacimiento);
     return errorNombre(form[k]);
   }
   /** Al salir de un campo ya escrito, dice qué le falta sin esperar al envío. */
@@ -80,7 +82,7 @@ export function RegistroPage() {
     setYaTiene(false);
     // Primero en la página: se dice qué falta sin ir al servidor.
     const locales: Record<string, string> = {};
-    for (const k of ["nombres", "apellidos", "correo", "celular"] as const) {
+    for (const k of ["nombres", "apellidos", "cedula", "fecha_nacimiento", "correo", "celular"] as const) {
       const falta = revisar(k);
       if (falta) locales[k] = falta;
     }
@@ -137,6 +139,21 @@ export function RegistroPage() {
           <input className={inputClase} value={form.apellidos} onChange={set("apellidos")} onBlur={alSalir("apellidos")} autoComplete="family-name" required />
           {campo("apellidos")}
         </label>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className={labelClase}>
+            Cédula de identidad
+            <input className={inputClase} value={form.cedula} onChange={set("cedula")} onBlur={alSalir("cedula")}
+              maxLength={24} autoCapitalize="characters" aria-describedby="ayuda-cedula" required />
+            <Ayuda id="ayuda-cedula">Como en tu documento, con su complemento.</Ayuda>
+            {campo("cedula")}
+          </label>
+          <label className={labelClase}>
+            Fecha de nacimiento
+            <input className={inputClase} type="date" value={form.fecha_nacimiento} onChange={set("fecha_nacimiento")}
+              onBlur={alSalir("fecha_nacimiento")} max={fechaLocalHoy()} autoComplete="bday" required />
+            {campo("fecha_nacimiento")}
+          </label>
+        </div>
         <label className={labelClase}>
           Correo
           <input

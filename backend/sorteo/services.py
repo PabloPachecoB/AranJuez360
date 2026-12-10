@@ -192,7 +192,8 @@ def _crear_desafio(cuenta, canal: str, destino: str, proposito: str, ip: str = "
     return desafio
 
 
-def registrar(*, nombres, apellidos, correo, celular, canal, acepta_terminos, ip: str = "") -> DesafioContacto:
+def registrar(*, nombres, apellidos, correo, celular, canal, acepta_terminos, ip: str = "",
+              cedula=None, fecha_nacimiento=None) -> DesafioContacto:
     """Crea la cuenta (pendiente) y envía el código al contacto elegido.
 
     Si ese contacto ya tiene una tarjeta se dice claramente, para que la persona entre a la suya en vez de crear
@@ -218,6 +219,10 @@ def registrar(*, nombres, apellidos, correo, celular, canal, acepta_terminos, ip
         )
         datos = dict(nombres=nombres, apellidos=apellidos, correo=correo, celular=celular,
                      acepto_terminos_en=timezone.now() if acepta_terminos else None)
+        if cedula is not None:
+            datos["cedula"] = cedula
+        if fecha_nacimiento is not None:
+            datos["fecha_nacimiento"] = fecha_nacimiento
         if cuenta is None:
             cuenta = CuentaFidelizacion.objects.create(**datos)
         else:
@@ -463,11 +468,14 @@ def dar_de_baja(cuenta_id: int, confirmacion: str) -> None:
         cuenta.correo = f"baja-{cuenta.pk}@tarjeta-dada-de-baja.invalid"
         cuenta.correo_canonico = ""
         cuenta.celular = ""
+        cuenta.cedula = ""
+        cuenta.fecha_nacimiento = None
         cuenta.correo_verificado_en = cuenta.celular_verificado_en = None
         cuenta.usuario = None
         cuenta.version_sesion = F("version_sesion") + 1  # cierra la sesión en todos los dispositivos
         cuenta.save(update_fields=["estado", "nombres", "apellidos", "correo", "correo_canonico", "celular",
-                                   "correo_verificado_en", "celular_verificado_en", "usuario", "version_sesion"])
+                                   "cedula", "fecha_nacimiento", "correo_verificado_en", "celular_verificado_en",
+                                   "usuario", "version_sesion"])
         cuenta.codigos.filter(activo=True).update(activo=False)
         DesafioContacto.objects.filter(cuenta=cuenta).delete()  # guardan el correo o celular de destino
         from .envios import descartar_pendientes  # envios importa services

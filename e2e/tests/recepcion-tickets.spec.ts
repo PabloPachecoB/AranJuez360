@@ -1,6 +1,9 @@
 // Campaña con tickets: recepción del Paseo valida facturas de cualquier local (NIT + número) y entrega
 // tickets numerados. La misma factura no suma dos veces.
 import { expect, test, type Page } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { CARPETA_CORREOS } from '../playwright.config';
 import { iniciarSesion, USUARIOS } from '../utilidades/login';
 import { asegurarSorteo, crearTarjeta } from '../utilidades/sorteo';
 
@@ -52,4 +55,9 @@ test('recepción valida facturas de varios locales y el cliente recibe tickets n
   await cliente.reload();
   await expect(cliente.getByRole('list', { name: 'Tus números de ticket' }).getByRole('listitem').first())
     .toHaveText(/^[A-Z]{1,3}-\d{6}$/);
+  const ticket = (await cliente.getByRole('list', { name: 'Tus números de ticket' }).getByRole('listitem').first().textContent())!.trim();
+  await expect.poll(() => readdirSync(CARPETA_CORREOS).some((archivo) => {
+    const mensaje = readFileSync(path.join(CARPETA_CORREOS, archivo), 'utf8');
+    return mensaje.includes(ticket) && mensaje.includes('Content-Type: application/pdf');
+  })).toBe(true);
 });
