@@ -7,8 +7,14 @@
   cliente) se antepone con ' para que Excel no la ejecute.
 - Se genera en partes (streaming) y con .iterator(): sirve igual con 1.000 o 1.000.000 de filas.
 - Cada descarga queda en el historial de la campaña: quién, cuándo y cuántas filas.
+
+La lista oficial de tickets (`tickets_csv`) es la excepción a los contactos enmascarados: el sorteo final se
+hace en otro sistema y ese sistema necesita identificar a quien gane. Por eso solo se exporta con la campaña
+CERRADA (la lista ya no cambia) y queda auditada con su huella SHA-256.
 """
 import csv
+import hashlib
+import tempfile
 from datetime import datetime
 from decimal import ROUND_FLOOR, Decimal
 
@@ -16,7 +22,7 @@ from django.utils import timezone
 
 from .campanias import _registrar
 from .canales import enmascarar
-from .models import CompraSorteo, DesafioContacto, EventoCampania
+from .models import Campania, CompraSorteo, CuentaFidelizacion, DesafioContacto, EventoCampania, TicketSorteo
 from .errores import SorteoError
 from . import ranking
 from .ranking import _base, elegir_campania
@@ -66,6 +72,10 @@ def _nombre_archivo(tipo, campania):
     return f"sorteo-{campania.pk}-{tipo}-{timezone.localdate():%Y-%m-%d}.csv"
 
 
+# Hasta este tamaño el archivo se arma en memoria; más grande, en un temporal del disco que se borra solo.
+_MEMORIA_MAX = 8 * 1024 * 1024
+
+
 def ranking_csv(actor, campania_id):
     """(generador de líneas, nombre del archivo). El orden es el del ranking: el primero es el ganador."""
     campania = elegir_campania(campania_id)
@@ -108,3 +118,47 @@ def compras_csv(actor, campania_id):
                   "Registró", "Devuelta el", "Devolvió", "Motivo de la devolución"]
     return _filas(encabezado, filas()), _nombre_archivo("compras", campania)
 
+
+
+def tickets_csv(actor, campania_id):
+    """Lista oficial de tickets válidos para hacer el sorteo final en otro sistema.
+
+    Devuelve (archivo listo para leer, nombre, huella SHA-256, cantidad de tickets). Entran solo los tickets
+    VÁLIDOS de cuentas ACTIVAS: los anulados por devolución, las cuentas bloqueadas y las dadas de baja quedan
+    fuera. El archivo se arma completo antes de enviarlo para que la huella sea la de los bytes descargados.
+    """
+    campania = elegir_campania(campania_id)
+    if campania is None:
+        raise SorteoError("sin_campania", "Todavía no hay campañas lanzadas para exportar.", 404)
+    if campania.estado != Campania.Estado.CERRADA:
+        raise SorteoError(
+            "campania_abierta",
+            "La lista oficial de tickets se exporta con la campaña cerrada, para que no cambie después.", 409)
+    tickets = (TicketSorteo.objects
+               .filter(campania=campania, estado=TicketSorteo.Estado.VALIDO,
+                       cuenta__estado=CuentaFidelizacion.Estado.ACTIVA)
+               .select_related("cuenta")
+               .order_by("numero"))
+    prefijo = campania.prefijo_ticket
+    cantidad = 0
+
+    def filas():
+        nonlocal cantidad
+        for t in tickets.iterator(chunk_size=2000):
+            cantidad += 1
+            c = t.cuenta
+            yield [f"{prefijo}-{t.numero:06d}", t.numero, c.nombres, c.apellidos, c.cedula or "Sin registrar",
+                   c.celular, t.creado_en]
+
+    encabezado = ["Ticket", "Número", "Nombres", "Apellidos", "Cédula", "Celular", "Emitido"]
+    archivo = tempfile.SpooledTemporaryFile(max_size=_MEMORIA_MAX, mode="w+b")
+    huella = hashlib.sha256()
+    for linea in _filas(encabezado, filas()):
+        datos = linea.encode("utf-8")
+        huella.update(datos)
+        archivo.write(datos)
+    archivo.seek(0)
+    sha = huella.hexdigest()
+    _registrar(campania, EventoCampania.Tipo.TICKETS_CSV, actor,
+               f"Lista oficial de tickets exportada ({cantidad} tickets). SHA-256: {sha}")
+    return archivo, _nombre_archivo("tickets", campania), sha, cantidad
