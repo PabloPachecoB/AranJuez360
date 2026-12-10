@@ -13,6 +13,7 @@ import {
 } from '../datos/consulta'
 import { HistorialCompras } from '../components/HistorialCompras'
 import { AccionesTarjeta } from '../components/AccionesTarjeta'
+import { FacturasEnviadas } from '../components/FacturasEnviadas'
 import type { ResultadoFichaParticipante } from '../datos/tipos'
 import {
   Encabezado,
@@ -74,9 +75,14 @@ export default function ParticipanteDetallePage() {
       setParams(actualizarPaginaHistorial(params, pagina), { replace: true })
   }, [datos, normalizada.necesitaNormalizar, pagina, params, setParams])
   const listaParams = parametrosDeRegresoLista(params).toString()
+  const cuentasParams = new URLSearchParams()
+  for (const clave of ['q', 'estado', 'campania', 'pagina']) {
+    const valor = params.get(clave)
+    if (valor) cuentasParams.set(clave, valor)
+  }
   const regreso = {
-    to: `/fidelizacion${listaParams ? `?${listaParams}` : ''}`,
-    texto: 'Volver a participantes',
+    to: params.get('origen') === 'cuentas' ? `/fidelizacion/cuentas?${cuentasParams}` : `/fidelizacion${listaParams ? `?${listaParams}` : ''}`,
+    texto: params.get('origen') === 'cuentas' ? 'Volver a cuentas registradas' : 'Volver a participantes',
   }
   const filas = compras.slice(
     (pagina - 1) * TAMANO_HISTORIAL,
@@ -102,6 +108,7 @@ export default function ParticipanteDetallePage() {
   return (
     <>
       <Encabezado
+        ejemplo={false}
         titulo={datos?.participante.nombre ?? 'Ficha del participante'}
         descripcion={
           datos
@@ -138,8 +145,8 @@ export default function ParticipanteDetallePage() {
               formato={num}
             />
             <StatTile
-              label="Participaciones"
-              value={datos.participante.participaciones}
+              label="Tickets vigentes"
+              value={datos.tickets.length}
               formato={num}
             />
             <StatTile
@@ -159,13 +166,13 @@ export default function ParticipanteDetallePage() {
           >
             <div className="mb-space-sm flex flex-wrap items-center justify-between gap-space-sm">
               <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                Información de contacto
+                Datos del cliente
               </h2>
               <div className="flex flex-col items-end gap-1">
                 <button
                   type="button"
                   className={principal}
-                  disabled={pdf === 'bajando'}
+                  disabled={pdf === 'bajando' || todasLasCompras.length === 0}
                   onClick={() => {
                     setPdf('bajando')
                     descargarHistorialPdf(datos.participante, datos.campania.id)
@@ -179,14 +186,16 @@ export default function ParticipanteDetallePage() {
                 <p className="font-body-sm text-body-sm text-on-surface-variant" role="status">
                   {pdf === 'error'
                     ? 'No se pudo generar el PDF. Inténtalo de nuevo.'
-                    : 'Compras con día, hora, local, quién la registró y la foto de cada ticket.'}
+                    : todasLasCompras.length ? 'Compras con día, hora, local, quién la registró y la foto de cada ticket.' : 'El historial se habilita con la primera compra aprobada.'}
                 </p>
               </div>
             </div>
             <dl className="grid grid-cols-1 gap-space-md sm:grid-cols-2 xl:grid-cols-3">
               {[
-                ['Correo', datos.participante.correo],
-                ['Celular', datos.participante.celular],
+                ['Correo', `${datos.participante.correo} · ${datos.participante.correoVerificado ? 'Verificado' : 'Sin verificar'}`],
+                ['Celular', `${datos.participante.celular} · ${datos.participante.celularVerificado ? 'Verificado' : 'Sin verificar'}`],
+                ['Cédula', datos.participante.cedula || 'Sin registrar'],
+                ['Fecha de nacimiento', datos.participante.fechaNacimiento?.split('-').reverse().join('/') || 'Sin registrar'],
                 ['Campaña', datos.campania.nombre],
               ].map(([etiqueta, valor]) => (
                 <div key={etiqueta} className="min-w-0">
@@ -200,6 +209,13 @@ export default function ParticipanteDetallePage() {
               ))}
             </dl>
           </section>
+          <section className={`${panel} mb-space-md p-space-md`} aria-label="Tickets vigentes">
+            <h2 className="font-headline-sm text-headline-sm">Tickets vigentes ({datos.tickets.length})</h2>
+            {datos.tickets.length ? <ul className="mt-space-sm flex flex-wrap gap-2">{datos.tickets.map((t) =>
+              <li key={t} className="rounded-lg bg-primary-fixed px-3 py-2 font-mono text-body-sm text-on-primary-fixed">{t}</li>)}</ul>
+              : <p className="mt-1 text-body-sm text-on-surface-variant">Esta cuenta aún no tiene tickets vigentes en el sorteo seleccionado.</p>}
+          </section>
+          <FacturasEnviadas envios={datos.envios} />
           {aviso && (
             <p role="status" className="mb-space-md rounded-lg bg-secondary-container px-space-md py-space-sm font-body-md text-body-md text-on-secondary-container">
               {aviso}

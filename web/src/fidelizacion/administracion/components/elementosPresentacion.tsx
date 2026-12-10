@@ -2,6 +2,8 @@
 import { Link } from 'react-router-dom'
 import type { EstadoCompraFidelizacion } from '../datos/tipos'
 import { textoEstadoCompra } from '../datos/etiquetasCompra'
+import { Icono } from '../../../components/Icono'
+export { Icono } from '../../../components/Icono'
 
 export const panel =
   'min-w-0 rounded-xl border border-outline-variant/40 bg-surface-container-lowest'
@@ -15,17 +17,6 @@ export const th =
   'whitespace-nowrap border-b border-outline-variant/40 px-space-md py-space-sm font-label-md text-label-md text-on-surface-variant'
 export const td =
   'border-b border-outline-variant/30 px-space-md py-space-md align-middle'
-
-export function Icono({ nombre }: { nombre: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="material-symbols-outlined shrink-0 text-[20px] leading-none"
-    >
-      {nombre}
-    </span>
-  )
-}
 
 export function Encabezado({
   titulo,
@@ -137,7 +128,7 @@ export function Paginacion({
           ? `${(pagina - 1) * tamano + 1}–${Math.min(pagina * tamano, total)} de ${total}`
           : '0 resultados'}
       </p>
-      <div className="flex items-center gap-space-sm">
+      <div className="flex min-w-0 flex-wrap items-center gap-space-sm">
         <button
           type="button"
           aria-label={`Página anterior de ${etiqueta}`}

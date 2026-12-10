@@ -20,6 +20,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from . import ranking
+from .errores import SorteoError
 from .models import CompraSorteo, EventoAuditoria
 
 AZUL = colors.HexColor("#0B1F3A")
@@ -73,7 +74,9 @@ def _foto(compra: CompraSorteo, ancho: float, alto: float) -> Image | None:
 
 
 def generar(usuario, cuenta_id: int, campania_id=None) -> tuple[bytes, str]:
-    datos = ranking.ficha(cuenta_id, campania_id)  # 404 si no existe o no tiene compras en la campaña
+    datos = ranking.ficha(cuenta_id, campania_id)
+    if not datos["compras"]:
+        raise SorteoError("sin_compras", "Esta cuenta todavía no tiene compras para el historial.", 404)
     p, c = datos["participante"], datos["campania"]
     compras = list(CompraSorteo.objects.filter(cuenta_id=cuenta_id, campania_id=c["id"])
                    .select_related("empresa", "aprobada_por__empresa", "devuelta_por__empresa").order_by("aprobada_en", "pk"))

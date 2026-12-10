@@ -1,5 +1,10 @@
 # Tareas pendientes — para el equipo y sus agentes de IA
 
+**Relevo 2026-12-10:** para Wallet, compras, tickets y PDF, consultar primero
+[`RELEVO_EQUIPO_2026-12-10.md`](RELEVO_EQUIPO_2026-12-10.md). El estado del 5 de diciembre
+que sigue es histórico: sus recuentos de pruebas y afirmaciones sobre Apple Wallet o compras
+no describen por sí solos el código actual. No repetir tareas sin revisar el código y los PR.
+
 Actualizado: 2026-12-05 (revisión antes de subir a la nube). Base: rama `feature/apple-wallet`.
 
 **Revisión 2026-12-05:** `check --deploy` sin avisos; pip-audit y npm audit (web, e2e) sin vulnerabilidades tras

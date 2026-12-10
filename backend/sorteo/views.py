@@ -14,10 +14,10 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, envios, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets
+from . import campanias, canales, compras, cuentas_admin, envios, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
-from .permissions import EsCajaDelSorteo, EsTitular, EsValidador, PuedeDevolverCompra, PuedeResolverTarjeta
+from .permissions import EsCajaDelSorteo, EsTitular, EsValidador, PuedeDevolverCompra, PuedeResolverTarjeta, PuedeVerFacturaEnviada
 from .red import LimiteDiarioPorTarjeta, LimitePorTarjeta, LimiteSorteo, ip_cliente
 from .serializers import (
     AprobarEnvioSerializer,
@@ -343,9 +343,9 @@ class RechazarEnvioView(_SinCache):
 
 
 class FotoEnvioView(_SinCache):
-    """Foto de una factura subida por un cliente: solo recepción. Nunca hay una URL pública."""
+    """Evidencia privada para recepción y administración. Nunca hay una URL pública."""
 
-    permission_classes = [EsValidador]
+    permission_classes = [PuedeVerFacturaEnviada]
 
     def get(self, request, pk):
         envio = envios.para_ver_foto(pk)
@@ -450,6 +450,17 @@ class CampaniaAccionView(_SinCache):
         else:
             campanias.cerrar(pk, request.user, d.get("motivo"))
         return Response(_panel_campanias())
+
+
+class CuentasAdminView(_SinCache):
+    """Cuentas desde el registro, incluidas las que todavía no tienen compras. Solo ADMIN."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        p = request.query_params
+        return Response(cuentas_admin.listar(campania_id=p.get("campania"), q=p.get("q", ""),
+                                            estado=p.get("estado", ""), pagina=p.get("pagina", 1)))
 
 
 class RankingAdminView(_SinCache):

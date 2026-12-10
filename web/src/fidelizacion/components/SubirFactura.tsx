@@ -93,7 +93,7 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
       setMonto("");
       setFecha("");
       clave.current = nuevaClave();
-      setAviso("¡Listo! Recepción la revisará. Te llega un correo con tus tickets cuando la aprueben.");
+      setAviso("¡Listo! Recepción la revisará. Todavía no suma. Al aprobarla, tus tickets aparecerán en la tarjeta y se enviarán a tu correo verificado.");
       cargar();
     } catch (err) {
       // Con un corte de red se reintenta con la misma clave: no se sube dos veces.

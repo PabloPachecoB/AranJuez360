@@ -2,6 +2,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { ROLES } from "../format";
 import { useSidebar } from "./SidebarContext";
+import { Icono } from "../../components/Icono";
 
 interface OpcionNavegacion {
   label: string;
@@ -41,7 +42,8 @@ const GRUPOS: GrupoNavegacion[] = [
     // (docs/TAREAS_AGENTES.md, T11).
     titulo: "Fidelización",
     opciones: [
-      { label: "Participantes y ranking", icono: "leaderboard", to: "/fidelizacion", salvo: ["/fidelizacion/campanias", "/fidelizacion/pases", "/fidelizacion/mensajes"] },
+      { label: "Cuentas registradas", icono: "contact_page", to: "/fidelizacion/cuentas" },
+      { label: "Participantes y ranking", icono: "leaderboard", to: "/fidelizacion", salvo: ["/fidelizacion/cuentas", "/fidelizacion/campanias", "/fidelizacion/pases", "/fidelizacion/mensajes"] },
       { label: "Campañas del sorteo", icono: "event_available", to: "/fidelizacion/campanias" },
       { label: "Pases Wallet", icono: "wallet", to: "/fidelizacion/pases" },
       { label: "Mensajes a clientes", icono: "campaign", to: "/fidelizacion/mensajes" },
@@ -71,10 +73,6 @@ const GRUPOS: GrupoNavegacion[] = [
     ],
   },
 ];
-
-function Icono({ nombre }: { nombre: string }) {
-  return <span className="material-symbols-outlined text-[20px] leading-none" aria-hidden="true">{nombre}</span>;
-}
 
 function Opcion({ opcion }: { opcion: OpcionNavegacion }) {
   const { cerrar } = useSidebar();
@@ -145,7 +143,7 @@ export function AdminSidebar() {
         aria-label="Navegación del panel administrativo"
         className={[
           "fixed inset-y-0 left-0 z-40 flex w-[16.5rem] flex-col bg-admin-sidebar-bg px-space-md py-space-lg text-admin-sidebar-fg shadow-xl transition-transform duration-200 ease-out motion-reduce:transition-none md:translate-x-0 md:shadow-none",
-          abierto ? "translate-x-0" : "-translate-x-full",
+          abierto ? "translate-x-0 visible" : "-translate-x-full invisible md:visible",
         ].join(" ")}
       >
         <div className="mb-space-lg flex items-center gap-space-sm px-space-xs">

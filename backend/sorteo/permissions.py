@@ -59,3 +59,12 @@ class PuedeDevolverCompra(BasePermission):
             return False
         return (user.rol in (Usuario.Rol.ADMIN, Usuario.Rol.VALIDADOR)
                 or EsCajaDelSorteo().has_permission(request, view))
+
+
+class PuedeVerFacturaEnviada(BasePermission):
+    """Lectura privada de evidencia para recepción y administración; no otorga aprobación."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and not isinstance(user, TitularTarjeta)
+                    and user.rol in (Usuario.Rol.ADMIN, Usuario.Rol.VALIDADOR))

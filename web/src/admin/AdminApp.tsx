@@ -26,6 +26,7 @@ import ComprobantePage from "../fidelizacion/administracion/pages/ComprobantePag
 import CampaniasPage from "../fidelizacion/administracion/pages/CampaniasPage";
 import PasesWalletPage from "../fidelizacion/administracion/pages/PasesWalletPage";
 import MensajesClientesPage from "../fidelizacion/administracion/pages/MensajesClientesPage";
+import CuentasPage from "../fidelizacion/administracion/pages/CuentasPage";
 
 function Layout() {
   return (
@@ -64,6 +65,7 @@ export default function AdminApp() {
         <Route path="auditoria" element={<Paseo360><Auditoria /></Paseo360>} />
         <Route path="configuracion" element={<Paseo360><Configuracion /></Paseo360>} />
         <Route path="fidelizacion" element={<ParticipantesPage />} />
+        <Route path="fidelizacion/cuentas" element={<CuentasPage />} />
         <Route path="fidelizacion/campanias" element={<CampaniasPage />} />
         <Route path="fidelizacion/pases" element={<PasesWalletPage />} />
         <Route path="fidelizacion/mensajes" element={<MensajesClientesPage />} />

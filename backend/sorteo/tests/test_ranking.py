@@ -155,7 +155,10 @@ class RankingTests(SorteoBase):
         self.assertEqual([c["estado"] for c in resp.data["compras"]], ["DEVUELTA", "APROBADA"])
         self.assertEqual(resp.data["compras"][1]["local"], "Café X")
         sin_compras = self.cuenta("Beto")
-        self.assertEqual(self.get(f"{self.RUTA}{sin_compras.pk}/").status_code, 404)
+        ficha = self.get(f"{self.RUTA}{sin_compras.pk}/")
+        self.assertEqual(ficha.status_code, 200)
+        self.assertEqual(ficha.data["participante"]["monto"], "0.00")
+        self.assertEqual(ficha.data["compras"], [])
 
     def _jpeg(self, ancho=1200, alto=1600, orientacion=None):
         from io import BytesIO

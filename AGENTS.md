@@ -3,6 +3,8 @@
 Este archivo lo leen los agentes de código (Claude Code, Codex, Cursor, etc.) antes de trabajar.
 Es producción pensada para **~1.000.000 de personas**: la seguridad y los datos de los clientes van primero.
 
+- Relevo de Wallet, PDF y facturas: [`docs/RELEVO_EQUIPO_2026-12-10.md`](docs/RELEVO_EQUIPO_2026-12-10.md). Leer antes de continuar estos módulos; distingue producción, PR y pendientes.
+- Flujo de cliente, recepción y administración: [`docs/fidelizacion/FLUJO_COMPLETO_OPERACION.md`](docs/fidelizacion/FLUJO_COMPLETO_OPERACION.md) (permisos, pantallas y comprobaciones).
 - Qué hacer: [`docs/TAREAS_AGENTES.md`](docs/TAREAS_AGENTES.md) (lista priorizada, con criterio de terminado).
 - Por qué está así: [`docs/Revision_seguridad_2026-12-04.md`](docs/Revision_seguridad_2026-12-04.md).
 - Reglas del negocio de la fidelización: [`docs/FIDELIZACION_EQUIPO.md`](docs/FIDELIZACION_EQUIPO.md).
