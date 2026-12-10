@@ -6,6 +6,7 @@ import { leerQrDeFoto } from "../negocio/facturaQr";
 import { prepararFotoTicket, TIPOS_FOTO } from "../negocio/fotoTicket";
 import { formatearBs } from "../formato";
 import { Alerta, botonClase } from "./Marco";
+import { CampoCuf } from "./CampoCuf";
 
 const campo =
   "h-12 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary";
@@ -25,6 +26,7 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [nit, setNit] = useState("");
   const [numero, setNumero] = useState("");
+  const [cuf, setCuf] = useState("");
   const [monto, setMonto] = useState("");
   const [fecha, setFecha] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
@@ -62,6 +64,7 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
       setFoto(lista.archivo);
       setFotoUrl(URL.createObjectURL(lista.archivo));
       clave.current = nuevaClave();
+      setCuf(qr?.cuf ?? "");
       if (qr) {
         setNit(qr.nit);
         setNumero(qr.numero);
@@ -85,11 +88,12 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
     setError(null);
     setEnviando(true);
     try {
-      await subirFactura({ nit, numero, monto, fecha, foto, clave: clave.current });
+      await subirFactura({ nit, numero, cuf, monto, fecha, foto, clave: clave.current });
       setFoto(null);
       setFotoUrl(null);
       setNit("");
       setNumero("");
+      setCuf("");
       setMonto("");
       setFecha("");
       clave.current = nuevaClave();
@@ -156,6 +160,7 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
             <input className={campo} type="date" max={new Date().toLocaleDateString("en-CA")} value={fecha}
               onChange={(e) => setFecha(e.target.value)} />
           </label>
+          <CampoCuf valor={cuf} cambiar={setCuf} />
           <label className={etiqueta}>
             Monto total (Bs)
             <input className={campo} inputMode="decimal" autoComplete="off" placeholder="Ej.: 150,50" value={monto}

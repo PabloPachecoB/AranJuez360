@@ -77,9 +77,11 @@ test('alta del personal, registro del cliente, revisión, correo con PDF y segui
   const subida = cliente.getByRole('region', { name: 'Sube tus facturas' });
   await subida.getByRole('button', { name: 'Subir', exact: true }).click();
   const numero = `FC${Date.now()}`;
+  const cuf = `AB${Date.now().toString(16).toUpperCase()}`;
   await subida.getByLabel(/Foto de la factura/).setInputFiles(path.join(__dirname, '..', 'fixtures', 'ticket.jpg'));
   await subida.getByLabel('NIT de la tienda (arriba, en la factura)').fill('987654321');
   await subida.getByLabel('Número de factura').fill(numero);
+  await subida.getByLabel(/CUF de la factura/).fill(cuf);
   await subida.getByLabel('Fecha de la factura').fill(enDias(0));
   await subida.getByLabel('Monto total (Bs)').fill('650,75');
   await subida.getByRole('button', { name: 'Enviar factura' }).click();
@@ -101,6 +103,7 @@ test('alta del personal, registro del cliente, revisión, correo con PDF y segui
   await recepcion.getByRole('button', { name: new RegExp(`Factura ${numero}`) }).click();
   await expect(recepcion.getByRole('img', { name: `Factura ${numero}` })).toBeVisible();
   await recepcion.getByLabel('Monto total (Bs)').fill('600,75');
+  await expect(recepcion.getByLabel(/CUF de la factura/)).toHaveValue(cuf);
   await recepcion.getByRole('button', { name: 'Aprobar factura', exact: true }).click();
   await expect(recepcion.getByRole('region', { name: 'Confirmar aprobación de factura' })).toContainText('600,75');
   await expect(recepcion.getByRole('button', { name: 'Confirmar aprobación', exact: true })).toHaveCSS('color', 'rgb(255, 255, 255)');

@@ -5,6 +5,7 @@ import { leerQrFactura } from "./facturaQr";
 import { TIPOS_FOTO, prepararFotoTicket } from "./fotoTicket";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 import { QrRegistroCliente } from "./QrRegistroCliente";
+import { CampoCuf } from "../components/CampoCuf";
 
 type Paso = "buscar" | "formulario" | "confirmar" | "resultado";
 
@@ -95,6 +96,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
 
   const [comprobante, setComprobante] = useState("");
   const [nit, setNit] = useState("");
+  const [cuf, setCuf] = useState("");
   const [fechaFactura, setFechaFactura] = useState("");
   const [leyendoFactura, setLeyendoFactura] = useState(false);
   const [avisoFactura, setAvisoFactura] = useState<{ texto: string; error: boolean } | null>(null);
@@ -161,6 +163,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
         return;
       }
       setNit(datos.nit);
+      setCuf(datos.cuf ?? "");
       setComprobante(datos.numero);
       if (datos.monto) setMonto((m) => m || datos.monto!.replace(".", ","));
       if (datos.fecha) setFechaFactura(datos.fecha);
@@ -217,6 +220,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
   function limpiarFactura() {
     setComprobante("");
     setNit("");
+    setCuf("");
     setFechaFactura("");
     setMonto("");
     setFoto(null);
@@ -287,6 +291,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
       const compra = await registrarCompra({
         codigo: cliente.codigo,
         comprobante: comprobante.trim(),
+        cuf,
         monto: montoAnalizado.valor.toFixed(2),
         clave: claveCompra.current,
         foto,
@@ -601,6 +606,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             />
             {montoAnalizado.error && <span role="alert" className={mensajeError}>{montoAnalizado.error}</span>}
           </label>
+          <CampoCuf valor={cuf} cambiar={setCuf} />
           <label className={labelClase}>
             {foto
               ? "Foto del comprobante (puedes cambiarla)"

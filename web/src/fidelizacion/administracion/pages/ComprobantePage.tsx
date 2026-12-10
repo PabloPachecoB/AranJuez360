@@ -105,6 +105,7 @@ export default function ComprobantePage() {
               ["Local", estado.compra.localNombre], ["Comprobante", estado.compra.numeroComprobante],
               ["Fecha", fecha(estado.compra.fecha)], ["Monto", bs(estado.compra.montoBs)],
               ["Aprobó", estado.compra.operador ?? "—"],
+              ["CUF", estado.compra.cuf || "Sin registrar"],
               ...(estado.compra.motivoDevolucion ? [["Motivo de la devolución", estado.compra.motivoDevolucion]] : []),
               ["Fecha de aprobación", estado.compra.fechaAprobacion ? fecha(estado.compra.fechaAprobacion, true) : "Sin aprobación"],
             ].map(([etiqueta, valor]) => <div key={etiqueta} className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-3 py-3 text-body-sm"><dt className="text-on-surface-variant">{etiqueta}</dt><dd className={`wrap-break-words text-right text-on-surface ${etiqueta === "Monto" ? "font-semibold" : ""}`}>{valor}</dd></div>)}

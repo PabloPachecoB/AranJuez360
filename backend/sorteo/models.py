@@ -433,6 +433,7 @@ class CompraSorteo(models.Model):
     # NIT de quien emitió la factura (viene en su QR de Impuestos). Con el número, identifica la factura en todo el
     # Paseo: la misma factura no suma dos veces, la suba quien la suba.
     nit_emisor = models.CharField(max_length=20, blank=True, default="")
+    cuf = models.CharField("CUF de factura", max_length=128, blank=True, default="")
     # Código de tarjeta escaneado (opaco, sin datos de la persona): para el historial del local.
     codigo_tarjeta = models.CharField(max_length=12)
     # Número de factura o ticket en mayúsculas y sin espacios sobrantes: único dentro del local.
@@ -475,6 +476,10 @@ class CompraSorteo(models.Model):
                 violation_error_message="Esa factura ya fue registrada.",
             ),
             models.CheckConstraint(check=Q(monto__gt=0), name="sorteo_compra_monto_positivo"),
+            models.UniqueConstraint(fields=["cuf"], condition=Q(estado="APROBADA") & ~Q(cuf=""),
+                                    name="sorteo_compra_cuf_unico"),
+            models.CheckConstraint(condition=Q(cuf="") | Q(cuf__regex=r"^[0-9A-F]+$"),
+                                   name="sorteo_compra_cuf_canonico"),
         ]
         indexes = [models.Index(fields=["cuenta", "campania", "estado"], name="sorteo_compra_saldo_idx")]
 
@@ -546,6 +551,7 @@ class FacturaEnviada(models.Model):
     cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.CASCADE, related_name="facturas_enviadas")
     campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="facturas_enviadas")
     nit_emisor = models.CharField(max_length=20)
+    cuf = models.CharField("CUF de factura", max_length=128, blank=True, default="")
     comprobante = models.CharField(max_length=40)
     fecha_factura = models.DateField()
     monto = models.DecimalField(max_digits=10, decimal_places=2)
@@ -578,6 +584,10 @@ class FacturaEnviada(models.Model):
                 violation_error_message="Esa factura ya está esperando revisión.",
             ),
             models.CheckConstraint(check=Q(monto__gt=0), name="sorteo_envio_monto_positivo"),
+            models.UniqueConstraint(fields=["cuf"], condition=Q(estado="PENDIENTE") & ~Q(cuf=""),
+                                    name="sorteo_envio_cuf_unico"),
+            models.CheckConstraint(condition=Q(cuf="") | Q(cuf__regex=r"^[0-9A-F]+$"),
+                                   name="sorteo_envio_cuf_canonico"),
         ]
         indexes = [models.Index(fields=["estado", "enviada_en"], name="sorteo_envio_bandeja_idx")]
 
