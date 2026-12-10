@@ -21,8 +21,7 @@ no sustituye las reglas de seguridad ni autoriza nuevos cambios en producción.
 | Apple Wallet | Hay implementación en código; faltan configuración y verificación en un iPhone real. No declarar compatibilidad verificada en dispositivo. |
 | CUF de factura | Propuesta pendiente: no hay campo ni migración ni flujo completo de CUF implementados en este PR. |
 
-El servidor actual identificado fue `189.24.7.58`, repositorio `/root/AranJuez360` y Compose
-en `deploy/docker-compose.yml`. Hay referencias históricas a otro servidor: comprobar identidad,
+El despliegue se realiza en el servidor de producción mediante Compose. La dirección y la ruta de trabajo se consultan en el inventario privado del equipo. Hay referencias históricas a otro servidor: comprobar identidad,
 versión y volúmenes antes de cualquier operación autorizada; no desplegar por copiar una IP antigua.
 Estos datos son una fotografía de la sesión, no un monitor en tiempo real.
 
