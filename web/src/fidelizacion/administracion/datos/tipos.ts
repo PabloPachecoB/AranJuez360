@@ -36,6 +36,7 @@ export interface CompraFidelizacion {
   localNombre: string;
   fecha: string;
   numeroComprobante: string;
+  cuf?: string;
   montoBs: number;
   estado: EstadoCompraFidelizacion;
   imagenEstado: EstadoImagenComprobante;
@@ -89,6 +90,7 @@ export interface EnvioAdmin {
   id: number; comprobante: string; nit_emisor: string; monto: string; fecha_factura: string
   estado: 'PENDIENTE' | 'APROBADA' | 'RECHAZADA'; enviada_en: string; revisada_por: string | null
   motivo_rechazo: string; tiene_foto: boolean
+  cuf?: string
 }
 
 export type ResultadoComprobante =

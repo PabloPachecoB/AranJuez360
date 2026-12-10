@@ -112,6 +112,7 @@ export interface FacturaEnviada {
   id: number;
   nit_emisor: string;
   comprobante: string;
+  cuf?: string;
   monto: string;
   fecha_factura: string;
   estado: EstadoFacturaEnviada;
@@ -126,6 +127,7 @@ export function misFacturas(): Promise<{ results: FacturaEnviada[] }> {
 export function subirFactura(datos: {
   nit: string;
   numero: string;
+  cuf?: string;
   monto: string;
   fecha: string;
   foto: File;
@@ -134,6 +136,7 @@ export function subirFactura(datos: {
   const form = new FormData();
   form.append("nit_emisor", datos.nit);
   form.append("comprobante", datos.numero);
+  if (datos.cuf) form.append("cuf", datos.cuf);
   form.append("monto", datos.monto.replace(",", "."));
   form.append("fecha_factura", datos.fecha);
   form.append("clave", datos.clave);

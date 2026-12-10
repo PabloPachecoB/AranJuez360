@@ -29,6 +29,7 @@ export function FacturasEnviadas({ envios }: { envios: EnvioAdmin[] }) {
       <div className="min-w-0 text-body-sm">
         <p className="wrap-break-words font-semibold">Factura {e.comprobante} · {bs(e.monto)}</p>
         <p className="text-on-surface-variant">NIT {e.nit_emisor} · {fecha(e.fecha_factura)} · {ESTADO[e.estado]}</p>
+        {e.cuf && <p className="mt-1 break-all font-mono text-label-sm">CUF: {e.cuf}</p>}
         {e.revisada_por && <p>Revisada por {e.revisada_por}</p>}
         {e.motivo_rechazo && <p className="wrap-break-words text-error">{e.motivo_rechazo}</p>}
       </div>

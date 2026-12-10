@@ -22,6 +22,7 @@ interface CompraApi {
   codigo: string;
   nombre: string;
   comprobante: string;
+  cuf?: string;
   monto: string;
   fecha: string;
   estado: "APROBADA" | "DEVUELTA";
@@ -85,6 +86,7 @@ export async function resolverCodigo(valor: string): Promise<ClienteResuelto> {
 export async function registrarCompra(datos: {
   codigo: string;
   comprobante: string;
+  cuf?: string;
   monto: string;
   clave: string;
   foto: File | null;
@@ -94,6 +96,7 @@ export async function registrarCompra(datos: {
   const form = new FormData();
   form.append("codigo", datos.codigo);
   form.append("comprobante", datos.comprobante);
+  if (datos.cuf) form.append("cuf", datos.cuf);
   form.append("monto", datos.monto);
   form.append("clave", datos.clave);
   if (datos.nitEmisor) form.append("nit_emisor", datos.nitEmisor);
@@ -131,6 +134,7 @@ export interface FacturaPorRevisar {
   id: number;
   nit_emisor: string;
   comprobante: string;
+  cuf?: string;
   monto: string;
   fecha_factura: string;
   estado: "PENDIENTE" | "APROBADA" | "RECHAZADA";
@@ -159,7 +163,7 @@ export async function fotoFacturaEnviada(id: number): Promise<Blob> {
 
 export async function aprobarFacturaEnviada(
   id: number,
-  correccion: { nit_emisor: string; comprobante: string; monto: string; fecha_factura: string },
+  correccion: { nit_emisor: string; comprobante: string; monto: string; fecha_factura: string; cuf?: string },
 ): Promise<FacturaPorRevisar> {
   try {
     return await api(`/sorteo/recepcion/bandeja/${id}/aprobar/`, {

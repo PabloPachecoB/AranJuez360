@@ -64,6 +64,7 @@ interface CompraApi {
   local: string;
   fecha: string;
   comprobante: string;
+  cuf?: string;
   monto: string;
   estado: "APROBADA" | "DEVUELTA";
   tiene_foto: boolean;
@@ -101,6 +102,7 @@ const compra = (c: CompraApi, participanteId: string, campaniaId: string): Compr
   localNombre: c.local,
   fecha: c.fecha,
   numeroComprobante: c.comprobante,
+  cuf: c.cuf,
   montoBs: Number(c.monto),
   estado: c.estado,
   imagenEstado: c.tiene_foto ? "disponible" : "fallida",

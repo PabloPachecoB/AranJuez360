@@ -1,6 +1,7 @@
 // Recepción revisa las facturas que los clientes subieron desde su tarjeta: mira la foto, corrige lo que el
 // cliente escribió mal y aprueba (suma y entrega tickets) o no acepta (con motivo: le llega por correo).
 import { useCallback, useEffect, useState } from "react";
+import { CampoCuf } from "../components/CampoCuf";
 import {
   aprobarFacturaEnviada,
   bandejaRecepcion,
@@ -28,6 +29,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const [nit, setNit] = useState(factura.nit_emisor);
   const [numero, setNumero] = useState(factura.comprobante);
+  const [cuf, setCuf] = useState(factura.cuf ?? "");
   const [monto, setMonto] = useState(factura.monto.replace(".", ","));
   const [fecha, setFecha] = useState(factura.fecha_factura);
   const [rechazando, setRechazando] = useState(false);
@@ -56,7 +58,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
     setGuardando(true);
     setError(null);
     try {
-      const r = await aprobarFacturaEnviada(factura.id, { nit_emisor: nit, comprobante: numero, monto, fecha_factura: fecha });
+      const r = await aprobarFacturaEnviada(factura.id, { nit_emisor: nit, comprobante: numero, cuf, monto, fecha_factura: fecha });
       alTerminar(
         r.tickets_nuevos.length
           ? `Aprobada. ${factura.cliente} recibió: ${r.tickets_nuevos.join(", ")}.`
@@ -122,6 +124,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
         <input className={inputClase} inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} />
       </label>
       </fieldset>
+      <fieldset disabled={guardando || confirmando}><CampoCuf valor={cuf} cambiar={setCuf} /></fieldset>
       {error && <p role="alert" className="font-body-sm text-body-sm text-error">{error}</p>}
 
       {confirmando ? (

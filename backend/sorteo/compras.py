@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from usuarios.models import Usuario
 
-from . import horarios, services, tickets
+from . import horarios, identidad_factura, services, tickets
 from .campanias import hoy
 from .codigos import normalizar_codigo_tarjeta
 from .errores import SorteoError
@@ -105,27 +105,27 @@ def _previa(clave) -> CompraSorteo | None:
 
 
 def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
-              foto=None, nit_emisor: str = "", dia=None, fecha_factura: date | None = None) -> tuple[CompraSorteo, bool]:
+              foto=None, nit_emisor: str = "", cuf: str = "", dia=None, fecha_factura: date | None = None) -> tuple[CompraSorteo, bool]:
     """Compra nueva en caja/recepción: siempre requiere una campaña activa."""
     return _registrar(usuario, codigo=codigo, comprobante=comprobante, monto=monto, clave=clave, foto=foto,
-                      nit_emisor=nit_emisor, dia=dia, fecha_factura=fecha_factura)
+                      nit_emisor=nit_emisor, cuf=cuf, dia=dia, fecha_factura=fecha_factura)
 
 
 def registrar_envio(usuario: Usuario, envio, *, comprobante: str, monto, nit_emisor: str,
-                    fecha_factura: date) -> tuple[CompraSorteo, bool]:
+                    fecha_factura: date, cuf: str = "") -> tuple[CompraSorteo, bool]:
     """Solo para la revisión de un envío bloqueado por envios.aprobar; la campaña nunca viene del formulario."""
     if usuario.rol != Usuario.Rol.VALIDADOR:
         raise SorteoError("sin_permiso", "Solo recepción puede revisar esta factura.", 403)
     codigo = services.asegurar_codigo(envio.cuenta).codigo
     return _registrar(
         usuario, codigo=codigo, comprobante=comprobante, monto=monto, clave=envio.clave_idempotencia,
-        foto=envio.foto.name, nit_emisor=nit_emisor, dia=timezone.localtime(envio.enviada_en).date(),
+        foto=envio.foto.name, nit_emisor=nit_emisor, cuf=cuf, dia=timezone.localtime(envio.enviada_en).date(),
         fecha_factura=fecha_factura, envio=envio,
     )
 
 
 def _registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
-               foto=None, nit_emisor: str = "", dia=None, fecha_factura: date | None = None,
+               foto=None, nit_emisor: str = "", cuf: str = "", dia=None, fecha_factura: date | None = None,
                envio=None) -> tuple[CompraSorteo, bool]:
     """Registra y aprueba la compra. Devuelve (compra, nueva). Reintentar con la misma clave devuelve la misma.
 
@@ -140,6 +140,7 @@ def _registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
     if not comprobante:
         raise SorteoError("comprobante_requerido", "Escribe el número de factura o ticket.", 400)
     nit_emisor = normalizar_nit(nit_emisor)
+    cuf = identidad_factura.normalizar_cuf(cuf)
     if recepcion and len(nit_emisor) < 5:
         raise SorteoError("nit_requerido", "Escanea el QR de la factura o escribe el NIT de quien la emitió.", 400)
     monto = _monto(monto)
@@ -153,6 +154,9 @@ def _registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
             # Se vuelve a revisar con las filas bloqueadas: si el admin pausó o cerró el sorteo, o bloqueó la
             # cuenta, mientras la caja confirmaba, la compra no entra (pausar/cerrar bloquean la misma campaña).
             vigente = Campania.objects.select_for_update().filter(pk=campania.pk).first()
+            previa = _previa(clave)
+            if previa is not None:
+                return _misma_compra(previa, usuario, envio), False
             if envio is not None:
                 # Una campaña cerrada no recibe compras nuevas: solo se termina un envío registrado a tiempo.
                 # La pausa sí detiene también las revisiones; no se busca otro sorteo como alternativa.
@@ -170,6 +174,9 @@ def _registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
                 raise SorteoError(
                     "monto_menor_al_minimo",
                     f"Cada factura debe ser de al menos Bs {vigente.monto_minimo_compra:.2f} para participar.", 400)
+            identidad_factura.bloquear((cuf, nit_emisor, comprobante))
+            identidad_factura.comprobar(cuf, nit_emisor, comprobante,
+                                       envio_id=envio.pk if envio is not None else None)
             # Serializa las compras del mismo cliente (dos cajas a la vez no pisan su saldo).
             estado_cuenta = (CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta.pk)
                              .values_list("estado", flat=True).first())
@@ -178,7 +185,7 @@ def _registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
                                   404)
             compra = CompraSorteo.objects.create(
                 cuenta=cuenta, campania=vigente, empresa_id=None if recepcion else usuario.empresa_id,
-                nit_emisor=nit_emisor,
+                nit_emisor=nit_emisor, cuf=cuf,
                 codigo_tarjeta=normalizar_codigo_tarjeta(codigo) or "",
                 comprobante=comprobante, monto=monto, fecha_factura=fecha_factura,
                 clave_idempotencia=clave, aprobada_por=usuario,
@@ -261,6 +268,7 @@ def datos(compra: CompraSorteo) -> dict:
         "nombre": compra.cuenta.nombre_reducido,
         "comprobante": compra.comprobante,
         "nit_emisor": compra.nit_emisor,
+        "cuf": compra.cuf,
         "fecha_factura": compra.fecha_factura.isoformat() if compra.fecha_factura else None,
         "monto": str(compra.monto),
         "fecha": compra.aprobada_en.isoformat(),

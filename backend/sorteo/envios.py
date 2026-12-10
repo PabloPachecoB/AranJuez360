@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from usuarios.models import Usuario
 
-from . import compras, services
+from . import compras, identidad_factura, services
 from .errores import SorteoError
 from .models import Campania, CompraSorteo, CuentaFidelizacion, EventoAuditoria, FacturaEnviada
 
@@ -39,7 +39,7 @@ def _ya_existe(nit: str, comprobante: str) -> SorteoError:
 
 
 def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, monto, foto, clave,
-           fecha_factura: date) -> tuple[FacturaEnviada, bool]:
+           fecha_factura: date, cuf: str = "") -> tuple[FacturaEnviada, bool]:
     """El cliente sube una factura. Devuelve (envío, nuevo). Reintentar con la misma clave devuelve el mismo."""
     previo = FacturaEnviada.objects.filter(clave_idempotencia=clave, cuenta=cuenta).first()
     if previo is not None:
@@ -48,6 +48,7 @@ def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, mon
     if len(nit) < 5:
         raise SorteoError("nit_requerido", "Escribe el NIT de quien emitió la factura (está arriba, en la factura).", 400)
     comprobante = compras.normalizar_comprobante(comprobante)
+    cuf = identidad_factura.normalizar_cuf(cuf)
     if not comprobante:
         raise SorteoError("comprobante_requerido", "Escribe el número de la factura.", 400)
     monto = compras._monto(monto)
@@ -62,13 +63,26 @@ def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, mon
         raise _ya_existe(nit, comprobante)
     try:
         with transaction.atomic():
+            # Orden común con mostrador/aprobación, también para un CUF usado entre campañas.
+            campania = Campania.objects.select_for_update().get(pk=campania.pk)
+            previo = FacturaEnviada.objects.filter(clave_idempotencia=clave, cuenta=cuenta).first()
+            if previo is not None:
+                return previo, False
+            if campania.estado != Campania.Estado.ACTIVA:
+                raise SorteoError("sin_sorteo", "El sorteo ya no acepta facturas nuevas.", 409)
+            compras._en_fechas(campania)
+            identidad_factura.bloquear((cuf, nit, comprobante))
+            identidad_factura.comprobar(cuf, nit, comprobante)
             # Serializa los envíos del mismo cliente: el tope de pendientes no se pasa con dos a la vez.
-            CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta.pk).first()
+            cuenta = CuentaFidelizacion.objects.select_for_update().filter(
+                pk=cuenta.pk, estado=CuentaFidelizacion.Estado.ACTIVA).first()
+            if cuenta is None:
+                raise SorteoError("cuenta_no_activa", "Esta tarjeta ya no permite enviar facturas.", 403)
             if FacturaEnviada.objects.filter(cuenta=cuenta, estado=E.PENDIENTE).count() >= MAXIMO_PENDIENTES:
                 raise SorteoError("demasiadas_pendientes",
                                   "Ya tienes muchas facturas esperando revisión. Espera a que recepción las revise.", 429)
             envio = FacturaEnviada.objects.create(
-                cuenta=cuenta, campania=campania, nit_emisor=nit, comprobante=comprobante, monto=monto,
+                cuenta=cuenta, campania=campania, nit_emisor=nit, cuf=cuf, comprobante=comprobante, monto=monto,
                 fecha_factura=fecha_factura, foto=foto, clave_idempotencia=clave,
             )
             cuenta.pases.encolar()
@@ -107,14 +121,19 @@ def _bloquear_pendiente(pk: int) -> FacturaEnviada:
 
 
 def aprobar(usuario: Usuario, pk: int, *, nit_emisor: str = "", comprobante: str = "", monto=None,
-            fecha_factura: date | None = None) -> FacturaEnviada:
+            fecha_factura: date | None = None, cuf: str | None = None) -> FacturaEnviada:
     """Recepción aprueba (puede corregir NIT, número y monto mirando la foto). Crea la compra y sus tickets."""
     with transaction.atomic():
         # Campaña -> cuenta -> envío: la campaña original se fija y bloquea antes de revisar los datos.
-        campania_id = FacturaEnviada.objects.filter(pk=pk).values_list("campania_id", flat=True).first()
-        campania = Campania.objects.select_for_update().filter(pk=campania_id).first()
+        original = FacturaEnviada.objects.filter(pk=pk).values("campania_id", "cuf", "nit_emisor", "comprobante").first()
+        campania = Campania.objects.select_for_update().filter(pk=original["campania_id"] if original else None).first()
         if campania is None:
             raise SorteoError("envio_no_existe", "No se encontró esa factura.", 404)
+        cuf_revisado = identidad_factura.normalizar_cuf(cuf) or original["cuf"]
+        nit = compras.normalizar_nit(nit_emisor) or original["nit_emisor"]
+        numero = compras.normalizar_comprobante(comprobante) or original["comprobante"]
+        identidad_factura.bloquear((original["cuf"], original["nit_emisor"], original["comprobante"]),
+                                  (cuf_revisado, nit, numero))
         envio = _bloquear_pendiente(pk)
         envio.campania = campania
         if envio.estado == E.APROBADA:
@@ -126,12 +145,13 @@ def aprobar(usuario: Usuario, pk: int, *, nit_emisor: str = "", comprobante: str
         importe = compras._monto(monto) if monto not in (None, "") else envio.monto
         fecha = fecha_factura or envio.fecha_factura
         compra, _ = compras.registrar_envio(
-            usuario, envio, comprobante=numero, monto=importe, nit_emisor=nit, fecha_factura=fecha,
+            usuario, envio, comprobante=numero, monto=importe, nit_emisor=nit, cuf=cuf_revisado, fecha_factura=fecha,
         )
+        envio.cuf = cuf_revisado
         envio.nit_emisor, envio.comprobante, envio.monto, envio.fecha_factura = nit, numero, importe, fecha
         envio.estado, envio.compra = E.APROBADA, compra
         envio.revisada_por, envio.revisada_en = usuario, timezone.now()
-        envio.save(update_fields=["nit_emisor", "comprobante", "monto", "fecha_factura", "estado", "compra",
+        envio.save(update_fields=["nit_emisor", "cuf", "comprobante", "monto", "fecha_factura", "estado", "compra",
                                   "revisada_por", "revisada_en"])
     envio.tickets_nuevos = getattr(compra, "tickets_nuevos", [])
     return envio
@@ -186,6 +206,7 @@ def datos_cliente(envio: FacturaEnviada) -> dict:
     return {
         "id": envio.pk,
         "nit_emisor": envio.nit_emisor,
+        "cuf": envio.cuf,
         "comprobante": envio.comprobante,
         "monto": f"{envio.monto:.2f}",
         "fecha_factura": envio.fecha_factura.isoformat(),

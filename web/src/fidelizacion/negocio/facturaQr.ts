@@ -12,6 +12,7 @@
 export interface DatosFactura {
   nit: string;
   numero: string;
+  cuf?: string;
   /** Solo las computarizadas traen el monto en el QR; en las electrónicas se escribe mirando la factura. */
   monto?: string;
   /** Fecha AAAA-MM-DD (solo las computarizadas la traen en el QR). */
@@ -23,8 +24,6 @@ function fechaIso(texto: string): string | undefined {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : undefined;
 }
 
-const soloDigitos = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
-
 function desdeEnlaceSiat(texto: string): DatosFactura | null {
   let url: URL;
   try {
@@ -32,23 +31,28 @@ function desdeEnlaceSiat(texto: string): DatosFactura | null {
   } catch {
     return null;
   }
+  if (url.protocol !== "https:" || url.username || url.password || url.port
+    || !(url.hostname === "impuestos.gob.bo" || url.hostname.endsWith(".impuestos.gob.bo"))) return null;
+  const parametros = new Map<string, string>();
+  for (const [clave, valor] of url.searchParams) {
+    const nombre = clave.toLowerCase();
+    if (parametros.has(nombre)) return null;
+    parametros.set(nombre, valor);
+  }
   // Los nombres de parámetro llegan en distintas mayúsculas según el sistema de facturación del local.
-  const param = (nombre: string) => {
-    for (const [clave, valor] of url.searchParams) if (clave.toLowerCase() === nombre) return valor;
-    return null;
-  };
-  const nit = soloDigitos(param("nit"));
-  const numero = soloDigitos(param("numero"));
-  if (nit.length < 5 || !numero) return null;
-  return { nit, numero };
+  const nit = parametros.get("nit") ?? "";
+  const numero = parametros.get("numero") ?? "";
+  const cuf = (parametros.get("cuf") ?? "").replace(/\s/g, "").toUpperCase();
+  if (!/^\d{5,20}$/.test(nit) || !/^\d{1,40}$/.test(numero) || !/^[A-F0-9]{1,128}$/.test(cuf)) return null;
+  return { nit, numero, cuf };
 }
 
 function desdeComputarizada(texto: string): DatosFactura | null {
   const partes = texto.split("|").map((p) => p.trim());
   if (partes.length < 5) return null;
-  const nit = soloDigitos(partes[0]);
-  const numero = soloDigitos(partes[1]);
-  if (nit.length < 5 || !numero) return null;
+  const nit = partes[0];
+  const numero = partes[1];
+  if (!/^\d{5,20}$/.test(nit) || !/^\d{1,40}$/.test(numero)) return null;
   const total = partes[4].replace(",", ".");
   return {
     nit,

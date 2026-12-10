@@ -190,7 +190,7 @@ def ficha(cuenta_id: int, campania_id=None) -> dict:
         "participante": participante,
         "tickets": de_la_cuenta(cuenta, campania),
         "envios": [{
-            "id": e.pk, "nit_emisor": e.nit_emisor, "comprobante": e.comprobante,
+            "id": e.pk, "nit_emisor": e.nit_emisor, "cuf": e.cuf, "comprobante": e.comprobante,
             "monto": str(e.monto), "fecha_factura": e.fecha_factura.isoformat(), "estado": e.estado,
             "enviada_en": e.enviada_en.isoformat(), "revisada_por": _persona(e.revisada_por),
             "motivo_rechazo": e.motivo_rechazo, "tiene_foto": bool(e.foto),
@@ -209,6 +209,7 @@ def ficha(cuenta_id: int, campania_id=None) -> dict:
             "fecha": c.aprobada_en.isoformat(),
             "comprobante": c.comprobante,
             "nit_emisor": c.nit_emisor,
+            "cuf": c.cuf,
             "fecha_factura": c.fecha_factura.isoformat() if c.fecha_factura else None,
             "monto": str(c.monto),
             "estado": c.estado,
