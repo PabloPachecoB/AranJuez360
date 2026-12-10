@@ -28,9 +28,9 @@ export async function asegurarSorteo(page: Page) {
 }
 
 /** Registra un cliente nuevo en /tarjeta y devuelve el código de su QR. */
-export async function crearTarjeta(page: Page): Promise<string> {
+export async function crearTarjeta(page: Page, correoOpcional?: string): Promise<string> {
   const sello = Date.now();
-  const correo = `e2e.compras.${sello}@ejemplo.com`;
+  const correo = correoOpcional ?? `e2e.compras.${sello}@ejemplo.com`;
   await page.goto('/tarjeta');
   await page.getByLabel('Nombres').fill('Lucía');
   await page.getByLabel('Apellidos').fill('Prueba Compras');
