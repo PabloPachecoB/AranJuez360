@@ -45,3 +45,19 @@ export function errorNombre(valor: string): string | null {
   if (texto.length < 2) return "Escribe al menos 2 letras.";
   return NOMBRE.test(texto.normalize("NFC")) ? null : "Usa solo letras.";
 }
+
+export function errorCedula(valor: string): string | null {
+  return /^[A-Z0-9][A-Z0-9 .-]{2,23}$/.test(valor.trim().toUpperCase())
+    ? null
+    : "Escribe tu cédula, incluido el complemento si corresponde.";
+}
+
+export function fechaLocalHoy(): string {
+  const hoy = new Date();
+  return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
+}
+
+export function errorFechaNacimiento(valor: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) return "Escribe tu fecha de nacimiento.";
+  return valor > fechaLocalHoy() ? "La fecha de nacimiento no puede estar en el futuro." : null;
+}

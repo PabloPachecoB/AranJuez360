@@ -11,7 +11,7 @@ import logging
 from decimal import ROUND_FLOOR, Decimal
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives, get_connection
 from django.db import transaction
 from django.utils import timezone
 from django.utils.html import escape
@@ -25,13 +25,18 @@ def deseados(total: Decimal, bs_por_ticket: Decimal) -> int:
     return int((Decimal(total) / Decimal(bs_por_ticket)).to_integral_value(rounding=ROUND_FLOOR))
 
 
+@transaction.atomic
 def sincronizar(cuenta: CuentaFidelizacion, campania: Campania, *, avisar: bool = True) -> list[TicketSorteo]:
     """Deja la cuenta con tantos tickets válidos como le corresponden. Devuelve los tickets nuevos.
 
-    Requiere transacción abierta y la campaña bloqueada por quien llama. `avisar=False`: sin correo al cliente.
+    Bloquea la campaña incluso si el llamador trajo una instancia antigua.
+    `avisar=False`: sin correo al cliente.
     """
     from . import services
 
+    # No se confía en un contador de una instancia leída antes de otra aprobación.
+    # Los llamadores también bloquean la campaña para validar sus reglas.
+    campania = Campania.objects.select_for_update().get(pk=campania.pk)
     objetivo = deseados(services.total_aprobado(cuenta, campania), campania.bs_por_punto)
     validos = list(
         TicketSorteo.objects.select_for_update()
@@ -96,18 +101,42 @@ def _html(nombre: str, campania: Campania, codigos: list[str]) -> str:
 
 
 def enviar_correo(cuenta: CuentaFidelizacion, campania: Campania, codigos: list[str]) -> None:
-    if not codigos or not cuenta.correo:
+    from . import services, tickets_pdf
+
+    if not codigos:
         return
+    # El PDF incluye identidad: solo se envía al correo cuyo titular la verificó.
+    cuenta = CuentaFidelizacion.objects.filter(pk=cuenta.pk, estado=CuentaFidelizacion.Estado.ACTIVA,
+                                               correo_verificado_en__isnull=False).first()
+    if cuenta is None or not cuenta.correo:
+        return
+    campania = Campania.objects.get(pk=campania.pk)
+    prefijo = f"{campania.prefijo_ticket}-"
+    numeros = {int(c[len(prefijo):]) for c in codigos if c.startswith(prefijo) and c[len(prefijo):].isdigit()}
+    emitidos = list(TicketSorteo.objects.filter(cuenta=cuenta, campania=campania, numero__in=numeros,
+                                              estado=TicketSorteo.Estado.VALIDO).select_related("campania")
+                    .order_by("numero"))
+    if not emitidos:
+        return
+    codigos = [t.codigo for t in emitidos]
     cantidad = "1 ticket nuevo" if len(codigos) == 1 else f"{len(codigos)} tickets nuevos"
     try:
-        send_mail(
+        progreso = services.calcular_progreso(services.total_aprobado(cuenta, campania), campania.bs_por_punto)
+        correo = EmailMultiAlternatives(
             subject=f"Tienes {cantidad} para {campania.nombre} - Paseo Aranjuez",
-            message=(f"Hola, {cuenta.nombres}:\n\nTus tickets nuevos para {campania.nombre}:\n\n"
+            body=(f"Hola, {cuenta.nombres}:\n\nTus tickets nuevos para {campania.nombre}:\n\n"
                      + "\n".join(f"    {c}" for c in codigos)
-                     + f"\n\nCada Bs {campania.bs_por_punto:.0f} en compras aprobadas es un ticket.\n"),
-            html_message=_html(cuenta.nombres, campania, codigos),
+                     + f"\n\nCada Bs {tickets_pdf.monto(campania.bs_por_punto)} en compras aprobadas es un ticket.\n"
+                     + "Adjuntamos tus cupones en PDF con los mismos números. Una copia no genera otra participación.\n"),
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[cuenta.correo],
+            to=[cuenta.correo],
+            connection=get_connection(timeout=12),
         )
-    except Exception:  # el ticket ya existe: un correo que no sale no lo anula
-        logger.exception("No se pudo enviar el correo de tickets a la cuenta %s", cuenta.pk)
+        correo.attach_alternative(_html(cuenta.nombres, campania, codigos), "text/html")
+        for inicio in range(0, len(emitidos), tickets_pdf.MAX_TICKETS_POR_PDF):
+            pdf, nombre = tickets_pdf.generar(cuenta, campania,
+                                            emitidos[inicio:inicio + tickets_pdf.MAX_TICKETS_POR_PDF], progreso)
+            correo.attach(nombre, pdf, "application/pdf")
+        correo.send(fail_silently=False)
+    except Exception as exc:  # el ticket ya existe: un correo que no sale no lo anula ni lo vuelve a emitir
+        logger.warning("No se pudo enviar el correo de tickets a la cuenta %s (%s)", cuenta.pk, type(exc).__name__)

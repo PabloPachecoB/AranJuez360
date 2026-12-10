@@ -14,6 +14,7 @@ from paseo_erp.validadores import validar_imagen_subida
 
 from .texto import correo_canonico, iniciales_apellidos
 from .horarios import validar_franjas
+from .identidad import validar_fecha_nacimiento
 
 
 class Campania(models.Model):
@@ -123,6 +124,8 @@ class CuentaFidelizacion(models.Model):
     referencia = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nombres = models.CharField(max_length=80)
     apellidos = models.CharField(max_length=80)
+    cedula = models.CharField(max_length=24, blank=True, default="")
+    fecha_nacimiento = models.DateField(null=True, blank=True, validators=[validar_fecha_nacimiento])
     correo = models.EmailField()
     # Correo sin «+etiqueta» (y sin puntos en Gmail): solo para señalar tarjetas repetidas con alias.
     correo_canonico = models.CharField(max_length=254, blank=True, db_index=True, editable=False)

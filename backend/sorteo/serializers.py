@@ -8,6 +8,7 @@ from paseo_erp.validadores import validar_imagen_subida
 from . import services
 from .models import DesafioContacto
 from .texto import limpiar_nombre
+from .identidad import normalizar_cedula, validar_fecha_nacimiento
 
 _DESAFIO_INVALIDO = "El código ya no es válido. Empieza de nuevo."
 
@@ -37,6 +38,9 @@ class _Nombre(serializers.CharField):
 class RegistroSerializer(serializers.Serializer):
     nombres = _Nombre()
     apellidos = _Nombre()
+    # Opcionales en la API para conservar compatibilidad con clientes anteriores.
+    cedula = serializers.CharField(max_length=24, required=False)
+    fecha_nacimiento = serializers.DateField(required=False, validators=[validar_fecha_nacimiento])
     correo = serializers.CharField(max_length=254, error_messages={"blank": "Escribe tu correo.", "required": "Escribe tu correo."})
     celular = serializers.CharField(max_length=30, error_messages={"blank": "Escribe tu celular.", "required": "Escribe tu celular."})
     canal = serializers.ChoiceField(
@@ -52,6 +56,9 @@ class RegistroSerializer(serializers.Serializer):
         if correo is None:
             raise serializers.ValidationError(services.mensaje_correo(valor))
         return correo
+
+    def validate_cedula(self, valor):
+        return normalizar_cedula(valor)
 
     def validate_celular(self, valor):
         celular = services.normalizar_celular(valor)

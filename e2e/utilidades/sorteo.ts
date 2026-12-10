@@ -34,6 +34,8 @@ export async function crearTarjeta(page: Page): Promise<string> {
   await page.goto('/tarjeta');
   await page.getByLabel('Nombres').fill('Lucía');
   await page.getByLabel('Apellidos').fill('Prueba Compras');
+  await page.getByLabel('Cédula de identidad').fill('1234567 1A');
+  await page.getByLabel('Fecha de nacimiento').fill('1995-01-01');
   await page.getByRole('textbox', { name: 'Correo' }).fill(correo);
   await page.getByRole('textbox', { name: 'Celular' }).fill(`7${String(sello).slice(-7)}`);
   await page.getByText('Acepto los').click();
