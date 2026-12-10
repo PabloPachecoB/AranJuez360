@@ -153,6 +153,7 @@ def estado_tarjeta(cuenta: CuentaFidelizacion, campania, pase_id: str) -> Estado
         fecha_sorteo=fecha,
         primer_nombre=cuenta.primer_nombre,
         bs_por_punto=monto_corto(campania.bs_por_punto),
+        monto_minimo_compra=monto_corto(campania.monto_minimo_compra),
         # Cuenta bloqueada: el pase queda INACTIVE en el teléfono (en caja el QR ya se rechaza).
         activo=cuenta.estado == CuentaFidelizacion.Estado.ACTIVA,
         aviso=aviso,
