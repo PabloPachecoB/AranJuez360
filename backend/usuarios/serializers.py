@@ -180,7 +180,8 @@ class PorteroSerializer(serializers.ModelSerializer):
         model = Usuario
         fields = ["id", "first_name", "last_name", "email", "celular", "is_active", "date_joined"]
         read_only_fields = ["date_joined"]
-        extra_kwargs = {"email": {"required": True}, "first_name": {"required": True}}
+        extra_kwargs = {"email": {"required": True, "allow_blank": False},
+                        "first_name": {"required": True, "allow_blank": False}}
 
     def validate_email(self, value):
         value = value.lower()

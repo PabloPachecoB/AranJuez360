@@ -59,6 +59,8 @@ class TicketsRecepcionTests(SorteoBase):
         self.assertEqual(correo[0].to, [self.cuenta.correo])
         self.assertIn("N-000001", correo[0].body)
         self.assertIn("N-000002", correo[0].body)
+        self.assertEqual(len(correo[0].attachments), 1)
+        self.assertEqual(correo[0].attachments[0][2], "application/pdf")
         mail.outbox.clear()
         with self.captureOnCommitCallbacks(execute=True):
             self.validar("2", "60")  # 710: sigue en 2 tickets, no hay correo
@@ -92,10 +94,14 @@ class TicketsRecepcionTests(SorteoBase):
 
     def test_reintento_con_la_misma_clave_no_duplica_tickets(self):
         clave = uuid.uuid4()
-        self.assertEqual(self.validar("1", "600", clave=clave).status_code, 201)
-        r = self.validar("1", "600", clave=clave)
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.validar("1", "600", clave=clave).status_code, 201)
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.validar("1", "600", clave=clave)
         self.assertEqual((r.status_code, r.data["ya_registrada"]), (200, True))
         self.assertEqual(TicketSorteo.objects.count(), 2)
+        self.assertEqual(len(mail.outbox), 1)
 
     def test_anular_una_factura_anula_los_ultimos_tickets_y_no_reusa_numeros(self):
         self.validar("1", "300")

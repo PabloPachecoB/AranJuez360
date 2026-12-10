@@ -8,6 +8,7 @@ import type {
   ResultadoComprobante,
   ResultadoFichaParticipante,
   TarjetaParticipante,
+  EnvioAdmin,
 } from "./tipos";
 
 // --- Acciones del admin sobre una tarjeta o una compra (cada una queda en la auditoría con su motivo) ---
@@ -51,6 +52,11 @@ interface ParticipanteApi {
   participaciones: number;
   monto: string;
   sobrante: string;
+  cedula?: string;
+  fecha_nacimiento?: string | null;
+  correo_verificado?: boolean;
+  celular_verificado?: boolean;
+  registrada_en?: string;
 }
 
 interface CompraApi {
@@ -58,6 +64,7 @@ interface CompraApi {
   local: string;
   fecha: string;
   comprobante: string;
+  cuf?: string;
   monto: string;
   estado: "APROBADA" | "DEVUELTA";
   tiene_foto: boolean;
@@ -81,6 +88,11 @@ const participante = (p: ParticipanteApi, campaniaId: string): ParticipanteFidel
   montoAprobadoBs: Number(p.monto),
   sobranteBs: Number(p.sobrante),
   campaniaId,
+  cedula: p.cedula,
+  fechaNacimiento: p.fecha_nacimiento,
+  correoVerificado: p.correo_verificado,
+  celularVerificado: p.celular_verificado,
+  registradaEn: p.registrada_en,
 });
 
 const compra = (c: CompraApi, participanteId: string, campaniaId: string): CompraFidelizacion => ({
@@ -90,6 +102,7 @@ const compra = (c: CompraApi, participanteId: string, campaniaId: string): Compr
   localNombre: c.local,
   fecha: c.fecha,
   numeroComprobante: c.comprobante,
+  cuf: c.cuf,
   montoBs: Number(c.monto),
   estado: c.estado,
   imagenEstado: c.tiene_foto ? "disponible" : "fallida",
@@ -132,7 +145,7 @@ export async function cargarRanking(filtros: { campania: string; q: string; pagi
 
 export async function cargarFichaParticipante(id: string, campaniaId = ""): Promise<ResultadoFichaParticipante> {
   try {
-    const datos = await api<{ campania: CampaniaApi; participante: ParticipanteApi; compras: CompraApi[]; cuenta: TarjetaParticipante }>(
+    const datos = await api<{ campania: CampaniaApi; participante: ParticipanteApi; compras: CompraApi[]; cuenta: TarjetaParticipante; tickets?: string[]; envios?: EnvioAdmin[] }>(
       `/sorteo/admin/participantes/${encodeURIComponent(id)}/${qs({ campania: campaniaId })}`,
     );
     const c = String(datos.campania.id);
@@ -142,6 +155,8 @@ export async function cargarFichaParticipante(id: string, campaniaId = ""): Prom
       participante: participante(datos.participante, c),
       compras: datos.compras.map((x) => compra(x, id, c)),
       tarjeta: datos.cuenta,
+      tickets: datos.tickets ?? [],
+      envios: datos.envios ?? [],
     };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return { estado: "no_encontrado" };

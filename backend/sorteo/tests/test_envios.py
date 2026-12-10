@@ -383,6 +383,17 @@ class EnviosTests(SorteoBase):
             self.assertEqual(self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {}).status_code, 403)
         self.assertEqual(FacturaEnviada.objects.get().estado, "PENDIENTE")
 
+    def test_admin_ve_evidencia_privada_pero_no_recibe_permiso_de_aprobar(self):
+        envio_id = self.subir("1001").data["id"]
+        admin = Usuario.objects.create_user("admin@ejemplo.com", rol=Usuario.Rol.ADMIN)
+        self.como(admin)
+        foto = self.get(f"recepcion/bandeja/{envio_id}/foto/")
+        self.assertEqual(foto.status_code, 200)
+        self.assertIn("no-store", foto["Cache-Control"])
+        b"".join(foto.streaming_content)
+        self.assertEqual(self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {}).status_code, 403)
+        self.assertEqual(FacturaEnviada.objects.get().estado, "PENDIENTE")
+
     def test_dar_de_baja_borra_las_facturas_sin_revisar_y_su_foto(self):
         self.subir("1001")
         envio = FacturaEnviada.objects.get()

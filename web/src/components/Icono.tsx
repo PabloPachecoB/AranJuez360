@@ -1,0 +1,55 @@
+/** Iconos de navegación y operación: SVG local para que el panel siga legible sin fuentes externas. */
+const TRAZOS: Record<string, string> = {
+  grid_view: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  storefront: 'M3 10v11h18V10M2 10l2-7h16l2 7M2 10c0 4 5 4 5 0 0 4 5 4 5 0 0 4 5 4 5 0 0 4 5 4 5 0M9 21v-7h6v7',
+  forward_to_inbox: 'M3 5h18v10M3 5l9 7 9-7M3 5v14h10M16 19h6m-3-3 3 3-3 3',
+  map: 'm3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16',
+  category: 'm12 3 4 7H8zM3 14h6v7H3zM21 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  shopping_bag: 'M4 7h16v14H4zm4 0V6a4 4 0 0 1 8 0v1',
+  confirmation_number: 'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zm9 0v3m0 3v2m0 3v3',
+  mic_external_on: 'M9 3h6v10a3 3 0 0 1-6 0zm-3 9v1a6 6 0 0 0 12 0v-1m-6 7v3m-4 0h8',
+  contact_page: 'M5 3h10l4 4v14H5zm10 0v5h4M9 11a3 3 0 1 0 6 0 3 3 0 0 0-6 0m-2 8c0-5 10-5 10 0',
+  leaderboard: 'M3 21V11h5v10m0 0V3h7v18m0 0V7h6v14M2 21h20',
+  event_available: 'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18m-13 6 3 3 5-6',
+  wallet: 'M21 7H5a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h16V7m0 5h-6v5h6',
+  campaign: 'm3 9 18-6v18L3 15zm4 7 2 6h4l-3-5M3 9v6',
+  stars: 'm12 3 3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z',
+  group: 'M8 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8m9 1a3 3 0 1 1 0 6M2 21v-2c0-7 12-7 12 0v2m3-7c4 0 5 3 5 5v2',
+  badge: 'M3 5h18v16H3zm5 0V2h8v3M7 11a2 2 0 1 0 4 0 2 2 0 0 0-4 0m-2 7c0-4 8-4 8 0m2-7h3m-3 4h3',
+  shield_person: 'm12 2 9 4v6c0 5-5 8-9 10-4-2-9-5-9-10V6zm-3 9a3 3 0 1 0 6 0 3 3 0 0 0-6 0m-2 8c0-5 10-5 10 0',
+  psychology: 'M9 21v-4H6v-5H3l3-5a7 7 0 1 1 12 8v6M10 8h6m-3-3v6',
+  insights: 'M3 21h18M5 17l5-6 4 3 6-10m-4 0h4v4',
+  verified_user: 'm12 2 9 4v6c0 5-5 8-9 10-4-2-9-5-9-10V6zm-5 10 3 3 7-7',
+  settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3h6l1 3 3 1 2 5-2 2-1 4-4 3-3-1-4-1-3-4 1-3-1-4 4-2z',
+  logout: 'M10 3H4v18h6m-1-9h13m-5-5 5 5-5 5',
+  close: 'm6 6 12 12M6 18 18 6',
+  chevron_left: 'm15 18-6-6 6-6',
+  chevron_right: 'm9 6 6 6-6 6',
+  search: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14m5 12 6 6',
+  error_outline: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m0 5v5m0 3v1',
+  info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m0 7v7m0-10v.5',
+  refresh: 'M20 10a8 8 0 1 0-1 8M20 4v6h-6',
+  history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l4 2',
+  schedule: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m0 4v5l4 2',
+  picture_as_pdf: 'M4 3h11l5 5v13H4zm11 0v6h5M7 14h10m-10 3h7',
+  receipt_long: 'm4 3 2 2 3-2 3 2 3-2 3 2 2-2v18l-2-2-3 2-3-2-3 2-3-2-2 2zm4 5h8m-8 4h8m-8 4h5',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',
+  send: 'm3 3 19 9-19 9 4-9zm4 9h15',
+  undo: 'M8 4 2 10l6 6M2 10h12a7 7 0 0 1 7 7v4',
+  block: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m-6 3 12 12',
+  lock_open: 'M5 10h14v11H5zm3 0V6a4 4 0 0 1 8 0m-4 9v2',
+  qr_code_2: 'M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zm12 0h3v3h3v3h-6zm-3-12v9H3m9 0h9m-9 3v6',
+  add: 'M12 4v16M4 12h16',
+  remove: 'M4 12h16',
+  rocket_launch: 'M9 15 5 11c3-6 9-8 16-8 0 7-2 13-8 16zm5-6h1M5 14l-3 7 7-3',
+  pause: 'M7 4v16M17 4v16',
+  play_arrow: 'm7 3 14 9-14 9z',
+  stop: 'M5 5h14v14H5z',
+}
+
+export function Icono({ nombre, className = '' }: { nombre: string; className?: string }) {
+  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`}>
+    <path d={TRAZOS[nombre] ?? TRAZOS.info} />
+  </svg>
+}

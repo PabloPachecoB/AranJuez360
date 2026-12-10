@@ -8,6 +8,7 @@ from paseo_erp.validadores import validar_imagen_subida
 from . import services
 from .models import DesafioContacto
 from .texto import limpiar_nombre
+from .identidad import normalizar_cedula, validar_fecha_nacimiento
 
 _DESAFIO_INVALIDO = "El código ya no es válido. Empieza de nuevo."
 
@@ -37,6 +38,9 @@ class _Nombre(serializers.CharField):
 class RegistroSerializer(serializers.Serializer):
     nombres = _Nombre()
     apellidos = _Nombre()
+    # Opcionales en la API para conservar compatibilidad con clientes anteriores.
+    cedula = serializers.CharField(max_length=24, required=False)
+    fecha_nacimiento = serializers.DateField(required=False, validators=[validar_fecha_nacimiento])
     correo = serializers.CharField(max_length=254, error_messages={"blank": "Escribe tu correo.", "required": "Escribe tu correo."})
     celular = serializers.CharField(max_length=30, error_messages={"blank": "Escribe tu celular.", "required": "Escribe tu celular."})
     canal = serializers.ChoiceField(
@@ -52,6 +56,9 @@ class RegistroSerializer(serializers.Serializer):
         if correo is None:
             raise serializers.ValidationError(services.mensaje_correo(valor))
         return correo
+
+    def validate_cedula(self, valor):
+        return normalizar_cedula(valor)
 
     def validate_celular(self, valor):
         celular = services.normalizar_celular(valor)
@@ -145,6 +152,7 @@ class CompraSerializer(serializers.Serializer):
     clave = serializers.UUIDField(error_messages={"invalid": "Clave de la compra no válida."})
     # NIT de quien emitió la factura (recepción lo toma del QR de Impuestos). Opcional para la caja de un local.
     nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    cuf = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
     # Fecha impresa en la factura: recepción la exige (solo valen las de la campaña).
     fecha_factura = serializers.DateField(required=False, allow_null=True, default=None,
                                           error_messages={"invalid": "Fecha de la factura no válida."})
@@ -161,6 +169,7 @@ class FacturaEnviadaSerializer(serializers.Serializer):
     """Factura que sube el cliente desde su tarjeta. La foto es obligatoria: recepción revisa con ella."""
 
     nit_emisor = serializers.CharField(max_length=30, error_messages={"blank": "Escribe el NIT de quien emitió la factura."})
+    cuf = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
     comprobante = serializers.CharField(max_length=40, error_messages={
         "blank": "Escribe el número de la factura.", "max_length": "El número es demasiado largo."})
     monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto total de la factura."})
@@ -178,6 +187,7 @@ class AprobarEnvioSerializer(serializers.Serializer):
     """Recepción puede corregir lo que el cliente escribió mal, mirando la foto."""
 
     nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    cuf = serializers.CharField(max_length=128, required=False, allow_blank=True)
     comprobante = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
     monto = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
     fecha_factura = serializers.DateField(required=False, allow_null=True, default=None)

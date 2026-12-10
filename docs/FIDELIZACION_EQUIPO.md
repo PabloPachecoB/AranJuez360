@@ -1,5 +1,9 @@
 # Fidelización Wallet: guía de trabajo del equipo
 
+**Estado posterior:** leer el [relevo del 10 de diciembre](RELEVO_EQUIPO_2026-12-10.md)
+para saber qué está publicado, qué está en revisión y qué falta. Las entregas y pendientes
+descritos abajo conservan su fecha histórica; no certifican el estado actual.
+
 Actualizado: 2026-11-17. Este documento define el trabajo pendiente; no certifica que el módulo ya funcione.
 
 ## Estado de la primera entrega (cuenta y tarjeta)

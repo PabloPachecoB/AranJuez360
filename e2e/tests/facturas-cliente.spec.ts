@@ -57,6 +57,7 @@ test(cambiarCampania
   await expect(recepcion.getByRole('img', { name: `Factura ${numero}` })).toBeVisible();
   await recepcion.getByLabel('Monto total (Bs)').fill('500'); // el cliente escribió un cero de más
   await recepcion.getByRole('button', { name: 'Aprobar factura' }).click();
+  await recepcion.getByRole('button', { name: 'Confirmar aprobación', exact: true }).click();
   await expect(recepcion.getByText(/Aprobada\./)).toBeVisible();
 
   await cliente.reload();

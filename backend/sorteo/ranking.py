@@ -14,7 +14,7 @@ from django.db.models import F, Max, OuterRef, Q, Subquery, Sum, Window
 from django.db.models.functions import RowNumber
 
 from .errores import SorteoError
-from .models import Campania, CodigoTarjeta, CompraSorteo, CuentaFidelizacion, EventoAuditoria
+from .models import Campania, CodigoTarjeta, CompraSorteo, CuentaFidelizacion, EventoAuditoria, FacturaEnviada
 
 TAMANO_PAGINA = 10
 DESEMPATE = ("Gana quien tiene más puntos. Con los mismos puntos, quien compró más; con el mismo monto, "
@@ -177,14 +177,25 @@ def ficha(cuenta_id: int, campania_id=None) -> dict:
                         "monto": "0.00", "sobrante": "0.00", "ultima_compra": None}
     compras = (CompraSorteo.objects.filter(cuenta=cuenta, campania=campania)
                .select_related("empresa", "aprobada_por__empresa", "devuelta_por__empresa").order_by("-aprobada_en", "-pk"))
-    if en_ranking is None and not compras:
-        raise SorteoError("participante_no_existe", "Ese participante no tiene compras en esta campaña.", 404)
+    if cuenta.estado == CuentaFidelizacion.Estado.BAJA and not compras:
+        raise SorteoError("participante_no_existe", "No se encontró ese participante.", 404)
+    from .cuentas_admin import identidad
+    participante.update(identidad(cuenta))
     from .services import estado_pases  # evita la importación circular services ↔ ranking
+    from .tickets import de_la_cuenta
 
     eventos = cuenta.eventos.exclude(tipo=EventoAuditoria.Tipo.RESOLUCION).select_related("actor__empresa")[:30]
     return {
         "campania": datos_campania(campania),
         "participante": participante,
+        "tickets": de_la_cuenta(cuenta, campania),
+        "envios": [{
+            "id": e.pk, "nit_emisor": e.nit_emisor, "cuf": e.cuf, "comprobante": e.comprobante,
+            "monto": str(e.monto), "fecha_factura": e.fecha_factura.isoformat(), "estado": e.estado,
+            "enviada_en": e.enviada_en.isoformat(), "revisada_por": _persona(e.revisada_por),
+            "motivo_rechazo": e.motivo_rechazo, "tiene_foto": bool(e.foto),
+        } for e in FacturaEnviada.objects.filter(cuenta=cuenta, campania=campania)
+          .select_related("revisada_por__empresa").order_by("-enviada_en", "-pk")[:100]],
         "cuenta": {
             "estado": cuenta.estado,
             "pases": estado_pases(cuenta),
@@ -197,6 +208,9 @@ def ficha(cuenta_id: int, campania_id=None) -> dict:
             "local": c.origen,
             "fecha": c.aprobada_en.isoformat(),
             "comprobante": c.comprobante,
+            "nit_emisor": c.nit_emisor,
+            "cuf": c.cuf,
+            "fecha_factura": c.fecha_factura.isoformat() if c.fecha_factura else None,
             "monto": str(c.monto),
             "estado": c.estado,
             "tiene_foto": bool(c.foto),

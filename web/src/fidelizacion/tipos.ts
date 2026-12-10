@@ -23,6 +23,8 @@ export interface DatosRegistro {
   apellidos: string;
   correo: string;
   celular: string;
+  cedula?: string;
+  fecha_nacimiento?: string;
   canal: Canal;
   acepta_terminos: boolean;
 }

@@ -17,6 +17,7 @@ from .models import (
     PaseWallet,
 )
 from .texto import limpiar_nombre
+from .identidad import normalizar_cedula
 
 
 class EventoCampaniaInline(admin.TabularInline):
@@ -112,6 +113,10 @@ class CuentaForm(forms.ModelForm):
     def clean_apellidos(self):
         return self._nombre("apellidos")
 
+    def clean_cedula(self):
+        valor = self.cleaned_data.get("cedula", "")
+        return normalizar_cedula(valor) if valor else ""
+
     def clean_correo(self):
         valor = self.cleaned_data["correo"]
         correo = services.normalizar_correo(valor)
@@ -142,7 +147,7 @@ class CuentaAdmin(admin.ModelAdmin):
     personal del Paseo: es la identidad de quien puede ganar el sorteo. Cada corrección queda auditada."""
 
     form = CuentaForm
-    DATOS_PERSONALES = ("nombres", "apellidos", "correo", "celular")
+    DATOS_PERSONALES = ("nombres", "apellidos", "correo", "celular", "cedula", "fecha_nacimiento")
     list_display = ("nombres", "apellidos", "correo", "celular", "estado", "duplicados", "creada_en")
     list_filter = ("estado",)
     search_fields = ("nombres", "apellidos", "correo", "celular", "codigos__codigo")

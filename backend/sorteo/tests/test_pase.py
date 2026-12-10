@@ -89,6 +89,11 @@ class PaseGoogleTests(SorteoBase):
         self.assertTrue(EventoAuditoria.objects.filter(tipo="WALLET_PUBLICADO").exists())
 
     def test_el_pase_lleva_el_estado_de_la_cuenta_sin_datos_de_contacto(self):
+        from datetime import date
+
+        self.cuenta.cedula = "9876543 2B"
+        self.cuenta.fecha_nacimiento = date(1990, 4, 12)
+        self.cuenta.save(update_fields=["cedula", "fecha_nacimiento"])
         self.google()
         estado = _ClienteFalso.publicados[0]
         self.assertEqual(estado.codigo, self.cuenta.codigos.get(activo=True).codigo)
@@ -96,7 +101,7 @@ class PaseGoogleTests(SorteoBase):
                          (0, 200, "20 dic", "María"))
         import json
         cuerpo = json.dumps(objeto_lealtad(CFG, estado)).lower()
-        for prohibido in ("@", "ejemplo.com", "71234567", "gómez"):
+        for prohibido in ("@", "ejemplo.com", "71234567", "gómez", "9876543", "1990-04-12", "12/04/1990"):
             self.assertNotIn(prohibido, cuerpo)
 
     def test_la_clase_se_publica_una_vez_por_proceso_no_una_por_usuario(self):
