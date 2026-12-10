@@ -18,6 +18,11 @@ export interface ParticipanteFidelizacion {
   montoAprobadoBs: number;
   sobranteBs: number;
   campaniaId: string;
+  cedula?: string;
+  fechaNacimiento?: string | null;
+  correoVerificado?: boolean;
+  celularVerificado?: boolean;
+  registradaEn?: string;
 }
 
 export type EstadoCompraFidelizacion = "PENDIENTE" | "APROBADA" | "RECHAZADA" | "DEVUELTA";
@@ -77,8 +82,14 @@ export interface TarjetaParticipante {
 }
 
 export type ResultadoFichaParticipante =
-  | { estado: "disponible"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compras: CompraFidelizacion[]; tarjeta: TarjetaParticipante }
+  | { estado: "disponible"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compras: CompraFidelizacion[]; tarjeta: TarjetaParticipante; tickets: string[]; envios: EnvioAdmin[] }
   | { estado: "no_encontrado" };
+
+export interface EnvioAdmin {
+  id: number; comprobante: string; nit_emisor: string; monto: string; fecha_factura: string
+  estado: 'PENDIENTE' | 'APROBADA' | 'RECHAZADA'; enviada_en: string; revisada_por: string | null
+  motivo_rechazo: string; tiene_foto: boolean
+}
 
 export type ResultadoComprobante =
   | { estado: "disponible"; participante: ParticipanteFidelizacion; campania: CampaniaFidelizacion; compra: CompraFidelizacion }

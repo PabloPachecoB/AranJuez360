@@ -37,7 +37,9 @@
 .p360 h1, .p360 h2, .p360 h3, .p360 .brand, .p360 .tile .value { font-family: var(--font-titulo); }
 .p360 a { color: var(--brand); text-decoration: none; }
 .p360 a:hover { text-decoration: underline; }
-.p360 button, .p360 input, .p360 select { font: inherit; color: inherit; }
+@layer base {
+  .p360 button, .p360 input, .p360 select { font: inherit; color: inherit; }
+}
 .p360 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Layout (menú lateral igual al del panel de negocios: Sidebar.tsx) */
 .p360 .shell { display: grid; grid-template-columns: 288px 1fr; min-height: 100vh; }

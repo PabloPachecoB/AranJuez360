@@ -1,8 +1,9 @@
 const nf = new Intl.NumberFormat("es-BO");
 const compacto = new Intl.NumberFormat("es-BO", { notation: "compact", maximumFractionDigits: 1 });
+const bolivianos = new Intl.NumberFormat("es-BO", { maximumFractionDigits: 2 });
 
 export const num = (value: unknown) => nf.format(Number(value) || 0);
-export const bs = (value: unknown) => `Bs ${nf.format(Math.round(Number(value) || 0))}`;
+export const bs = (value: unknown) => `Bs ${bolivianos.format(Number(value) || 0)}`;
 export const corto = (value: unknown) =>
   Math.abs(Number(value)) >= 10_000 ? compacto.format(Number(value)) : nf.format(Number(value) || 0);
 
@@ -37,6 +38,7 @@ export const ROLES: Record<string, string> = {
   NEGOCIO: "Negocio",
   CAJERO: "Cajero",
   OFICINA: "Oficina",
+  VALIDADOR: "Validador de facturas",
 };
 
 export const TIPOS: Record<string, string> = {

@@ -1,10 +1,12 @@
 """Cuentas creadas por el admin (negocios, oficinas, porteros) con credenciales por correo."""
 
 import secrets
+from smtplib import SMTPException
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 from django.db import transaction
+from rest_framework.exceptions import APIException
 
 from .models import Usuario
 
@@ -23,7 +25,22 @@ def _password_temporal():
     return secrets.token_urlsafe(9)
 
 
+class AccesoNoEnviado(APIException):
+    status_code = 503
+    default_detail = "No pudimos enviar el acceso por correo. No se guardaron los cambios; intenta de nuevo."
+    default_code = "acceso_no_enviado"
+
+
 def _enviar_credenciales(usuario: Usuario, nombre: str, password: str):
+    try:
+        _correo_credenciales(usuario, nombre, password)
+    except (SMTPException, OSError):
+        # La transacción del servicio conserva el acceso anterior o revierte el alta.
+        # No devolver servidor, dirección de correo, contraseña ni detalles del proveedor.
+        raise AccesoNoEnviado() from None
+
+
+def _correo_credenciales(usuario: Usuario, nombre: str, password: str):
     send_mail(
         subject="Tu acceso a Paseo Aranjuez 360",
         message=(
@@ -37,6 +54,7 @@ def _enviar_credenciales(usuario: Usuario, nombre: str, password: str):
         ),
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[usuario.email],
+        connection=get_connection(timeout=12),
     )
 
 

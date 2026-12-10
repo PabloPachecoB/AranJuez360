@@ -74,7 +74,7 @@ export default function ComprobantePage() {
   }
 
   return <>
-    <Encabezado titulo={estado.estado === "disponible" ? `Comprobante ${estado.compra.numeroComprobante}` : "Comprobante de compra"} descripcion={estado.estado === "disponible" ? `${estado.participante.nombre} · ${estado.compra.localNombre}` : "Imagen y detalle de la compra seleccionada."} regreso={{ to: urlHistorial, texto: "Volver al historial" }} />
+    <Encabezado ejemplo={false} titulo={estado.estado === "disponible" ? `Comprobante ${estado.compra.numeroComprobante}` : "Comprobante de compra"} descripcion={estado.estado === "disponible" ? `${estado.participante.nombre} · ${estado.compra.localNombre}` : "Imagen y detalle de la compra seleccionada."} regreso={{ to: urlHistorial, texto: "Volver al historial" }} />
     {estado.estado === "cargando" && <Mensaje titulo="Cargando comprobante…" />}
     {estado.estado === "error" && <Mensaje error titulo="No se pudo cargar el comprobante">Recarga la página para volver a intentarlo.</Mensaje>}
     {estado.estado === "no_encontrado" && <Mensaje titulo="Comprobante no encontrado">No se encontró el comprobante para este participante.</Mensaje>}

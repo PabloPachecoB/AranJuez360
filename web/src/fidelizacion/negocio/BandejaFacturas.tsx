@@ -31,6 +31,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
   const [monto, setMonto] = useState(factura.monto.replace(".", ","));
   const [fecha, setFecha] = useState(factura.fecha_factura);
   const [rechazando, setRechazando] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +103,8 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
       <p className="font-body-sm text-body-sm text-on-surface-variant">
         Revisa la foto. Si el cliente escribió algo mal, corrígelo antes de aprobar.
       </p>
+      <fieldset disabled={guardando || confirmando} className="flex min-w-0 flex-col gap-space-md">
+      <legend className="sr-only">Datos de la factura</legend>
       <label className={labelClase}>
         NIT de quien emitió la factura
         <input className={inputClase} inputMode="numeric" value={nit} onChange={(e) => setNit(e.target.value.replace(/\D/g, ""))} />
@@ -118,14 +121,25 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
         Monto total (Bs)
         <input className={inputClase} inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} />
       </label>
+      </fieldset>
       {error && <p role="alert" className="font-body-sm text-body-sm text-error">{error}</p>}
 
-      {!rechazando ? (
+      {confirmando ? (
+        <section aria-label="Confirmar aprobación de factura" className="rounded-xl bg-primary-fixed/30 p-space-md">
+          <h2 className="font-headline-sm text-headline-sm">Confirmar aprobación</h2>
+          <p className="mt-2 font-body-md text-body-md">{factura.cliente} · Factura {numero} · Bs {monto}</p>
+          <p className="mt-1 mb-space-md font-body-sm text-body-sm text-on-surface-variant">Confirmas que la foto corresponde a esta compra del Paseo. Al aprobarla se acredita el monto y se emiten los tickets que correspondan.</p>
+          <div className="flex flex-wrap gap-space-sm">
+            <button type="button" onClick={() => setConfirmando(false)} disabled={guardando} className={botonSecundario}>Corregir datos</button>
+            <button type="button" onClick={aprobar} disabled={guardando} className={botonPrimario}>{guardando ? 'Aprobando…' : 'Confirmar aprobación'}</button>
+          </div>
+        </section>
+      ) : !rechazando ? (
         <div className="flex gap-space-sm">
           <button type="button" onClick={() => setRechazando(true)} disabled={guardando} className={botonSecundario}>
             No aceptar
           </button>
-          <button type="button" onClick={aprobar} disabled={guardando || nit.length < 5 || !numero.trim() || !monto.trim() || !fecha} className={`${botonPrimario} flex-1`}>
+          <button type="button" onClick={() => setConfirmando(true)} disabled={guardando || !fotoUrl || nit.length < 5 || !numero.trim() || !monto.trim() || !fecha} className={`${botonPrimario} flex-1`}>
             {guardando ? "Aprobando…" : "Aprobar factura"}
           </button>
         </div>
