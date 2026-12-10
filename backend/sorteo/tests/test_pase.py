@@ -135,6 +135,12 @@ class PaseGoogleTests(SorteoBase):
         self.assertIn("Cada Bs 150,50 en facturas aprobadas es 1 ticket", como)
         self.assertNotIn("200", como)
 
+    def test_el_banner_recibe_el_minimo_por_factura_de_la_campania(self):
+        Campania.objects.update(bs_por_punto=Decimal("300"), monto_minimo_compra=Decimal("50"))
+        self.assertEqual(self.google().status_code, 200)
+        estado = _ClienteFalso.publicados[-1]
+        self.assertEqual((estado.bs_por_punto, estado.monto_minimo_compra), ("300", "50"))
+
     def test_reintenta_la_clase_tras_un_corte_de_red_en_la_primera_emision(self):
         with mock.patch.object(_ClienteFalso, "publicar_clase", side_effect=Timeout):
             respuesta = self.google()

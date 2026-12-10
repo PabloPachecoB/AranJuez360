@@ -140,6 +140,8 @@ class EstadoTarjeta:
     mensajes: tuple = ()
     # Tickets numerados válidos de la campaña («N-000001»...), en orden. Cada uno entra al sorteo final.
     tickets: tuple = ()
+    # Mínimo por factura de la campaña (0 = sin mínimo); no es la meta por ticket.
+    monto_minimo_compra: str = "0"
 
     @property
     def id_pase(self) -> str:
@@ -299,7 +301,7 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
     if cfg.banner_base_url:
         # Banner de progreso propio de este cliente; reemplaza al banner fijo de la clase.
         token = firmar_banner(estado.puntos, estado.faltan_bs, estado.participaciones, estado.fecha_sorteo,
-                              estado.bs_por_punto)
+                              estado.bs_por_punto, estado.monto_minimo_compra)
         objeto["heroImage"] = _imagen(f"{cfg.banner_base_url}/{token}.png",
                                       f"{plural(estado.puntos, 'ticket', 'tickets')}, "
                                       f"te faltan Bs {estado.faltan_bs} para el siguiente")
