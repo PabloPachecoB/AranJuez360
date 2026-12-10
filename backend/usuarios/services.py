@@ -11,6 +11,7 @@ from rest_framework.exceptions import APIException
 from .models import Usuario
 
 _DESCRIPCION_ROL = {
+    Usuario.Rol.ADMIN: "administrar Paseo Aranjuez 360",
     Usuario.Rol.NEGOCIO: (
         "completar la ficha de tu establecimiento (logo, ubicación, horarios, productos "
         "y ofertas) y atender las solicitudes de puntos de tus clientes"
