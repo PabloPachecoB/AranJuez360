@@ -1,6 +1,6 @@
 # Primera puesta en producción — lista paso a paso
 
-Para la persona que instala el VPS de producción (`189.24.7.58`, Ubuntu 24.04). Sigue el orden: cada paso dice cómo
+Para la persona que instala el VPS de producción (Ubuntu 24.04; la IP la tiene el responsable de despliegue, no se escribe en el repo). Sigue el orden: cada paso dice cómo
 comprobar que salió bien antes de pasar al siguiente. Los detalles de cada pieza están en [`README.md`](README.md).
 
 > Reglas: en producción **solo se instala una versión etiquetada** (`v...`), nunca una rama.
@@ -13,7 +13,7 @@ Versión a instalar: **`v2026.12.07`**.
 ## 1. Usuario y firewall (una sola vez)
 
 ```bash
-ssh root@189.24.7.58
+ssh root@<IP_DEL_VPS>
 adduser paseo && usermod -aG sudo paseo
 # copia tu llave SSH al usuario nuevo y entra con él:
 rsync --archive --chown=paseo:paseo ~/.ssh /home/paseo
@@ -22,7 +22,7 @@ ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw enable
 
 Después, en `/etc/ssh/sshd_config`: `PermitRootLogin no` y `PasswordAuthentication no`, y `systemctl restart ssh`.
 
-**Comprobar:** desde otra terminal, `ssh paseo@189.24.7.58` entra sin pedir contraseña. Recién entonces cierra la de root.
+**Comprobar:** desde otra terminal, `ssh paseo@<IP_DEL_VPS>` entra sin pedir contraseña. Recién entonces cierra la de root.
 
 ## 2. Docker
 
@@ -81,7 +81,7 @@ Revisa como mínimo:
 
 | Variable | Valor |
 |---|---|
-| `DOMINIO` | `189-24-7-58.sslip.io` mientras no haya dominio (después, el dominio real) |
+| `DOMINIO` | el dominio de producción (o `<ip-con-guiones>.sslip.io` solo mientras no haya dominio) |
 | `DEBUG` | `False` |
 | `SECRET_KEY` | una nueva: `python3 -c "import secrets; print(secrets.token_urlsafe(64))"` |
 | `POSTGRES_PASSWORD` | una nueva y larga (no la del ejemplo) |
@@ -108,7 +108,7 @@ Las migraciones de la base de datos corren solas al arrancar el backend.
 
 **Comprobar:**
 - `sudo docker compose -f docker-compose.yml ps`: todos `running` (`healthy` donde aplique).
-- `curl -s https://189-24-7-58.sslip.io/api/v1/salud/` responde que está bien.
+- `curl -s https://<DOMINIO>/api/v1/salud/` responde que está bien.
 - La web abre con candado (HTTPS) en el navegador.
 
 ## 7. Administrador real
