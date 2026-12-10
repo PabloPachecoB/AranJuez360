@@ -51,11 +51,14 @@ def _bs(valor: Decimal) -> str:
 
 
 def generar_banner(puntos: int, faltan_bs: int, monto_por_punto="200", participaciones: int | None = None,
-                   fecha_sorteo: str = "") -> bytes:
+                   fecha_sorteo: str = "", monto_minimo_compra="0") -> bytes:
     """PNG con los puntos acumulados y la barra hacia el siguiente punto (con el Bs por punto de la campaña)."""
     monto_por_punto = _monto(monto_por_punto)
     if monto_por_punto <= 0:
         raise ValueError("monto_por_punto debe ser mayor que 0.")
+    minimo = _monto(monto_minimo_compra)
+    if minimo < 0:
+        raise ValueError("monto_minimo_compra no puede ser negativo.")
     faltan = max(Decimal(0), min(_monto(faltan_bs), monto_por_punto))
     avance = monto_por_punto - faltan
     participaciones = puntos if participaciones is None else participaciones
@@ -101,7 +104,13 @@ def generar_banner(puntos: int, faltan_bs: int, monto_por_punto="200", participa
         _texto(d, (x0, 200), "¡Ticket completo!", 34, DORADO, negrita=True)
 
     pie = f"Sorteo del {fecha_sorteo}" if fecha_sorteo else "Cada ticket es una oportunidad de ganar"
-    _texto(d, (x0, 262), pie, 26, GRIS)
+    _texto(d, (x0, 246 if minimo else 262), pie, 26, GRIS)
+    if minimo:
+        recordatorio = f"Recuerda: tu factura debe ser de Bs {_bs(minimo)} o más."
+        tam = 23
+        while tam > 16 and d.textlength(recordatorio, font=_fuente(tam)) > x1 - x0:
+            tam -= 1
+        _texto(d, (x0, 288), recordatorio, tam, BLANCO)
 
     img = Image.alpha_composite(img, capa).convert("RGB")
     salida = BytesIO()
@@ -120,11 +129,11 @@ _SAL_BANNER = "fidelizacion.wallet-banner"
 
 
 def firmar_banner(puntos: int, faltan_bs: int, participaciones: int, fecha_sorteo: str = "",
-                  bs_por_punto: str = "200") -> str:
+                  bs_por_punto: str = "200", monto_minimo_compra: str = "0") -> str:
     # «v»: versión del dibujo. Cambia la URL cuando cambian los textos del banner, así Google no muestra la
-    # imagen vieja guardada en su caché (v2: «tickets» en vez de «puntos»).
+    # imagen vieja guardada en su caché (v3: recordatorio del mínimo por factura).
     datos = {"p": int(puntos), "f": int(faltan_bs), "pa": int(participaciones), "s": fecha_sorteo,
-             "b": str(bs_por_punto), "v": 2}
+             "b": str(bs_por_punto), "m": str(monto_minimo_compra), "v": 3}
     return signing.dumps(datos, salt=_SAL_BANNER, compress=True)
 
 
@@ -137,5 +146,9 @@ def leer_banner(token: str) -> dict:
     bs_por_punto = str(d.get("b", "200"))
     if _monto(bs_por_punto) <= 0:
         raise ValueError("bs_por_punto inválido")
+    monto_minimo_compra = str(d.get("m", "0"))
+    if _monto(monto_minimo_compra) < 0:
+        raise ValueError("monto_minimo_compra inválido")
     return {"puntos": int(d["p"]), "faltan_bs": int(d["f"]), "participaciones": int(d["pa"]),
-            "fecha_sorteo": str(d.get("s", "")), "bs_por_punto": bs_por_punto}
+            "fecha_sorteo": str(d.get("s", "")), "bs_por_punto": bs_por_punto,
+            "monto_minimo_compra": monto_minimo_compra}

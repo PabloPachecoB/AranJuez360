@@ -360,6 +360,28 @@ class BannerProgresoTests(SimpleTestCase):
         self.assertIn("Bs 50", escritos)
         self.assertFalse(any("/ 200" in t for t in escritos))
 
+    def test_recordatorio_del_minimo_conserva_meta_y_barra(self):
+        from . import wallet_banner
+
+        for minimo, esperado in (("50", "50"), ("75.50", "75,50")):
+            with self.subTest(minimo=minimo), mock.patch.object(
+                wallet_banner, "_texto", wraps=wallet_banner._texto,
+            ) as texto:
+                wallet_banner.generar_banner(2, 170, monto_por_punto="300", fecha_sorteo="6 ene",
+                                             monto_minimo_compra=minimo)
+                escritos = [c.args[2] for c in texto.call_args_list]
+                self.assertIn("Bs 130 / 300", escritos)
+                self.assertIn("Bs 170", escritos)
+                self.assertIn("Sorteo del 6 ene", escritos)
+                self.assertIn(f"Recuerda: tu factura debe ser de Bs {esperado} o más.", escritos)
+
+    def test_campania_sin_minimo_no_muestra_recordatorio(self):
+        from . import wallet_banner
+
+        with mock.patch.object(wallet_banner, "_texto", wraps=wallet_banner._texto) as texto:
+            wallet_banner.generar_banner(0, 300, monto_por_punto="300", monto_minimo_compra="0")
+        self.assertFalse(any("Recuerda:" in c.args[2] for c in texto.call_args_list))
+
 
 class BannerPorClienteTests(SimpleTestCase):
     """El pase de cada cliente lleva su banner de progreso servido por el backend."""
@@ -422,7 +444,31 @@ class BannerPorClienteTests(SimpleTestCase):
         from .wallet_banner import _SAL_BANNER, leer_banner
         viejo = signing.dumps({"p": 6, "f": 70, "pa": 6, "s": "20 dic"}, salt=_SAL_BANNER, compress=True)
         self.assertEqual(leer_banner(viejo)["bs_por_punto"], "200")
+        self.assertEqual(leer_banner(viejo)["monto_minimo_compra"], "0")
         self.assertEqual(self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{viejo}.png").status_code, 200)
+
+    def test_minimo_de_la_campania_llega_al_banner_y_su_cache(self):
+        from dataclasses import replace
+
+        from . import wallet_banner, wallet_banner_views
+        from .wallet_banner import leer_banner
+
+        cfg = cargar_config({**self.entorno, "GOOGLE_WALLET_BANNER_BASE_URL": self.BASE})
+        wallet_banner_views._banner_png.cache_clear()
+        self.addCleanup(wallet_banner_views._banner_png.cache_clear)
+        imagenes = []
+        for minimo in ("50", "75"):
+            estado = replace(ESTADO, bs_por_punto="300", monto_minimo_compra=minimo)
+            url = objeto_lealtad(cfg, estado)["heroImage"]["sourceUri"]["uri"]
+            token = url.rsplit("/", 1)[1].removesuffix(".png")
+            self.assertEqual(leer_banner(token)["monto_minimo_compra"], minimo)
+            with mock.patch.object(wallet_banner, "_texto", wraps=wallet_banner._texto) as texto:
+                respuesta = self.client.get(f"/api/v1/sorteo-paseo/wallet/banner/{token}.png")
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertIn(f"Recuerda: tu factura debe ser de Bs {minimo} o más.",
+                          [c.args[2] for c in texto.call_args_list])
+            imagenes.append(respuesta.content)
+        self.assertNotEqual(*imagenes)
 
     def test_vista_rechaza_token_alterado(self):
         from .wallet_banner import firmar_banner
