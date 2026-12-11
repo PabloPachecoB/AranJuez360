@@ -228,6 +228,7 @@ class EdadPorCampaniaTests(SorteoBase):
         resp = self.aprobar(codigo)
         self.assertEqual(resp.status_code, 409)
         self.assertEqual(resp.data["codigo"], "falta_fecha_nacimiento")
+        self.assertIn("en recepción", resp.data["detail"])
 
     def test_mayor_de_edad_se_aprueba(self):
         codigo = self.activar().data["tarjeta"]["codigo"]

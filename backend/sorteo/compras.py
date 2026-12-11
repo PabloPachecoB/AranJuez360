@@ -104,8 +104,11 @@ def _previa(clave) -> CompraSorteo | None:
     return CompraSorteo.objects.filter(clave_idempotencia=clave).first()
 
 
-def exigir_edad(nacimiento, campania) -> None:
-    """La edad mínima de la campaña: sin fecha de nacimiento no se puede comprobar, así que tampoco suma."""
+def exigir_edad(nacimiento, campania, *, para_cliente: bool = False) -> None:
+    """La edad mínima de la campaña: sin fecha de nacimiento no se puede comprobar, así que tampoco suma.
+
+    `para_cliente`: el mensaje se lo lee el titular (al subir su factura), no la caja ni recepción.
+    """
     from django.core.exceptions import ValidationError
 
     from .identidad import validar_edad
@@ -113,9 +116,14 @@ def exigir_edad(nacimiento, campania) -> None:
     if not campania.edad_minima:
         return
     if nacimiento is None:
-        raise SorteoError("falta_fecha_nacimiento",
-                          f"Falta la fecha de nacimiento del cliente: este sorteo es solo para mayores de "
-                          f"{campania.edad_minima} años. Complétala y vuelve a intentarlo.", 409)
+        if para_cliente:
+            mensaje = (f"Este sorteo es solo para mayores de {campania.edad_minima} años: completa tu fecha de "
+                       "nacimiento arriba, en «Completa tus datos del cupón», y vuelve a subir la factura.")
+        else:
+            mensaje = (f"Falta la fecha de nacimiento del cliente y este sorteo es solo para mayores de "
+                       f"{campania.edad_minima} años. Puede completarla en su tarjeta («Mi tarjeta») o en recepción; "
+                       "después vuelve a intentarlo.")
+        raise SorteoError("falta_fecha_nacimiento", mensaje, 409)
     try:
         validar_edad(nacimiento, campania)
     except ValidationError as exc:
