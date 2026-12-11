@@ -47,7 +47,7 @@ class CuentasAdminTests(SorteoBase):
         self.client.force_authenticate(self.admin)
         fila = self.get(self.RUTA).data["resultados"][0]
         self.assertEqual((fila["estado"], fila["cedula"], fila["fecha_nacimiento"]),
-                         ("ACTIVA", "1234567 1A", "1995-01-01"))
+                         ("ACTIVA", "1234567-1A", "1995-01-01"))
         self.assertTrue(fila["correo_verificado"])
         self.assertEqual(self.get(f"admin/participantes/{fila['id']}/").status_code, 200)
 

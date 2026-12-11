@@ -99,7 +99,7 @@ export function RegistroPage() {
       if (err instanceof SorteoApiError) {
         setErrores(err.campos);
         setError(Object.keys(err.campos).length ? null : err.message);
-        setYaTiene(err.codigo === "contacto_registrado");
+        setYaTiene(err.codigo === "contacto_registrado" || err.codigo === "cedula_registrada");
       } else setError("No se pudo crear tu tarjeta. Prueba de nuevo.");
     } finally {
       enCurso.current = false;

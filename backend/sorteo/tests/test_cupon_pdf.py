@@ -19,7 +19,7 @@ class IdentidadCuponTests(SorteoBase):
     def test_registro_guarda_identidad_sin_publicarla_en_la_tarjeta(self):
         respuesta = self.activar(cedula=" 1234567  1a ", fecha_nacimiento="1995-04-03")
         cuenta = CuentaFidelizacion.objects.get()
-        self.assertEqual((cuenta.cedula, cuenta.fecha_nacimiento), ("1234567 1A", date(1995, 4, 3)))
+        self.assertEqual((cuenta.cedula, cuenta.fecha_nacimiento), ("1234567-1A", date(1995, 4, 3)))
         self.assertNotIn("1234567", str(respuesta.data))
         self.assertNotIn("1995-04-03", str(respuesta.data))
 
@@ -75,7 +75,7 @@ class CuponPdfTests(SorteoBase):
         with mock.patch.object(Canvas, "drawString", autospec=True, side_effect=original) as dibujar:
             contenido, nombre = tickets_pdf.generar(self.cuenta, self.campania, self.emitidos, self.progreso())
         textos = [c.args[3] for c in dibujar.call_args_list]
-        for valor in (self.cuenta.nombre_completo, "1234567 1A", "03/04/1995", self.cuenta.celular,
+        for valor in (self.cuenta.nombre_completo, "1234567-1A", "03/04/1995", self.cuenta.celular,
                       "N-000001", "N-000002", "Bs 650", "Bs 50 / 300"):
             self.assertIn(valor, textos)
         self.assertEqual(textos.count("N-000001"), 2)

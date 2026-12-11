@@ -92,7 +92,7 @@ class VerificacionTests(SorteoBase):
         self.activar()
         CuentaFidelizacion.objects.update(estado=CuentaFidelizacion.Estado.BLOQUEADA)
         self.envejecer("maria@ejemplo.com")
-        resp = self.registrar(nombres="Otra", apellidos="Persona")  # la dueña está bloqueada: se crea otra cuenta
+        resp = self.registrar(nombres="Otra", apellidos="Persona", cedula="7654321")  # la dueña está bloqueada: se crea otra cuenta
         self.assertEqual(CuentaFidelizacion.objects.count(), 2)
         r = self.post("verificar/", {"desafio": resp.data["desafio"], "codigo": CODIGO_FIJO})
         self.assertEqual((r.status_code, r.data["codigo"]), (409, "contacto_en_uso"))
