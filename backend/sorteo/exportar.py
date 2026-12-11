@@ -24,7 +24,7 @@ from .campanias import _registrar
 from .canales import enmascarar
 from .models import Campania, CompraSorteo, CuentaFidelizacion, DesafioContacto, EventoCampania, TicketSorteo
 from .errores import SorteoError
-from . import ranking
+from . import horarios, ranking
 from .ranking import _base, elegir_campania
 
 _PELIGROSOS = ("=", "+", "-", "@", "\t", "\r")
@@ -134,6 +134,15 @@ def tickets_csv(actor, campania_id):
         raise SorteoError(
             "campania_abierta",
             "La lista oficial de tickets se exporta con la campaña cerrada, para que no cambie después.", 409)
+    # Cerrada, recepción todavía revisa envíos pendientes hasta la hora de corte del día del sorteo
+    # (compras._registrar + horarios.validar_momento): antes de esa hora aún pueden emitirse tickets.
+    # Sin fecha de sorteo no hay revisión posible (exige la fecha), así que no hay que esperar.
+    corte = horarios.limite(campania)
+    if corte is not None and horarios.ahora() < corte:
+        raise SorteoError(
+            "revision_en_curso",
+            f"Recepción todavía puede aprobar facturas pendientes hasta el {corte:%d/%m/%Y} a las {corte:%H:%M}. "
+            "Exporta la lista oficial después de esa hora, para que no cambie.", 409)
     tickets = (TicketSorteo.objects
                .filter(campania=campania, estado=TicketSorteo.Estado.VALIDO,
                        cuenta__estado=CuentaFidelizacion.Estado.ACTIVA)
