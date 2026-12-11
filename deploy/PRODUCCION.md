@@ -160,6 +160,8 @@ Con la deploy key funcionando (paso 3), el dueño del repo lo pasa a privado en
 
 ## Actualizar a una versión nueva
 
+> Guía completa, con comprobaciones y lo que nunca hay que ejecutar: [`ACTUALIZAR_SIN_PERDER_DATOS.md`](ACTUALIZAR_SIN_PERDER_DATOS.md).
+
 Solo cuando el responsable de despliegue lo indique y con una etiqueta nueva (por ejemplo `v2026.12.20`):
 
 ```bash
