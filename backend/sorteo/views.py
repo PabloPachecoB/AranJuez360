@@ -659,6 +659,16 @@ class BloqueoCuentaView(_SinCache):
         return Response({"estado": cuenta.estado, "pases": services.estado_pases(cuenta)})
 
 
+class QuitarCedulaView(_SinCache):
+    """Admin: quita la cédula de una tarjeta para que su dueño real pueda usarla (con motivo, queda auditado)."""
+
+    permission_classes = [EsAdmin]
+
+    def post(self, request, pk):
+        cuenta = services.quitar_cedula(pk, request.user, str(request.data.get("motivo", "")))
+        return Response({"cedula": cuenta.cedula})
+
+
 class RevocarCodigoView(_SinCache):
     permission_classes = [EsAdmin]
 

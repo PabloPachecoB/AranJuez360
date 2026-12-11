@@ -224,7 +224,19 @@ def datos_bandeja(envio: FacturaEnviada) -> dict:
         "cliente": envio.cuenta.nombre_reducido,
         "campania": envio.campania.nombre,
         "tickets_nuevos": getattr(envio, "tickets_nuevos", []),
+        "aviso": _aviso_datos(envio),
     }
+
+
+def _aviso_datos(envio: FacturaEnviada) -> str:
+    """Facturas subidas antes de las reglas nuevas de NIT y CUF: no se aprueban hasta corregir el dato."""
+    for revisar in (lambda: compras.normalizar_nit(envio.nit_emisor),
+                    lambda: identidad_factura.normalizar_cuf(envio.cuf)):
+        try:
+            revisar()
+        except SorteoError as exc:
+            return f"Corrige antes de aprobar: {exc.mensaje} (si el CUF no se puede leer, bórralo)."
+    return ""
 
 
 def _borrar_foto_al_confirmar(nombre: str) -> None:

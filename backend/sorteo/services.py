@@ -165,11 +165,16 @@ def _cuenta_verificada(canal: str, destino: str) -> CuentaFidelizacion | None:
     return CuentaFidelizacion.objects.filter(estado=CuentaFidelizacion.Estado.ACTIVA, **filtro).first()
 
 
-_MENSAJE_CEDULA_REGISTRADA = ("Esa cédula ya tiene una tarjeta. Si es tuya, entra con «Recuperar mi tarjeta» usando tu "
-                              "correo; si no, acércate a recepción con tu carnet.")
+_MENSAJE_CEDULA_REGISTRADA = (
+    "Esa cédula ya tiene una tarjeta. Si tu carnet tiene complemento (por ejemplo 1234567-1B), escríbelo completo. "
+    "Si la tarjeta es tuya, entra con «Recuperar mi tarjeta». Si no es tuya, avisa en recepción con tu carnet: "
+    "la administración del Paseo lo revisa.")
+_MENSAJE_CEDULA_EN_OTRA = (
+    "Esa cédula ya está en otra tarjeta. Revisa el complemento del carnet (por ejemplo 1234567-1B). Si de verdad es "
+    "de esta persona, pide a la administración del Paseo que lo revise.")
 
 
-def exigir_cedula_libre(cedula: str, excluir_pk: int | None = None) -> None:
+def exigir_cedula_libre(cedula: str, excluir_pk: int | None = None, *, quien: str = "cliente") -> None:
     """Una sola tarjeta activa (o bloqueada) por persona: misma cédula = misma persona, aunque cambie el correo.
 
     Dentro de una transacción: toma el candado de esa cédula para que dos registros simultáneos no pasen los dos.
@@ -185,8 +190,17 @@ def exigir_cedula_libre(cedula: str, excluir_pk: int | None = None) -> None:
         cedula_clave=clave, estado__in=[CuentaFidelizacion.Estado.ACTIVA, CuentaFidelizacion.Estado.BLOQUEADA])
     if excluir_pk is not None:
         otras = otras.exclude(pk=excluir_pk)
-    if otras.exists():
-        raise SorteoError("cedula_registrada", _MENSAJE_CEDULA_REGISTRADA, 409)
+    otra = otras.order_by("pk").first()
+    if otra is None:
+        return
+    if quien == "admin":
+        # Solo el admin ve en qué tarjeta está, para revisarla y, si corresponde, quitársela («Quitar cédula»).
+        raise SorteoError(
+            "cedula_registrada",
+            f"Esa cédula ya está en la tarjeta de {otra.nombre_reducido} (cuenta #{otra.pk}). Si es un error, "
+            "ábrela en Participantes y usa «Quitar cédula».", 409)
+    raise SorteoError("cedula_registrada", _MENSAJE_CEDULA_REGISTRADA if quien == "cliente" else _MENSAJE_CEDULA_EN_OTRA,
+                      409)
 
 
 def _bloquear_contacto(destino: str) -> None:
@@ -675,6 +689,30 @@ def _antes(cuenta: CuentaFidelizacion, campo: str) -> str:
     return f"año {valor.year}"
 
 
+def quitar_cedula(cuenta_id: int, actor, motivo: str) -> CuentaFidelizacion:
+    """El admin quita la cédula de una tarjeta (error de tipeo, o alguien registró la cédula de otra persona).
+
+    Libera la cédula para su dueño real. La tarjeta sigue activa con sus compras; sus tickets no entran a la lista
+    del sorteo hasta que su titular complete otra vez la cédula (se le pide al abrir su tarjeta). Queda en la
+    auditoría con el motivo y el valor anterior enmascarado.
+    """
+    motivo = (motivo or "").strip()
+    if len(motivo) < 5:
+        raise SorteoError("motivo_requerido", "Escribe el motivo (al menos 5 letras).", 400)
+    with transaction.atomic():
+        cuenta = CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta_id).first()
+        if cuenta is None:
+            raise SorteoError("cuenta_no_existe", "No se encontró esa tarjeta.", 404)
+        if not cuenta.cedula:
+            raise SorteoError("sin_cedula", "Esta tarjeta no tiene cédula.", 409)
+        antes = _antes(cuenta, "cedula")
+        cuenta.cedula = ""
+        cuenta.save(update_fields=["cedula"])
+        _auditar(cuenta, EventoAuditoria.Tipo.DATOS_CORREGIDOS, actor=actor,
+                 detalle=f"Cédula quitada por la administración ({motivo}); antes: cédula {antes}")
+    return cuenta
+
+
 def completar_datos_cupon(cuenta_pk: int, *, cedula: str, fecha_nacimiento, actor=None, quien: str,
                           puede_corregir: bool, es_admin: bool = False) -> CuentaFidelizacion:
     """Guarda la cédula y la fecha de nacimiento del cupón y lo deja auditado (sin los valores).
@@ -695,7 +733,8 @@ def completar_datos_cupon(cuenta_pk: int, *, cedula: str, fecha_nacimiento, acto
                 "El sorteo de esta campaña ya cerró su revisión: los datos del cupón solo los corrige la "
                 "administración del Paseo.", 409)
         if "cedula" in cambiados and cuenta.estado != CuentaFidelizacion.Estado.PENDIENTE:
-            exigir_cedula_libre(cedula, excluir_pk=cuenta.pk)
+            exigir_cedula_libre(cedula, excluir_pk=cuenta.pk,
+                                quien="admin" if es_admin else ("recepcion" if puede_corregir else "cliente"))
         if not puede_corregir and any(getattr(cuenta, k) not in ("", None) for k in cambiados):
             raise SorteoError(
                 "datos_cupon_registrados",

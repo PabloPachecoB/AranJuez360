@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError } from '../../../api/client'
-import { cambiarBloqueo, revocarCodigo } from '../datos/proveedor'
+import { cambiarBloqueo, quitarCedula, revocarCodigo } from '../datos/proveedor'
 import type { EstadoPase, TarjetaParticipante } from '../datos/tipos'
 import { boton, campo, Icono, panel, principal } from './elementosPresentacion'
 
-type Accion = 'bloquear' | 'desbloquear' | 'revocar'
+type Accion = 'bloquear' | 'desbloquear' | 'revocar' | 'quitarCedula'
 
 const TEXTO_PASE: Record<EstadoPase, string> = {
   SIN_EMITIR: 'No la guardó',
@@ -30,12 +30,18 @@ const ACCIONES: Record<Accion, { titulo: string; ayuda: string; boton: string }>
     ayuda: 'El QR actual deja de servir (por ejemplo, si alguien lo copió) y se crea uno nuevo; la Wallet se actualiza sola.',
     boton: 'Revocar y crear uno nuevo',
   },
+  quitarCedula: {
+    titulo: 'Quitar la cédula',
+    ayuda: 'Para cuando la cédula está mal escrita o es de otra persona: queda libre para su dueño real. La tarjeta sigue activa con sus compras, pero sus tickets no entran al sorteo hasta que su titular vuelva a escribir su cédula (se le pide al abrir su tarjeta).',
+    boton: 'Quitar cédula',
+  },
 }
 
 /** Estado de la tarjeta, sus pases y las acciones del admin (cada una con motivo, que queda en la auditoría). */
-export function AccionesTarjeta({ cuentaId, tarjeta, alCambiar }: {
+export function AccionesTarjeta({ cuentaId, tarjeta, tieneCedula = false, alCambiar }: {
   cuentaId: string
   tarjeta: TarjetaParticipante
+  tieneCedula?: boolean
   alCambiar: (aviso: string) => void
 }) {
   const [accion, setAccion] = useState<Accion | null>(null)
@@ -57,7 +63,10 @@ export function AccionesTarjeta({ cuentaId, tarjeta, alCambiar }: {
     setEnviando(true)
     setError(null)
     try {
-      if (accion === 'revocar') {
+      if (accion === 'quitarCedula') {
+        await quitarCedula(cuentaId, motivo)
+        alCambiar('Cédula quitada. Su titular tendrá que volver a escribirla.')
+      } else if (accion === 'revocar') {
         const r = await revocarCodigo(cuentaId, motivo)
         alCambiar(`Código revocado. El nuevo es ${r.codigo}.`)
       } else {
@@ -101,6 +110,12 @@ export function AccionesTarjeta({ cuentaId, tarjeta, alCambiar }: {
             <button type="button" className={boton} onClick={() => abrir('revocar')}>
               <Icono nombre="qr_code_2" />
               Revocar código
+            </button>
+          )}
+          {tieneCedula && (
+            <button type="button" className={boton} onClick={() => abrir('quitarCedula')}>
+              <Icono nombre="badge" />
+              Quitar cédula
             </button>
           )}
         </div>

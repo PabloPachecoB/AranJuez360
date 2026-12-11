@@ -21,6 +21,14 @@ export function cambiarBloqueo(cuentaId: string, bloquear: boolean, motivo: stri
   });
 }
 
+/** Quita la cédula de una tarjeta (tipeo o cédula ajena) para que su dueño real pueda registrarla. */
+export function quitarCedula(cuentaId: string, motivo: string) {
+  return api(`/sorteo/admin/cuentas/${encodeURIComponent(cuentaId)}/quitar-cedula/`, {
+    method: "POST",
+    body: { motivo },
+  });
+}
+
 /** Revoca el código de la tarjeta (el QR viejo deja de servir) y emite uno nuevo. */
 export function revocarCodigo(cuentaId: string, motivo: string) {
   return api<{ codigo: string }>(`/sorteo/admin/cuentas/${encodeURIComponent(cuentaId)}/revocar-codigo/`, {

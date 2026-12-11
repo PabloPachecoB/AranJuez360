@@ -8,7 +8,7 @@ from django.test import SimpleTestCase
 from sorteo import compras, identidad_factura
 from sorteo.errores import SorteoError
 from sorteo.identidad import clave_cedula, normalizar_cedula
-from sorteo.models import CuentaFidelizacion
+from sorteo.models import CuentaFidelizacion, EventoAuditoria
 from sorteo.services import normalizar_correo, sugerencia_correo
 
 from .base import CODIGO_FIJO, SorteoBase
@@ -123,3 +123,97 @@ class UnaTarjetaPorCedulaTests(SorteoBase):
         r = self.registrar(correo="maria@gmial.com")
         self.assertEqual(r.status_code, 400)
         self.assertIn("maria@gmail.com", str(r.data))
+
+
+# --- Revisión de Alan en el PR #88 ---------------------------------------------------------------------------
+
+class CedulaAjenaTests(SorteoBase):
+    """Alguien registró (por error o a propósito) la cédula de otra persona: el admin la libera."""
+
+    def setUp(self):
+        super().setUp()
+        self.activar()  # María, cédula 1234567 LP
+        self.intrusa = CuentaFidelizacion.objects.get()
+        otra = self.activar(correo="duena@ejemplo.com", celular="72222222", cedula="9999999")
+        self.duena = CuentaFidelizacion.objects.get(correo="duena@ejemplo.com")
+        self.codigo_duena = otra.data["tarjeta"]["codigo"]
+
+    def como(self, rol):
+        from usuarios.models import Usuario
+
+        usuario = Usuario.objects.create_user(f"{rol.lower()}@paseo.bo", password="x", rol=rol)
+        self.client.force_authenticate(usuario)
+        return usuario
+
+    def corregir_por_recepcion(self):
+        return self.post("recepcion/datos-cupon/", {"codigo": self.codigo_duena, "cedula": "1234567",
+                                                    "fecha_nacimiento": "1990-05-17"})
+
+    def test_mensajes_segun_quien_corrige(self):
+        from usuarios.models import Usuario
+
+        self.como(Usuario.Rol.VALIDADOR)
+        r = self.corregir_por_recepcion()
+        self.assertEqual((r.status_code, r.data["codigo"]), (409, "cedula_registrada"))
+        self.assertIn("complemento", r.data["detail"])
+        self.assertNotIn(self.intrusa.nombres, r.data["detail"])  # recepción no ve de quién es
+        self.como(Usuario.Rol.ADMIN)
+        r = self.post(f"admin/cuentas/{self.duena.pk}/datos-cupon/", {"cedula": "1234567", "fecha_nacimiento": "1990-05-17"})
+        self.assertEqual(r.status_code, 409)
+        self.assertIn(f"cuenta #{self.intrusa.pk}", r.data["detail"])
+        self.assertIn("Quitar cédula", r.data["detail"])
+
+    def test_el_admin_quita_la_cedula_y_la_duena_la_registra(self):
+        from usuarios.models import Usuario
+
+        admin = self.como(Usuario.Rol.ADMIN)
+        r = self.post(f"admin/cuentas/{self.intrusa.pk}/quitar-cedula/", {"motivo": "Cédula de otra persona"})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.intrusa.refresh_from_db()
+        self.assertEqual((self.intrusa.cedula, self.intrusa.cedula_clave, self.intrusa.estado), ("", "", "ACTIVA"))
+        evento = EventoAuditoria.objects.filter(cuenta=self.intrusa, tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS).last()
+        self.assertEqual(evento.actor, admin)
+        self.assertIn("Cédula de otra persona", evento.detalle)
+        self.assertIn("···567", evento.detalle)
+        self.assertNotIn("1234567", evento.detalle)  # el valor completo no queda en la auditoría
+        self.como(Usuario.Rol.VALIDADOR)
+        self.assertEqual(self.corregir_por_recepcion().status_code, 200)
+
+    def test_solo_el_admin_y_con_motivo(self):
+        from usuarios.models import Usuario
+
+        url = f"admin/cuentas/{self.intrusa.pk}/quitar-cedula/"
+        self.assertEqual(self.post(url, {"motivo": "prueba larga"}).status_code, 401)
+        for rol in (Usuario.Rol.VALIDADOR, Usuario.Rol.CLIENTE):
+            self.como(rol)
+            self.assertEqual(self.post(url, {"motivo": "prueba larga"}).status_code, 403, rol)
+        self.como(Usuario.Rol.ADMIN)
+        self.assertEqual(self.post(url, {"motivo": "x"}).status_code, 400)
+        self.assertEqual(self.post("admin/cuentas/999999/quitar-cedula/", {"motivo": "prueba larga"}).status_code, 404)
+        self.intrusa.refresh_from_db()
+        self.assertEqual(self.intrusa.cedula, "1234567 LP")
+
+    def test_el_registro_sugiere_el_complemento(self):
+        self.client.force_authenticate(None)
+        r = self.registrar(correo="tercera@ejemplo.com", celular="73333333", cedula="9999999")
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("complemento", r.data["detail"])
+
+
+class AvisoEnBandejaTests(SorteoBase):
+    def test_envio_viejo_con_cuf_corto_avisa_a_recepcion(self):
+        import uuid as _uuid
+        from decimal import Decimal
+
+        from sorteo import envios
+        from sorteo.models import Campania, FacturaEnviada
+
+        self.activar()
+        cuenta = CuentaFidelizacion.objects.get()
+        datos = dict(cuenta=cuenta, campania=Campania.objects.get(), comprobante="1", fecha_factura=date.today(),
+                     monto=Decimal("300"), clave_idempotencia=_uuid.uuid4())
+        malo = FacturaEnviada.objects.create(nit_emisor="1020304025", cuf="ABC", **datos)
+        self.assertIn("Corrige antes de aprobar", envios.datos_bandeja(malo)["aviso"])
+        datos.update(comprobante="2", clave_idempotencia=_uuid.uuid4())
+        bueno = FacturaEnviada.objects.create(nit_emisor="1020304025", cuf="", **datos)
+        self.assertEqual(envios.datos_bandeja(bueno)["aviso"], "")

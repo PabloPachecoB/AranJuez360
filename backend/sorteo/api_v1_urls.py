@@ -39,6 +39,7 @@ urlpatterns = [
     path("recepcion/bandeja/<int:pk>/foto/", views.FotoEnvioView.as_view(), name="sorteo-envio-foto"),
     path("compras/<int:pk>/foto/", views.FotoCompraView.as_view(), name="sorteo-compra-foto"),
     path("compras/<int:pk>/devolver/", views.DevolverCompraView.as_view(), name="sorteo-compra-devolver"),
+    path("admin/cuentas/<int:pk>/quitar-cedula/", views.QuitarCedulaView.as_view(), name="sorteo-admin-quitar-cedula"),
     path("admin/cuentas/<int:pk>/revocar-codigo/", views.RevocarCodigoView.as_view(), name="sorteo-revocar-codigo"),
     path("admin/cuentas/<int:pk>/bloqueo/", views.BloqueoCuentaView.as_view(), name="sorteo-admin-bloqueo"),
     path("admin/campanias/", views.CampaniasAdminView.as_view(), name="sorteo-admin-campanias"),
