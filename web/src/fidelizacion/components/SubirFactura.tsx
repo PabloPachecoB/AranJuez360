@@ -18,7 +18,16 @@ const ESTADO: Record<FacturaEnviada["estado"], { texto: string; clase: string }>
   RECHAZADA: { texto: "No aceptada", clase: "bg-error-container text-on-error-container" },
 };
 
-const nuevaClave = () => crypto.randomUUID();
+// Identifica el envío (el servidor no lo registra dos veces). randomUUID no existe en http:// (LAN) ni en
+// navegadores viejos: sin él se usa getRandomValues; el servidor acepta el UUID en 32 caracteres hex.
+function nuevaClave(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  const bytes = c?.getRandomValues
+    ? c.getRandomValues(new Uint8Array(16))
+    : Uint8Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
   const [abierto, setAbierto] = useState(() => window.location.hash === "#subir-factura");
