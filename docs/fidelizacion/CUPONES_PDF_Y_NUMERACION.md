@@ -92,4 +92,13 @@ Para las tarjetas creadas antes (su cupón dice «Sin registrar»):
     nacimiento → 409 `falta_fecha_nacimiento` (recepción la completa ahí mismo). Ninguno suma ni crea tickets;
   - lista oficial de tickets: quedan fuera quienes no cumplen la edad **al día del sorteo** o no tienen fecha.
   - `crear_campania_sorteo --edad-minima N` y el API del panel (`edad_minima`) la configuran en el borrador.
+  - **Aviso de quién queda fuera:** `GET admin/exportar/tickets/fuera/?campania=` (solo admin) cuenta los tickets
+    válidos que la lista dejaría fuera: sin fecha de nacimiento y de menores, y de cuántas personas. El panel lo
+    muestra junto al botón de exportar (esas personas ya recibieron su PDF: recepción completa la fecha antes del
+    corte) y el evento de la exportación también lo anota.
+- **Datos congelados tras el corte:** con la última campaña cerrada y pasada su hora de corte, la lista oficial ya
+  no cambia. Para quien tiene tickets en ella, el titular y recepción ya no completan ni corrigen (409
+  `datos_cupon_congelados`). Solo el admin corrige, y la auditoría anota el valor previo **enmascarado** (últimos
+  3 dígitos de la cédula y año de nacimiento) para poder reconstruir sin guardar el dato completo. Al lanzar otra
+  campaña se vuelve a la regla normal.
 - Completar los datos no reenvía los PDF ya enviados: el próximo PDF sale con los datos nuevos.

@@ -242,3 +242,67 @@ class EdadPorCampaniaTests(SorteoBase):
         self.assertEqual(resp.status_code, 409)
         self.campania.refresh_from_db()
         self.assertEqual(self.campania.edad_minima, 18)
+
+
+class DatosCongeladosTrasElCorteTests(SorteoBase):
+    """Revisión de Alan (#84): pasado el corte de la campaña cerrada, la lista oficial ya no cambia; los datos
+    de quien tiene tickets en ella solo los corrige el admin, y queda el valor previo enmascarado."""
+
+    def setUp(self):
+        super().setUp()
+        from datetime import timedelta
+        from django.utils import timezone
+        from sorteo.models import TicketSorteo
+        self.sesion = self.activar().data["sesion"]
+        self.cuenta = CuentaFidelizacion.objects.get()
+        CuentaFidelizacion.objects.filter(pk=self.cuenta.pk).update(cedula="1234567 LP")
+        self.codigo = CodigoTarjeta.objects.get(cuenta=self.cuenta, activo=True).codigo
+        TicketSorteo.objects.create(campania=self.campania, cuenta=self.cuenta, numero=1)
+        Campania.objects.filter(pk=self.campania.pk).update(
+            estado=Campania.Estado.CERRADA, fecha_sorteo=timezone.localdate() - timedelta(days=1))
+
+    def como(self, rol):
+        self.client.force_authenticate(Usuario.objects.create_user(f"{rol.lower()}@paseo.bo", password="x", rol=rol))
+
+    def test_recepcion_no_corrige_ni_completa_tras_el_corte(self):
+        self.como(Usuario.Rol.VALIDADOR)
+        resp = self.post("recepcion/datos-cupon/", {**DATOS, "codigo": self.codigo})
+        self.assertEqual(resp.status_code, 409)
+        self.assertEqual(resp.data["codigo"], "datos_cupon_congelados")
+        self.cuenta.refresh_from_db()
+        self.assertEqual(self.cuenta.cedula, "1234567 LP")
+
+    def test_el_titular_tampoco_completa_lo_que_falta(self):
+        CuentaFidelizacion.objects.filter(pk=self.cuenta.pk).update(fecha_nacimiento=None)
+        resp = self.post("mi-tarjeta/datos-cupon/", {"cedula": "1234567 LP", "fecha_nacimiento": "1990-05-17"},
+                         **self.auth(self.sesion))
+        self.assertEqual(resp.status_code, 409)
+        self.assertEqual(resp.data["codigo"], "datos_cupon_congelados")
+
+    def test_el_admin_corrige_y_queda_el_valor_previo_enmascarado(self):
+        self.como(Usuario.Rol.ADMIN)
+        resp = self.post(f"admin/cuentas/{self.cuenta.pk}/datos-cupon/", DATOS)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        evento = EventoAuditoria.objects.filter(tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS).latest("pk")
+        self.assertIn("cerrada; antes: cédula ···567", evento.detalle)
+        self.assertIn("fecha de nacimiento año 1990", evento.detalle)
+        self.assertNotIn("1234567", evento.detalle)
+        self.assertNotIn("1990-05-17", evento.detalle)
+
+    def test_antes_del_corte_recepcion_si_completa(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        Campania.objects.filter(pk=self.campania.pk).update(fecha_sorteo=timezone.localdate() + timedelta(days=1))
+        self.como(Usuario.Rol.VALIDADOR)
+        self.assertEqual(self.post("recepcion/datos-cupon/", {**DATOS, "codigo": self.codigo}).status_code, 200)
+
+    def test_con_una_campania_nueva_se_vuelve_a_corregir_en_recepcion(self):
+        Campania.objects.create(nombre="Siguiente", estado=Campania.Estado.ACTIVA, prefijo_ticket="S")
+        self.como(Usuario.Rol.VALIDADOR)
+        self.assertEqual(self.post("recepcion/datos-cupon/", {**DATOS, "codigo": self.codigo}).status_code, 200)
+
+    def test_sin_tickets_en_la_cerrada_no_se_congela(self):
+        from sorteo.models import TicketSorteo
+        TicketSorteo.objects.all().delete()
+        self.como(Usuario.Rol.VALIDADOR)
+        self.assertEqual(self.post("recepcion/datos-cupon/", {**DATOS, "codigo": self.codigo}).status_code, 200)

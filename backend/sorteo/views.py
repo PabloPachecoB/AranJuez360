@@ -265,7 +265,7 @@ class DatosCuponAdminView(_SinCache):
         entrada = DatosCuponSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         cuenta = services.completar_datos_cupon(pk, **entrada.validated_data, actor=request.user,
-                                                quien="administración", puede_corregir=True)
+                                                quien="administración", puede_corregir=True, es_admin=True)
         return Response({"faltan_datos_cupon": services.faltan_datos_cupon(cuenta)})
 
 
@@ -562,6 +562,20 @@ class ExportarTicketsView(_SinCache):
         respuesta["X-Content-Type-Options"] = "nosniff"
         respuesta["X-Huella-SHA256"] = sha
         return respuesta
+
+
+class TicketsFueraView(_SinCache):
+    """Antes de exportar: cuántos tickets válidos quedarían fuera de la lista oficial por la edad mínima."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        from .ranking import elegir_campania
+
+        campania = elegir_campania(request.query_params.get("campania"))
+        if campania is None:
+            raise SorteoError("sin_campania", "Todavía no hay campañas lanzadas.", 404)
+        return Response(exportar.fuera_de_la_lista(campania))
 
 
 class HistorialPdfAdminView(_SinCache):
