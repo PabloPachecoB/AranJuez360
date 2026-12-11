@@ -102,3 +102,16 @@ Para las tarjetas creadas antes (su cupón dice «Sin registrar»):
   3 dígitos de la cédula y año de nacimiento) para poder reconstruir sin guardar el dato completo. Al lanzar otra
   campaña se vuelve a la regla normal.
 - Completar los datos no reenvía los PDF ya enviados: el próximo PDF sale con los datos nuevos.
+
+## Ranking por tickets e integridad
+
+- El ranking (`admin/participantes/`) y la ficha traen `tickets`: los tickets **VÁLIDOS guardados**, no los
+  calculados. Si no coinciden con `puntos` (lo que corresponde por las compras aprobadas), el panel lo marca ⚠.
+- Dashboard → «Sorteo: quién tiene más tickets»: los primeros del ranking con su cantidad, enlace a la ficha (donde
+  están sus números N-000001…) y el resultado de la revisión.
+- `GET /sorteo/admin/tickets/integridad/?campania=<id>` (solo ADMIN) y `python manage.py verificar_tickets
+  [--campania ID]` (sale con código 1 si hay problemas). Revisa: números repetidos (la base ya los impide con
+  `sorteo_ticket_numero_unico`), números fuera del contador `ultimo_ticket`, y cuentas cuyos tickets válidos no
+  coinciden con `floor(compras aprobadas / Bs por ticket)`. Informa aparte los tickets válidos de cuentas
+  bloqueadas o dadas de baja. Devuelve ids de cuenta, nunca datos personales.
+- Recomendado: correr `verificar_tickets` antes de exportar la lista oficial del sorteo.

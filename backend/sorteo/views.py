@@ -542,6 +542,18 @@ class _ExportarCsvView(_SinCache):
         return respuesta
 
 
+class IntegridadTicketsView(_SinCache):
+    """Revisión de los tickets de una campaña (números repetidos, fuera del contador, cuentas desfasadas)."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        campania = ranking.elegir_campania(request.query_params.get("campania"))
+        if campania is None:
+            raise SorteoError("sin_campania", "Todavía no hay campañas lanzadas.", 404)
+        return Response(tickets.verificar_integridad(campania))
+
+
 class ExportarRankingView(_ExportarCsvView):
     generar = staticmethod(exportar.ranking_csv)
 
