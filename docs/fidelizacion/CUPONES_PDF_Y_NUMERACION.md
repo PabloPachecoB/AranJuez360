@@ -81,5 +81,8 @@ Para las tarjetas creadas antes (su cupón dice «Sin registrar»):
   Comparte el límite de consultas de `resolver/`.
 - **Admin**: Cuentas → «Completar/Corregir datos del cupón». `POST /sorteo/admin/cuentas/<id>/datos-cupon/`.
 - Cada cambio queda como `DATOS_CORREGIDOS` con quién y qué campo, sin los valores. Una tarjeta dada de baja no se
-  completa. La edad no se controla (decisión del 10/12/2026, hasta confirmar las bases).
+  completa.
+- **Solo mayores de 18 años** (decisión del 10/12/2026, según las bases): el registro y completar los datos
+  rechazan una fecha de nacimiento de alguien que todavía no cumplió 18 en la fecha de hoy en Bolivia
+  (`sorteo/identidad.py`, `EDAD_MINIMA`; nacidos un 29/02 cumplen el 01/03). La web muestra el mismo aviso.
 - Completar los datos no reenvía los PDF ya enviados: el próximo PDF sale con los datos nuevos.
