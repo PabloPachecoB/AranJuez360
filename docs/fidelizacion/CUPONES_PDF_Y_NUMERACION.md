@@ -58,6 +58,9 @@ El sorteo del 1.º y 2.º lugar (y suplentes) se hace **en otro sistema**: este 
 - Panel → Participantes → «Tickets para el sorteo (CSV)». API: `GET /api/v1/sorteo/admin/exportar/tickets/?campania=<id>`,
   solo rol ADMIN.
 - Solo con la campaña **CERRADA** (409 si está activa o en pausa), para que la lista no cambie después.
+- Y **después de la hora de corte de revisión** del día del sorteo (`fecha_sorteo` + `hora_cierre_validacion`):
+  cerrada, recepción todavía puede aprobar envíos pendientes hasta esa hora. Antes responde 409
+  `revision_en_curso` con la fecha y la hora. Sin fecha de sorteo no hay revisión posible y se exporta al cerrar.
 - Entran los tickets **VÁLIDOS** de cuentas **ACTIVAS**, ordenados por número. Quedan fuera los anulados por
   devolución, las cuentas bloqueadas y las dadas de baja.
 - Columnas: Ticket (`N-000001`), Número, Nombres, Apellidos, Cédula («Sin registrar» si falta), Celular, Emitido.

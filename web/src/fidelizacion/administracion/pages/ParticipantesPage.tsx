@@ -2,6 +2,7 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { bs, num } from '../../../admin/format'
 import { StatTile } from '../../../admin/components/ui'
+import { ApiError } from '../../../api/client'
 import { cargarRanking, descargarCsv } from '../datos/proveedor'
 import { actualizarParametroConsulta } from '../datos/consulta'
 import { ListaParticipantes } from '../components/ListaParticipantes'
@@ -34,8 +35,8 @@ function Exportar({ campaniaId, cerrada }: { campaniaId: string; cerrada: boolea
       } else {
         setAviso(tipo === 'ranking' ? 'Ranking descargado.' : 'Compras descargadas.')
       }
-    } catch {
-      setAviso('No se pudo descargar. Intenta de nuevo.')
+    } catch (err) {
+      setAviso(err instanceof ApiError && err.status === 409 ? err.message : 'No se pudo descargar. Intenta de nuevo.')
     } finally {
       setBajando('')
     }

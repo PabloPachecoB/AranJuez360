@@ -12,7 +12,7 @@ from .base import SorteoBase
 RUTA = "admin/exportar/tickets/"
 
 
-class ExportarTicketsTests(SorteoBase):
+class _BaseExportar(SorteoBase):
     def setUp(self):
         super().setUp()
         Campania.objects.filter(pk=self.campania.pk).update(prefijo_ticket="N")
@@ -31,7 +31,11 @@ class ExportarTicketsTests(SorteoBase):
         return TicketSorteo.objects.create(campania=self.campania, cuenta=cuenta, numero=numero, estado=estado)
 
     def cerrar(self):
-        Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.CERRADA)
+        """Cerrada y con el sorteo ya pasado: la revisión de recepción terminó."""
+        from datetime import timedelta
+        from django.utils import timezone
+        Campania.objects.filter(pk=self.campania.pk).update(
+            estado=Campania.Estado.CERRADA, fecha_sorteo=timezone.localdate() - timedelta(days=1))
 
     def descargar(self):
         resp = self.get(RUTA)
@@ -47,6 +51,8 @@ class ExportarTicketsTests(SorteoBase):
         self.assertTrue(texto.startswith("﻿"))
         return [linea.split(";") for linea in texto[1:].strip().splitlines()]
 
+
+class ExportarTicketsTests(_BaseExportar):
     def test_con_la_campania_abierta_no_se_exporta(self):
         self.ticket(self.cuenta("Ana"), 1)
         for estado in (Campania.Estado.ACTIVA, Campania.Estado.PAUSADA):
@@ -123,15 +129,19 @@ class ExportarTicketsTests(SorteoBase):
             self.assertEqual(self.get(RUTA).status_code, 403, rol)
 
 
-class EdadEnLaListaTests(ExportarTicketsTests):
+class EdadEnLaListaTests(_BaseExportar):
     """La lista oficial deja fuera a quien no tiene la edad mínima de la campaña al día del sorteo."""
 
     def test_fuera_quien_no_cumple_la_edad_al_dia_del_sorteo_o_sin_fecha(self):
-        Campania.objects.filter(pk=self.campania.pk).update(fecha_sorteo=date(2027, 1, 6), edad_minima=18)
-        self.ticket(self.cuenta("Ana", nacimiento=date(2009, 1, 6)), 1)      # cumple 18 justo el día del sorteo
-        self.ticket(self.cuenta("Beto", nacimiento=date(2009, 1, 7)), 2)     # le falta un día
-        self.ticket(self.cuenta("Ceci", nacimiento=None), 3)                 # sin fecha: no se puede comprobar
-        self.cerrar()
+        from datetime import timedelta
+        from sorteo.identidad import nacidos_hasta
+        Campania.objects.filter(pk=self.campania.pk).update(edad_minima=18)
+        self.cerrar()  # el sorteo fue ayer
+        dia_sorteo = Campania.objects.get(pk=self.campania.pk).fecha_sorteo
+        justo = nacidos_hasta(18, dia_sorteo)
+        self.ticket(self.cuenta("Ana", nacimiento=justo), 1)                          # cumplió 18 el día del sorteo
+        self.ticket(self.cuenta("Beto", nacimiento=justo + timedelta(days=1)), 2)     # le faltó un día
+        self.ticket(self.cuenta("Ceci", nacimiento=None), 3)                          # sin fecha: no se puede comprobar
         texto = self.descargar()[1].decode("utf-8")
         self.assertIn("N-000001", texto)
         self.assertNotIn("N-000002", texto)
@@ -145,3 +155,38 @@ class EdadEnLaListaTests(ExportarTicketsTests):
         texto = self.descargar()[1].decode("utf-8")
         self.assertIn("N-000001", texto)
         self.assertIn("N-000002", texto)
+
+
+class EsperaElCorteDeRevisionTests(_BaseExportar):
+    """Revisión de Alan (#81): cerrada, recepción aún aprueba envíos hasta la hora de corte del día del sorteo."""
+
+    def setUp(self):
+        super().setUp()
+        from datetime import time
+        self.ticket(self.cuenta("Ana"), 1)
+        Campania.objects.filter(pk=self.campania.pk).update(
+            estado=Campania.Estado.CERRADA, fecha_sorteo=date(2027, 1, 6), hora_cierre_validacion=time(19, 0))
+
+    def a_las(self, texto):
+        from datetime import datetime
+        from unittest.mock import patch
+        from sorteo import horarios
+        return patch("sorteo.horarios.ahora",
+                     return_value=datetime.fromisoformat(texto).replace(tzinfo=horarios.ZONA))
+
+    def test_antes_del_corte_no_se_exporta(self):
+        with self.a_las("2027-01-06T18:59"):
+            resp = self.get(RUTA)
+        self.assertEqual(resp.status_code, 409)
+        self.assertEqual(resp.data["codigo"], "revision_en_curso")
+        self.assertIn("06/01/2027 a las 19:00", resp.data["detail"])
+        self.assertFalse(EventoCampania.objects.filter(tipo=EventoCampania.Tipo.TICKETS_CSV).exists())
+
+    def test_desde_el_corte_si_se_exporta(self):
+        with self.a_las("2027-01-06T19:00"):
+            _, crudo = self.descargar()
+        self.assertIn("N-000001", crudo.decode("utf-8"))
+
+    def test_sin_fecha_de_sorteo_no_hay_revision_que_esperar(self):
+        Campania.objects.filter(pk=self.campania.pk).update(fecha_sorteo=None)
+        self.descargar()
