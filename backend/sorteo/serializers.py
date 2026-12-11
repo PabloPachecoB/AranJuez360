@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import FileExtensionValidator
 from rest_framework import serializers
 
@@ -8,7 +9,7 @@ from paseo_erp.validadores import validar_imagen_subida
 from . import services
 from .models import DesafioContacto
 from .texto import limpiar_nombre
-from .identidad import normalizar_cedula, validar_fecha_nacimiento
+from .identidad import normalizar_cedula, validar_edad, validar_fecha_nacimiento
 
 _DESAFIO_INVALIDO = "El código ya no es válido. Empieza de nuevo."
 
@@ -38,9 +39,12 @@ class _Nombre(serializers.CharField):
 class RegistroSerializer(serializers.Serializer):
     nombres = _Nombre()
     apellidos = _Nombre()
-    # Opcionales en la API para conservar compatibilidad con clientes anteriores.
-    cedula = serializers.CharField(max_length=24, required=False)
-    fecha_nacimiento = serializers.DateField(required=False, validators=[validar_fecha_nacimiento])
+    # Obligatorios: van impresos en el cupón y sirven para comprobar la identidad de quien gane.
+    cedula = serializers.CharField(max_length=24, error_messages={
+        "blank": "Escribe tu cédula.", "required": "Escribe tu cédula."})
+    fecha_nacimiento = serializers.DateField(validators=[validar_fecha_nacimiento], error_messages={
+        "required": "Escribe tu fecha de nacimiento.", "null": "Escribe tu fecha de nacimiento.",
+        "invalid": "Escribe tu fecha de nacimiento."})
     correo = serializers.CharField(max_length=254, error_messages={"blank": "Escribe tu correo.", "required": "Escribe tu correo."})
     celular = serializers.CharField(max_length=30, error_messages={"blank": "Escribe tu celular.", "required": "Escribe tu celular."})
     canal = serializers.ChoiceField(
@@ -60,6 +64,10 @@ class RegistroSerializer(serializers.Serializer):
     def validate_cedula(self, valor):
         return normalizar_cedula(valor)
 
+    def validate_fecha_nacimiento(self, valor):
+        _edad_de_la_campania(valor)
+        return valor
+
     def validate_celular(self, valor):
         celular = services.normalizar_celular(valor)
         if celular is None:
@@ -70,6 +78,36 @@ class RegistroSerializer(serializers.Serializer):
         if not value:
             raise serializers.ValidationError("Debes aceptar los términos y condiciones.")
         return value
+
+
+def _edad_de_la_campania(valor):
+    """La edad mínima de la campaña en curso (sin campaña en curso no hay límite: se controla al aprobar)."""
+    try:
+        validar_edad(valor, services.campania_activa())
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(exc.messages) from exc
+
+
+class DatosCuponSerializer(serializers.Serializer):
+    """Cédula y fecha de nacimiento del cupón, para completar tarjetas creadas antes de pedirlas."""
+
+    cedula = serializers.CharField(max_length=24, error_messages={
+        "blank": "Escribe la cédula.", "required": "Escribe la cédula."})
+    fecha_nacimiento = serializers.DateField(validators=[validar_fecha_nacimiento], error_messages={
+        "required": "Escribe la fecha de nacimiento.", "null": "Escribe la fecha de nacimiento.",
+        "invalid": "Escribe la fecha de nacimiento."})
+
+    def validate_cedula(self, valor):
+        return normalizar_cedula(valor)
+
+
+    def validate_fecha_nacimiento(self, valor):
+        _edad_de_la_campania(valor)
+        return valor
+
+
+class DatosCuponRecepcionSerializer(DatosCuponSerializer):
+    codigo = serializers.CharField(max_length=20)
 
 
 class DesafioSerializer(serializers.Serializer):
@@ -116,6 +154,11 @@ class CampaniaSerializer(serializers.Serializer):
         error_messages={"invalid": "Usa de 1 a 3 letras, por ejemplo N."},
     )
     ganadores_distintos = serializers.BooleanField(required=False)
+    edad_minima = serializers.IntegerField(
+        required=False, min_value=0, max_value=99,
+        error_messages={"min_value": "No puede ser negativa.", "max_value": "Es demasiado alta.",
+                        "invalid": "Escribe una edad, por ejemplo 18 (0 = sin límite)."},
+    )
 
     def validate_prefijo_ticket(self, valor):
         return valor.upper()

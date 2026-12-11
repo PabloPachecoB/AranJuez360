@@ -91,5 +91,9 @@ export function sesionSimulada(Error_: ConstructorError): ApiSorteo {
       await pausa(300);
       tieneSesion = false;
     },
+    async completarDatosCupon() {
+      await pausa(300);
+      return { faltan_datos_cupon: [] };
+    },
   };
 }

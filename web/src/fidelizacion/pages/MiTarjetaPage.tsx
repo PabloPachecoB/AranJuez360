@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api, SorteoApiError } from "../api";
 import { BarraProgreso } from "../components/BarraProgreso";
 import { BotonesWallet } from "../components/BotonesWallet";
+import { CompletarDatosCupon } from "../components/CompletarDatosCupon";
 import { DarDeBaja } from "../components/DarDeBaja";
 import { SubirFactura } from "../components/SubirFactura";
 import { Alerta, Marco, botonClase } from "../components/Marco";
@@ -129,6 +130,9 @@ export function MiTarjetaPage() {
   return (
     <Marco titulo={tarjeta.primer_nombre ? `Hola, ${tarjeta.primer_nombre}` : "Mi tarjeta"} subtitulo={campania.nombre ?? "Sorteo Paseo"}>
       <div className="flex flex-col gap-5">
+        {tarjeta.faltan_datos_cupon && tarjeta.faltan_datos_cupon.length > 0 && (
+          <CompletarDatosCupon faltan={tarjeta.faltan_datos_cupon} edadMinima={tarjeta.campania.edad_minima ?? 0} alCompletar={recargar} />
+        )}
         {progreso && campania.bs_por_punto ? (
           <section aria-label="Tu progreso" className="rounded-2xl bg-primary p-5 text-on-primary">
             {/* Un solo número: punto y participación son lo mismo, mostrarlos por separado hacía pensar en dos cosas. */}

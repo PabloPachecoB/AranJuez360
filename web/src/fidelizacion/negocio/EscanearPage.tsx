@@ -5,6 +5,7 @@ import { leerQrFactura } from "./facturaQr";
 import { TIPOS_FOTO, prepararFotoTicket } from "./fotoTicket";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 import { QrRegistroCliente } from "./QrRegistroCliente";
+import { DatosCuponRecepcion } from "./DatosCuponRecepcion";
 import { CampoCuf } from "../components/CampoCuf";
 
 type Paso = "buscar" | "formulario" | "confirmar" | "resultado";
@@ -498,6 +499,14 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             </section>
           )}
         </div>
+      )}
+
+      {paso === "formulario" && cliente && recepcion && (cliente.faltanDatosCupon?.length ?? 0) > 0 && (
+        <DatosCuponRecepcion
+          codigo={cliente.codigo}
+          faltan={cliente.faltanDatosCupon!}
+          alGuardar={() => setCliente({ ...cliente, faltanDatosCupon: [] })}
+        />
       )}
 
       {paso === "formulario" && cliente && (

@@ -1,5 +1,6 @@
+import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { qs } from '../../../api/client'
+import { api, ApiError, qs } from '../../../api/client'
 import { Estado, useApi } from '../../../admin/components/ui'
 import { bs, fecha } from '../../../admin/format'
 import { boton, campo, Encabezado, panel, Paginacion, principal } from '../components/elementosPresentacion'
@@ -18,6 +19,50 @@ const ESTADOS: Record<string, string> = {
   ACTIVA: 'Activa', PENDIENTE: 'Pendiente de verificar', BLOQUEADA: 'Bloqueada',
 }
 const nacimiento = (valor: string | null) => valor ? valor.split('-').reverse().join('/') : 'Sin registrar'
+
+/** Cargar o corregir cédula y fecha de nacimiento del cupón. Queda auditado con el usuario del panel. */
+function EditarDatosCupon({ cuenta, alGuardar }: { cuenta: Cuenta; alGuardar: () => void }) {
+  const [cedula, setCedula] = useState(cuenta.cedula)
+  const [fechaNac, setFechaNac] = useState(cuenta.fecha_nacimiento ?? '')
+  const [error, setError] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  async function guardar(e: FormEvent) {
+    e.preventDefault()
+    if (enviando) return
+    setEnviando(true)
+    setError('')
+    try {
+      await api(`/sorteo/admin/cuentas/${cuenta.id}/datos-cupon/`, {
+        method: 'POST', body: { cedula: cedula.trim().toUpperCase(), fecha_nacimiento: fechaNac },
+      })
+      alGuardar()
+    } catch (err) {
+      const porCampo = err instanceof ApiError
+        ? ['cedula', 'fecha_nacimiento'].flatMap((k) => (Array.isArray(err.fields[k]) ? err.fields[k] as string[] : [])) : []
+      setError(porCampo.join(' ') || (err instanceof ApiError ? err.message : 'No se pudo guardar.'))
+    } finally {
+      setEnviando(false)
+    }
+  }
+  const faltan = !cuenta.cedula || !cuenta.fecha_nacimiento
+  return (
+    <details className="mt-space-sm" open={false}>
+      <summary className="cursor-pointer font-label-md text-label-md text-primary">
+        {faltan ? 'Completar datos del cupón' : 'Corregir datos del cupón'}
+      </summary>
+      <form onSubmit={guardar} className="mt-space-sm grid gap-space-sm sm:grid-cols-[1fr_1fr_auto]" aria-label={`Datos del cupón de ${cuenta.nombre}`}>
+        <label className="flex min-w-0 flex-col gap-1.5">Cédula
+          <input className={campo} value={cedula} maxLength={24} onChange={(e) => setCedula(e.target.value)} required />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1.5">Fecha de nacimiento
+          <input className={campo} type="date" value={fechaNac} onChange={(e) => setFechaNac(e.target.value)} required />
+        </label>
+        <button type="submit" className={`${principal} self-end`} disabled={enviando}>{enviando ? 'Guardando…' : 'Guardar'}</button>
+        {error && <p role="alert" className="text-body-sm text-error sm:col-span-3">{error}</p>}
+      </form>
+    </details>
+  )
+}
 
 export default function CuentasPage() {
   const [params, setParams] = useSearchParams()
@@ -94,6 +139,7 @@ export default function CuentasPage() {
                 <dd className="mt-1 wrap-break-words font-medium">{valor}</dd>
               </div>)}
             </dl>
+            {c.estado !== 'BAJA' && <EditarDatosCupon cuenta={c} alGuardar={lista.recargar} />}
           </li>)}
         </ul>
         <Paginacion pagina={lista.data.pagina} paginas={lista.data.paginas} total={lista.data.total} tamano={20}
