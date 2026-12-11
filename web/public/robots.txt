@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /tarjeta$
+Allow: /sorteo$
+Allow: /vista-previa.png$
 Allow: /privacidad$
 Disallow: /
