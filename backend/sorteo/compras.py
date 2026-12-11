@@ -104,6 +104,32 @@ def _previa(clave) -> CompraSorteo | None:
     return CompraSorteo.objects.filter(clave_idempotencia=clave).first()
 
 
+def exigir_edad(nacimiento, campania, *, para_cliente: bool = False) -> None:
+    """La edad mínima de la campaña: sin fecha de nacimiento no se puede comprobar, así que tampoco suma.
+
+    `para_cliente`: el mensaje se lo lee el titular (al subir su factura), no la caja ni recepción.
+    """
+    from django.core.exceptions import ValidationError
+
+    from .identidad import validar_edad
+
+    if not campania.edad_minima:
+        return
+    if nacimiento is None:
+        if para_cliente:
+            mensaje = (f"Este sorteo es solo para mayores de {campania.edad_minima} años: completa tu fecha de "
+                       "nacimiento arriba, en «Completa tus datos del cupón», y vuelve a subir la factura.")
+        else:
+            mensaje = (f"Falta la fecha de nacimiento del cliente y este sorteo es solo para mayores de "
+                       f"{campania.edad_minima} años. Puede completarla en su tarjeta («Mi tarjeta») o en recepción; "
+                       "después vuelve a intentarlo.")
+        raise SorteoError("falta_fecha_nacimiento", mensaje, 409)
+    try:
+        validar_edad(nacimiento, campania)
+    except ValidationError as exc:
+        raise SorteoError("edad_minima", exc.messages[0], 409) from exc
+
+
 def registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
               foto=None, nit_emisor: str = "", cuf: str = "", dia=None, fecha_factura: date | None = None) -> tuple[CompraSorteo, bool]:
     """Compra nueva en caja/recepción: siempre requiere una campaña activa."""
@@ -178,11 +204,12 @@ def _registrar(usuario: Usuario, *, codigo: str, comprobante: str, monto, clave,
             identidad_factura.comprobar(cuf, nit_emisor, comprobante,
                                        envio_id=envio.pk if envio is not None else None)
             # Serializa las compras del mismo cliente (dos cajas a la vez no pisan su saldo).
-            estado_cuenta = (CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta.pk)
-                             .values_list("estado", flat=True).first())
+            estado_cuenta, nacimiento = (CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta.pk)
+                                         .values_list("estado", "fecha_nacimiento").first() or (None, None))
             if estado_cuenta != CuentaFidelizacion.Estado.ACTIVA:
                 raise SorteoError("qr_invalido", "Esta tarjeta no es válida. Pide al cliente que abra su tarjeta de nuevo.",
                                   404)
+            exigir_edad(nacimiento, vigente)
             compra = CompraSorteo.objects.create(
                 cuenta=cuenta, campania=vigente, empresa_id=None if recepcion else usuario.empresa_id,
                 nit_emisor=nit_emisor, cuf=cuf,

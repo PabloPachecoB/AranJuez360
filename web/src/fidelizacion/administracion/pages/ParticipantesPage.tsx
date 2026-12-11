@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { bs, num } from '../../../admin/format'
 import { StatTile } from '../../../admin/components/ui'
 import { ApiError } from '../../../api/client'
-import { cargarRanking, descargarCsv } from '../datos/proveedor'
+import { cargarRanking, cargarTicketsFuera, descargarCsv, type TicketsFuera } from '../datos/proveedor'
 import { actualizarParametroConsulta } from '../datos/consulta'
 import { ListaParticipantes } from '../components/ListaParticipantes'
 import type { ParticipanteFidelizacion, RankingParticipantes } from '../datos/tipos'
@@ -23,6 +23,15 @@ function Exportar({ campaniaId, cerrada }: { campaniaId: string; cerrada: boolea
   const [bajando, setBajando] = useState<'' | 'ranking' | 'compras' | 'tickets'>('')
   const [aviso, setAviso] = useState('')
   const [huella, setHuella] = useState('')
+  const [fuera, setFuera] = useState<TicketsFuera | null>(null)
+  useEffect(() => {
+    let activo = true
+    setFuera(null)
+    cargarTicketsFuera(campaniaId).then((d) => activo && setFuera(d)).catch(() => undefined)
+    return () => {
+      activo = false
+    }
+  }, [campaniaId])
   async function bajar(tipo: 'ranking' | 'compras' | 'tickets') {
     setBajando(tipo)
     setAviso('')
@@ -67,6 +76,14 @@ function Exportar({ campaniaId, cerrada }: { campaniaId: string; cerrada: boolea
           ? 'La lista de tickets lleva nombre, cédula y celular completos para identificar a quien gane: compártela solo con quien hace el sorteo.'
           : 'La lista oficial de tickets se habilita al cerrar la campaña, para que no cambie después.'}
       </p>
+      {fuera && fuera.sin_fecha_nacimiento + fuera.menores > 0 && (
+        <p role="alert" className="w-full rounded-lg bg-error-container p-space-sm font-label-sm text-label-sm text-on-error-container">
+          {fuera.sin_fecha_nacimiento + fuera.menores === 1 ? '1 ticket queda' : `${fuera.sin_fecha_nacimiento + fuera.menores} tickets quedan`}{' '}
+          fuera de la lista oficial por la edad mínima ({fuera.edad_minima} años), de {fuera.cuentas}{' '}
+          {fuera.cuentas === 1 ? 'persona' : 'personas'}: {fuera.sin_fecha_nacimiento} sin fecha de nacimiento y {fuera.menores} de menores.
+          Ya recibieron su cupón: antes del corte, recepción puede completar la fecha que falta.
+        </p>
+      )}
       {aviso && <p role="status" className="w-full font-label-sm text-label-sm text-on-surface-variant">{aviso}</p>}
       {huella && <p className="w-full break-all font-label-sm text-label-sm text-on-surface">SHA-256: <code>{huella}</code></p>}
     </section>

@@ -61,6 +61,15 @@ class EnviosTests(SorteoBase):
         self.client.force_authenticate(usuario)
 
     # --- cliente ---
+    def test_sin_fecha_de_nacimiento_el_cliente_sabe_donde_completarla(self):
+        CuentaFidelizacion.objects.filter(pk=self.cuenta.pk).update(fecha_nacimiento=None)
+        resp = self.subir()
+        self.assertEqual(resp.status_code, 409)
+        self.assertEqual(resp.data["codigo"], "falta_fecha_nacimiento")
+        self.assertIn("completa tu fecha de nacimiento", resp.data["detail"])
+        self.assertNotIn("del cliente", resp.data["detail"])
+        self.assertFalse(FacturaEnviada.objects.exists())
+
     def test_el_cliente_sube_una_factura_y_queda_por_revisar_sin_sumar(self):
         r = self.subir()
         self.assertEqual(r.status_code, 201, r.data)

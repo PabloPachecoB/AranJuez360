@@ -188,6 +188,18 @@ export async function descargarHistorialPdf(participante: ParticipanteFidelizaci
 /** CSV del ranking o de todas las compras de la campaña (contactos enmascarados; la descarga queda auditada).
  *  «tickets» es la lista oficial para el sorteo en otro sistema (solo campaña cerrada, con cédula y celular).
  *  Devuelve la huella SHA-256 del archivo descargado para anotarla en el acta (null si el navegador no la calcula). */
+export interface TicketsFuera {
+  edad_minima: number;
+  sin_fecha_nacimiento: number;
+  menores: number;
+  cuentas: number;
+}
+
+/** Tickets válidos que la lista oficial dejaría fuera por la edad mínima de la campaña. */
+export function cargarTicketsFuera(campaniaId: string): Promise<TicketsFuera> {
+  return api<TicketsFuera>(`/sorteo/admin/exportar/tickets/fuera/${qs({ campania: campaniaId })}`);
+}
+
 export async function descargarCsv(tipo: "ranking" | "compras" | "tickets", campaniaId: string): Promise<string | null> {
   const blob = await apiBlob(`/sorteo/admin/exportar/${tipo}/${qs({ campania: campaniaId })}`);
   guardarArchivo(blob, `sorteo-${campaniaId}-${tipo}-${new Date().toISOString().slice(0, 10)}.csv`);

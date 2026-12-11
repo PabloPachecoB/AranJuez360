@@ -25,6 +25,7 @@ from .canales import enmascarar
 from .models import Campania, CompraSorteo, CuentaFidelizacion, DesafioContacto, EventoCampania, TicketSorteo
 from .errores import SorteoError
 from . import horarios, ranking
+from .identidad import nacidos_hasta
 from .ranking import _base, elegir_campania
 
 _PELIGROSOS = ("=", "+", "-", "@", "\t", "\r")
@@ -120,6 +121,31 @@ def compras_csv(actor, campania_id):
 
 
 
+def _validos(campania):
+    return TicketSorteo.objects.filter(campania=campania, estado=TicketSorteo.Estado.VALIDO,
+                                       cuenta__estado=CuentaFidelizacion.Estado.ACTIVA)
+
+
+def _referencia_edad(campania):
+    # Edad cumplida al día del sorteo (o hoy si no tiene fecha).
+    return nacidos_hasta(campania.edad_minima, campania.fecha_sorteo or timezone.localdate())
+
+
+def fuera_de_la_lista(campania) -> dict:
+    """Tickets válidos que la lista oficial deja fuera por la edad mínima, y por qué. Para avisar antes del sorteo."""
+    if not campania.edad_minima:
+        return {"edad_minima": 0, "sin_fecha_nacimiento": 0, "menores": 0, "cuentas": 0}
+    validos = _validos(campania)
+    sin_fecha = validos.filter(cuenta__fecha_nacimiento__isnull=True)
+    menores = validos.filter(cuenta__fecha_nacimiento__gt=_referencia_edad(campania))
+    return {
+        "edad_minima": campania.edad_minima,
+        "sin_fecha_nacimiento": sin_fecha.count(),
+        "menores": menores.count(),
+        "cuentas": (sin_fecha | menores).values("cuenta").distinct().count(),
+    }
+
+
 def tickets_csv(actor, campania_id):
     """Lista oficial de tickets válidos para hacer el sorteo final en otro sistema.
 
@@ -143,9 +169,12 @@ def tickets_csv(actor, campania_id):
             "revision_en_curso",
             f"Recepción todavía puede aprobar facturas pendientes hasta el {corte:%d/%m/%Y} a las {corte:%H:%M}. "
             "Exporta la lista oficial después de esa hora, para que no cambie.", 409)
-    tickets = (TicketSorteo.objects
-               .filter(campania=campania, estado=TicketSorteo.Estado.VALIDO,
-                       cuenta__estado=CuentaFidelizacion.Estado.ACTIVA)
+    tickets = _validos(campania)
+    fuera = fuera_de_la_lista(campania)
+    if campania.edad_minima:
+        # Sin fecha de nacimiento no se puede comprobar la edad: también queda fuera (y se cuenta en `fuera`).
+        tickets = tickets.filter(cuenta__fecha_nacimiento__lte=_referencia_edad(campania))
+    tickets = (tickets
                .select_related("cuenta")
                .order_by("numero"))
     prefijo = campania.prefijo_ticket
@@ -168,6 +197,10 @@ def tickets_csv(actor, campania_id):
         archivo.write(datos)
     archivo.seek(0)
     sha = huella.hexdigest()
+    excluidos = ""
+    if fuera["sin_fecha_nacimiento"] or fuera["menores"]:
+        excluidos = (f" Fuera por la edad mínima ({fuera['edad_minima']}): {fuera['sin_fecha_nacimiento']} sin fecha de "
+                     f"nacimiento y {fuera['menores']} de menores.")
     _registrar(campania, EventoCampania.Tipo.TICKETS_CSV, actor,
-               f"Lista oficial de tickets exportada ({cantidad} tickets). SHA-256: {sha}")
+               f"Lista oficial de tickets exportada ({cantidad} tickets).{excluidos} SHA-256: {sha}")
     return archivo, _nombre_archivo("tickets", campania), sha, cantidad

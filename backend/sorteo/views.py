@@ -21,6 +21,8 @@ from .permissions import EsCajaDelSorteo, EsTitular, EsValidador, PuedeDevolverC
 from .red import LimiteDiarioPorTarjeta, LimitePorTarjeta, LimiteSorteo, ip_cliente
 from .serializers import (
     AprobarEnvioSerializer,
+    DatosCuponRecepcionSerializer,
+    DatosCuponSerializer,
     FacturaEnviadaSerializer,
     RechazarEnvioSerializer,
     AccionCampaniaSerializer,
@@ -140,6 +142,17 @@ class MiTarjetaView(_Titular):
         return Response(services.datos_tarjeta(request.user.cuenta))
 
 
+class DatosCuponTitularView(_Titular):
+    """El titular completa la cédula y la fecha de nacimiento de su cupón (solo lo que falta)."""
+
+    def post(self, request):
+        entrada = DatosCuponSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        cuenta = services.completar_datos_cupon(request.user.cuenta.pk, **entrada.validated_data,
+                                                quien="titular", puede_corregir=False)
+        return Response({"faltan_datos_cupon": services.faltan_datos_cupon(cuenta)})
+
+
 class CerrarSesionView(_Titular):
     """Cierra la sesión del titular en todos sus dispositivos."""
 
@@ -208,6 +221,9 @@ class ResolverView(_ConLimite):
             "nombre": cuenta.nombre_reducido,
             "campania_activa": services.campania_activa() is not None,
         }
+        if request.user.rol in (Usuario.Rol.ADMIN, Usuario.Rol.VALIDADOR):
+            # Recepción ve si al cupón le faltan datos (no cuáles son) para pedírselos al cliente.
+            datos["faltan_datos_cupon"] = services.faltan_datos_cupon(cuenta)
         if request.user.rol == Usuario.Rol.ADMIN:
             datos.update({
                 "id": cuenta.pk,
@@ -221,6 +237,36 @@ class ResolverView(_ConLimite):
                 "posibles_duplicados": services.posibles_duplicados(cuenta),
             })
         return Response(datos)
+
+
+class DatosCuponRecepcionView(_ConLimite):
+    """Recepción carga o corrige la cédula y la fecha de nacimiento con el cliente delante (por su código).
+    Comparte el límite de consultas de tarjetas: no sirve para probar códigos en masa."""
+
+    permission_classes = [EsValidador]
+    throttle_scope = "sorteo_resolver"
+
+    def post(self, request):
+        entrada = DatosCuponRecepcionSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = dict(entrada.validated_data)
+        cuenta = services.resolver_codigo(datos.pop("codigo"))
+        cuenta = services.completar_datos_cupon(cuenta.pk, **datos, actor=request.user, quien="recepción",
+                                                puede_corregir=True)
+        return Response({"faltan_datos_cupon": services.faltan_datos_cupon(cuenta)})
+
+
+class DatosCuponAdminView(_SinCache):
+    """El admin del Paseo carga o corrige la cédula y la fecha de nacimiento desde el panel."""
+
+    permission_classes = [EsAdmin]
+
+    def post(self, request, pk):
+        entrada = DatosCuponSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        cuenta = services.completar_datos_cupon(pk, **entrada.validated_data, actor=request.user,
+                                                quien="administración", puede_corregir=True, es_admin=True)
+        return Response({"faltan_datos_cupon": services.faltan_datos_cupon(cuenta)})
 
 
 # --- Caja del local: compras del sorteo ---------------------------------------------------------------
@@ -528,6 +574,20 @@ class ExportarTicketsView(_SinCache):
         respuesta["X-Content-Type-Options"] = "nosniff"
         respuesta["X-Huella-SHA256"] = sha
         return respuesta
+
+
+class TicketsFueraView(_SinCache):
+    """Antes de exportar: cuántos tickets válidos quedarían fuera de la lista oficial por la edad mínima."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        from .ranking import elegir_campania
+
+        campania = elegir_campania(request.query_params.get("campania"))
+        if campania is None:
+            raise SorteoError("sin_campania", "Todavía no hay campañas lanzadas.", 404)
+        return Response(exportar.fuera_de_la_lista(campania))
 
 
 class HistorialPdfAdminView(_SinCache):

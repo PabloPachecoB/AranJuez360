@@ -20,11 +20,12 @@ class _BaseExportar(SorteoBase):
         self.client.force_authenticate(self.admin)
         self.n = 0
 
-    def cuenta(self, nombre, estado=CuentaFidelizacion.Estado.ACTIVA, cedula="1234567 LP"):
+    def cuenta(self, nombre, estado=CuentaFidelizacion.Estado.ACTIVA, cedula="1234567 LP",
+               nacimiento=date(1990, 1, 1)):
         self.n += 1
         return CuentaFidelizacion.objects.create(
             nombres=nombre, apellidos="Prueba", correo=f"{nombre.lower()}@ejemplo.com",
-            celular=f"7000000{self.n}", cedula=cedula, estado=estado)
+            celular=f"7000000{self.n}", cedula=cedula, estado=estado, fecha_nacimiento=nacimiento)
 
     def ticket(self, cuenta, numero, estado=TicketSorteo.Estado.VALIDO):
         return TicketSorteo.objects.create(campania=self.campania, cuenta=cuenta, numero=numero, estado=estado)
@@ -128,6 +129,39 @@ class ExportarTicketsTests(_BaseExportar):
             self.assertEqual(self.get(RUTA).status_code, 403, rol)
 
 
+class EdadEnLaListaTests(_BaseExportar):
+    """La lista oficial deja fuera a quien no tiene la edad mínima de la campaña al día del sorteo."""
+
+    def test_fuera_quien_no_cumple_la_edad_al_dia_del_sorteo_o_sin_fecha(self):
+        from datetime import timedelta
+        from sorteo.identidad import nacidos_hasta
+        Campania.objects.filter(pk=self.campania.pk).update(edad_minima=18)
+        self.cerrar()  # el sorteo fue ayer
+        dia_sorteo = Campania.objects.get(pk=self.campania.pk).fecha_sorteo
+        justo = nacidos_hasta(18, dia_sorteo)
+        self.ticket(self.cuenta("Ana", nacimiento=justo), 1)                          # cumplió 18 el día del sorteo
+        self.ticket(self.cuenta("Beto", nacimiento=justo + timedelta(days=1)), 2)     # le faltó un día
+        self.ticket(self.cuenta("Ceci", nacimiento=None), 3)                          # sin fecha: no se puede comprobar
+        self.assertEqual(self.get(RUTA + "fuera/").data,
+                         {"edad_minima": 18, "sin_fecha_nacimiento": 1, "menores": 1, "cuentas": 2})
+        texto = self.descargar()[1].decode("utf-8")
+        self.assertIn("N-000001", texto)
+        self.assertNotIn("N-000002", texto)
+        self.assertNotIn("N-000003", texto)
+        evento = EventoCampania.objects.get(tipo=EventoCampania.Tipo.TICKETS_CSV)
+        self.assertIn("1 tickets).", evento.detalle)
+        self.assertIn("Fuera por la edad mínima (18): 1 sin fecha de nacimiento y 1 de menores.", evento.detalle)
+
+    def test_sin_limite_entran_todos(self):
+        Campania.objects.filter(pk=self.campania.pk).update(edad_minima=0)
+        self.ticket(self.cuenta("Beto", nacimiento=date(2015, 1, 1)), 1)
+        self.ticket(self.cuenta("Ceci", nacimiento=None), 2)
+        self.cerrar()
+        texto = self.descargar()[1].decode("utf-8")
+        self.assertIn("N-000001", texto)
+        self.assertIn("N-000002", texto)
+
+
 class EsperaElCorteDeRevisionTests(_BaseExportar):
     """Revisión de Alan (#81): cerrada, recepción aún aprueba envíos hasta la hora de corte del día del sorteo."""
 
@@ -161,3 +195,10 @@ class EsperaElCorteDeRevisionTests(_BaseExportar):
     def test_sin_fecha_de_sorteo_no_hay_revision_que_esperar(self):
         Campania.objects.filter(pk=self.campania.pk).update(fecha_sorteo=None)
         self.descargar()
+
+    def test_tickets_fuera_solo_admin(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.get(RUTA + "fuera/").status_code, 401)
+        for rol in (Usuario.Rol.CAJERO, Usuario.Rol.VALIDADOR, Usuario.Rol.CLIENTE):
+            self.client.force_authenticate(Usuario.objects.create_user(f"f{rol}@y.bo", password="x", rol=rol))
+            self.assertEqual(self.get(RUTA + "fuera/").status_code, 403, rol)
