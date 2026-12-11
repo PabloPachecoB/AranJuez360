@@ -45,6 +45,7 @@ urlpatterns = [
     path("admin/participantes/", views.RankingAdminView.as_view(), name="sorteo-admin-ranking"),
     path("admin/exportar/ranking/", views.ExportarRankingView.as_view(), name="sorteo-admin-exportar-ranking"),
     path("admin/exportar/compras/", views.ExportarComprasView.as_view(), name="sorteo-admin-exportar-compras"),
+    path("admin/exportar/tickets/", views.ExportarTicketsView.as_view(), name="sorteo-admin-exportar-tickets"),
     path("admin/participantes/<int:pk>/", views.ParticipanteAdminView.as_view(), name="sorteo-admin-participante"),
     path("admin/participantes/<int:pk>/pdf/", views.HistorialPdfAdminView.as_view(),
          name="sorteo-admin-participante-pdf"),

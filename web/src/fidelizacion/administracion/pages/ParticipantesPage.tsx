@@ -2,6 +2,7 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { bs, num } from '../../../admin/format'
 import { StatTile } from '../../../admin/components/ui'
+import { ApiError } from '../../../api/client'
 import { cargarRanking, descargarCsv } from '../datos/proveedor'
 import { actualizarParametroConsulta } from '../datos/consulta'
 import { ListaParticipantes } from '../components/ListaParticipantes'
@@ -16,19 +17,26 @@ type EstadoCarga =
 const REFRESCO_MS = 10_000
 const TEXTO_ESTADO ={ ACTIVA: 'En curso', PAUSADA: 'En pausa', CERRADA: 'Cerrado' } as const
 
-/** Ganador (sorteo cerrado) o quien va primero (sorteo en curso). */
 // Respaldo del día del sorteo: ranking completo y todas las compras en CSV (se abren en Excel).
-function Exportar({ campaniaId }: { campaniaId: string }) {
-  const [bajando, setBajando] = useState<'' | 'ranking' | 'compras'>('')
+// Con la campaña cerrada, además, la lista oficial de tickets para hacer el sorteo en el otro sistema.
+function Exportar({ campaniaId, cerrada }: { campaniaId: string; cerrada: boolean }) {
+  const [bajando, setBajando] = useState<'' | 'ranking' | 'compras' | 'tickets'>('')
   const [aviso, setAviso] = useState('')
-  async function bajar(tipo: 'ranking' | 'compras') {
+  const [huella, setHuella] = useState('')
+  async function bajar(tipo: 'ranking' | 'compras' | 'tickets') {
     setBajando(tipo)
     setAviso('')
+    setHuella('')
     try {
-      await descargarCsv(tipo, campaniaId)
-      setAviso(tipo === 'ranking' ? 'Ranking descargado.' : 'Compras descargadas.')
-    } catch {
-      setAviso('No se pudo descargar. Intenta de nuevo.')
+      const sha = await descargarCsv(tipo, campaniaId)
+      if (tipo === 'tickets') {
+        setAviso('Lista oficial de tickets descargada. Anota la huella en el acta del sorteo; también quedó en el historial de la campaña.')
+        setHuella(sha ?? '')
+      } else {
+        setAviso(tipo === 'ranking' ? 'Ranking descargado.' : 'Compras descargadas.')
+      }
+    } catch (err) {
+      setAviso(err instanceof ApiError && err.status === 409 ? err.message : 'No se pudo descargar. Intenta de nuevo.')
     } finally {
       setBajando('')
     }
@@ -36,7 +44,8 @@ function Exportar({ campaniaId }: { campaniaId: string }) {
   return (
     <section className={`${panel} mb-space-md flex flex-wrap items-center gap-space-sm p-space-md`} aria-label="Exportar a Excel">
       <p className="mr-auto max-w-md font-body-sm text-body-sm text-on-surface-variant">
-        Descarga en CSV (se abre en Excel). Los correos y celulares salen ocultos y cada descarga queda registrada.
+        Descarga en CSV (se abre en Excel). En el ranking y las compras los correos y celulares salen ocultos.
+        Cada descarga queda registrada.
       </p>
       <button type="button" className={boton} disabled={bajando !== ''} onClick={() => bajar('ranking')}>
         <Icono nombre="download" />{bajando === 'ranking' ? 'Descargando…' : 'Ranking (CSV)'}
@@ -44,11 +53,27 @@ function Exportar({ campaniaId }: { campaniaId: string }) {
       <button type="button" className={boton} disabled={bajando !== ''} onClick={() => bajar('compras')}>
         <Icono nombre="receipt_long" />{bajando === 'compras' ? 'Descargando…' : 'Compras (CSV)'}
       </button>
+      <button
+        type="button"
+        className={principal}
+        disabled={bajando !== '' || !cerrada}
+        title={cerrada ? undefined : 'Disponible cuando la campaña esté cerrada'}
+        onClick={() => bajar('tickets')}
+      >
+        <Icono nombre="confirmation_number" />{bajando === 'tickets' ? 'Descargando…' : 'Tickets para el sorteo (CSV)'}
+      </button>
+      <p className="w-full font-label-sm text-label-sm text-on-surface-variant">
+        {cerrada
+          ? 'La lista de tickets lleva nombre, cédula y celular completos para identificar a quien gane: compártela solo con quien hace el sorteo.'
+          : 'La lista oficial de tickets se habilita al cerrar la campaña, para que no cambie después.'}
+      </p>
       {aviso && <p role="status" className="w-full font-label-sm text-label-sm text-on-surface-variant">{aviso}</p>}
+      {huella && <p className="w-full break-all font-label-sm text-label-sm text-on-surface">SHA-256: <code>{huella}</code></p>}
     </section>
   )
 }
 
+/** Ganador (sorteo cerrado) o quien va primero (sorteo en curso). */
 function Podio({ datos, urlFicha }: { datos: RankingParticipantes; urlFicha: (id: string) => string }) {
   const cerrado = datos.campania?.estado === 'CERRADA'
   const primero: ParticipanteFidelizacion | undefined = cerrado
@@ -195,7 +220,7 @@ export default function ParticipantesPage() {
             </div>
           </section>
 
-          <Exportar campaniaId={datos.campania.id} />
+          <Exportar campaniaId={datos.campania.id} cerrada={datos.campania.estado === 'CERRADA'} />
 
           <Podio datos={datos} urlFicha={ficha} />
 
