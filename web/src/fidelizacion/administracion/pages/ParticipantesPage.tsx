@@ -19,6 +19,20 @@ const TEXTO_ESTADO ={ ACTIVA: 'En curso', PAUSADA: 'En pausa', CERRADA: 'Cerrado
 
 // Respaldo del día del sorteo: ranking completo y todas las compras en CSV (se abren en Excel).
 // Con la campaña cerrada, además, la lista oficial de tickets para hacer el sorteo en el otro sistema.
+function totalFuera(f: TicketsFuera) {
+  return (f.sin_cedula ?? 0) + f.sin_fecha_nacimiento + f.menores
+}
+
+/** «2 sin cédula, 1 sin fecha de nacimiento y 3 de menores de 18»: solo los motivos que tienen tickets. */
+function motivosFuera(f: TicketsFuera) {
+  const partes = [
+    f.sin_cedula ? `${f.sin_cedula} sin cédula` : '',
+    f.sin_fecha_nacimiento ? `${f.sin_fecha_nacimiento} sin fecha de nacimiento` : '',
+    f.menores ? `${f.menores} de menores de ${f.edad_minima}` : '',
+  ].filter(Boolean)
+  return partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}` : partes[0]
+}
+
 function Exportar({ campaniaId, cerrada }: { campaniaId: string; cerrada: boolean }) {
   const [bajando, setBajando] = useState<'' | 'ranking' | 'compras' | 'tickets'>('')
   const [aviso, setAviso] = useState('')
@@ -76,12 +90,11 @@ function Exportar({ campaniaId, cerrada }: { campaniaId: string; cerrada: boolea
           ? 'La lista de tickets lleva nombre, cédula y celular completos para identificar a quien gane: compártela solo con quien hace el sorteo.'
           : 'La lista oficial de tickets se habilita al cerrar la campaña, para que no cambie después.'}
       </p>
-      {fuera && fuera.sin_fecha_nacimiento + fuera.menores > 0 && (
+      {fuera && totalFuera(fuera) > 0 && (
         <p role="alert" className="w-full rounded-lg bg-error-container p-space-sm font-label-sm text-label-sm text-on-error-container">
-          {fuera.sin_fecha_nacimiento + fuera.menores === 1 ? '1 ticket queda' : `${fuera.sin_fecha_nacimiento + fuera.menores} tickets quedan`}{' '}
-          fuera de la lista oficial por la edad mínima ({fuera.edad_minima} años), de {fuera.cuentas}{' '}
-          {fuera.cuentas === 1 ? 'persona' : 'personas'}: {fuera.sin_fecha_nacimiento} sin fecha de nacimiento y {fuera.menores} de menores.
-          Ya recibieron su cupón: antes del corte, recepción puede completar la fecha que falta.
+          {totalFuera(fuera) === 1 ? '1 ticket queda' : `${totalFuera(fuera)} tickets quedan`} fuera de la lista oficial,
+          de {fuera.cuentas} {fuera.cuentas === 1 ? 'persona' : 'personas'}: {motivosFuera(fuera)}.
+          Ya recibieron su cupón: antes del corte, recepción puede completar los datos que faltan.
         </p>
       )}
       {aviso && <p role="status" className="w-full font-label-sm text-label-sm text-on-surface-variant">{aviso}</p>}

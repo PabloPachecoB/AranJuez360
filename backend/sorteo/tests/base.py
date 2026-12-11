@@ -1,3 +1,4 @@
+import hashlib
 from datetime import date, timedelta
 from unittest import mock
 
@@ -45,7 +46,11 @@ class SorteoBase(TestCase):
         )
 
     def registrar(self, **cambios):
-        return self.post("registro/", {**self.DATOS, **cambios})
+        datos = {**self.DATOS, **cambios}
+        if "cedula" not in cambios and datos.get("correo") != self.DATOS["correo"]:
+            # Una tarjeta por cédula: cada persona de prueba (otro correo) tiene la suya.
+            datos["cedula"] = str(2000000 + int(hashlib.sha256(str(datos["correo"]).encode()).hexdigest(), 16) % 7000000)
+        return self.post("registro/", datos)
 
     def activar(self, **cambios):
         """Registra y verifica. Devuelve la respuesta de `verificar/` (sesion y tarjeta)."""

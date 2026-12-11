@@ -7,6 +7,7 @@ from django.db.models import Q
 
 from .errores import SorteoError
 
+MIN_CUF = 20  # los CUF reales son mucho más largos; menos que esto es un dato mal copiado
 MAX_CUF = 128  # Tope de almacenamiento/entrada; no presupone una longitud fiscal fija.
 
 
@@ -14,6 +15,8 @@ def normalizar_cuf(valor: str | None) -> str:
     cuf = "".join((valor or "").split()).upper()
     if cuf and (len(cuf) > MAX_CUF or not re.fullmatch(r"[0-9A-F]+", cuf)):
         raise SorteoError("cuf_invalido", "El CUF debe contener solo las letras A–F y números del identificador impreso.", 400)
+    if cuf and len(cuf) < MIN_CUF:
+        raise SorteoError("cuf_invalido", "El CUF está incompleto: escanea el QR de la factura o cópialo entero.", 400)
     return cuf
 
 

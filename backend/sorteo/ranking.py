@@ -14,6 +14,7 @@ from django.db.models import Count, F, IntegerField, Max, OuterRef, Q, Subquery,
 from django.db.models.functions import Coalesce, RowNumber
 
 from .errores import SorteoError
+from .identidad import clave_cedula
 from .models import (Campania, CodigoTarjeta, CompraSorteo, CuentaFidelizacion, EventoAuditoria, FacturaEnviada,
                      TicketSorteo)
 
@@ -73,7 +74,7 @@ def _buscar(base, q: str) -> list[tuple[int, int]]:
     # Sin tope: con un tope, una búsqueda común («gmail») dejaba fuera a gente al azar, incluso al primero.
     coinciden = set(CuentaFidelizacion.objects.filter(
         Q(nombres__icontains=q) | Q(apellidos__icontains=q) | Q(correo__icontains=q) | Q(celular__icontains=q)
-        | Q(codigos__codigo=q.upper(), codigos__activo=True),
+        | Q(codigos__codigo=q.upper(), codigos__activo=True) | Q(cedula_clave=clave_cedula(q) or "-"),
     ).values_list("pk", flat=True).distinct())
     if not coinciden:
         return []

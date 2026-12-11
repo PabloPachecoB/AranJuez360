@@ -131,6 +131,8 @@ class CuentaFidelizacion(models.Model):
     nombres = models.CharField(max_length=80)
     apellidos = models.CharField(max_length=80)
     cedula = models.CharField(max_length=24, blank=True, default="")
+    # Número + complemento normalizados (identidad.clave_cedula): una sola tarjeta activa por persona.
+    cedula_clave = models.CharField(max_length=24, blank=True, default="", db_index=True, editable=False)
     fecha_nacimiento = models.DateField(null=True, blank=True, validators=[validar_fecha_nacimiento])
     correo = models.EmailField()
     # Correo sin «+etiqueta» (y sin puntos en Gmail): solo para señalar tarjetas repetidas con alias.
@@ -179,7 +181,10 @@ class CuentaFidelizacion(models.Model):
         desde el admin), el contacto nuevo no está comprobado: de seguir marcado, su dueño real recibiría códigos
         que abren esta tarjeta. Los contactos que perdieron la verificación quedan en `contactos_desverificados`.
         """
+        from .identidad import clave_cedula
+
         self.correo_canonico = correo_canonico(self.correo)
+        self.cedula_clave = clave_cedula(self.cedula)
         self.contactos_desverificados = []
         campos = kwargs.get("update_fields")
         extra = set()
@@ -194,6 +199,8 @@ class CuentaFidelizacion(models.Model):
         if campos is not None:
             if "correo" in campos:
                 extra.add("correo_canonico")
+            if "cedula" in campos:
+                extra.add("cedula_clave")
             kwargs["update_fields"] = {*campos, *extra}
         super().save(*args, **kwargs)
 

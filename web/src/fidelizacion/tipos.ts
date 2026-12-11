@@ -93,6 +93,7 @@ export type CodigoError =
   | "contacto_en_uso"
   | "contacto_invalido"
   | "contacto_registrado"
+  | "cedula_registrada"
   | "sin_tarjeta"
   | "espera_reenvio"
   | "limite_envios"

@@ -76,11 +76,10 @@ class ExportarTicketsTests(_BaseExportar):
         _, crudo = self.descargar()
         filas = self.filas(crudo)
         self.assertEqual(filas[0], ["Ticket", "Número", "Nombres", "Apellidos", "Cédula", "Celular", "Emitido"])
-        self.assertEqual([f[0] for f in filas[1:]], ["N-000001", "N-000003", "N-000006"])
+        self.assertEqual([f[0] for f in filas[1:]], ["N-000001", "N-000006"])  # Beto, sin cédula: fuera
         self.assertEqual(filas[1][1:6], ["1", "Ana", "Prueba", "1234567 LP", ana.celular])
-        self.assertEqual(filas[2][4], "Sin registrar")
         texto = crudo.decode("utf-8")
-        for fuera in ("Carla", "Dani", "N-000002", "@ejemplo.com"):
+        for fuera in ("Beto", "Carla", "Dani", "N-000002", "N-000003", "@ejemplo.com"):
             self.assertNotIn(fuera, texto)
 
     def test_huella_coincide_y_queda_auditada(self):
@@ -143,14 +142,16 @@ class EdadEnLaListaTests(_BaseExportar):
         self.ticket(self.cuenta("Beto", nacimiento=justo + timedelta(days=1)), 2)     # le faltó un día
         self.ticket(self.cuenta("Ceci", nacimiento=None), 3)                          # sin fecha: no se puede comprobar
         self.assertEqual(self.get(RUTA + "fuera/").data,
-                         {"edad_minima": 18, "sin_fecha_nacimiento": 1, "menores": 1, "cuentas": 2})
+                         {"edad_minima": 18, "sin_cedula": 0, "sin_fecha_nacimiento": 1, "menores": 1,
+                          "cuentas": 2})
         texto = self.descargar()[1].decode("utf-8")
         self.assertIn("N-000001", texto)
         self.assertNotIn("N-000002", texto)
         self.assertNotIn("N-000003", texto)
         evento = EventoCampania.objects.get(tipo=EventoCampania.Tipo.TICKETS_CSV)
         self.assertIn("1 tickets).", evento.detalle)
-        self.assertIn("Fuera por la edad mínima (18): 1 sin fecha de nacimiento y 1 de menores.", evento.detalle)
+        self.assertIn("Fuera de la lista: por la edad mínima (18): 1 sin fecha de nacimiento y 1 de menores.",
+                      evento.detalle)
 
     def test_sin_limite_entran_todos(self):
         Campania.objects.filter(pk=self.campania.pk).update(edad_minima=0)
@@ -202,3 +203,32 @@ class EsperaElCorteDeRevisionTests(_BaseExportar):
         for rol in (Usuario.Rol.CAJERO, Usuario.Rol.VALIDADOR, Usuario.Rol.CLIENTE):
             self.client.force_authenticate(Usuario.objects.create_user(f"f{rol}@y.bo", password="x", rol=rol))
             self.assertEqual(self.get(RUTA + "fuera/").status_code, 403, rol)
+
+
+class SinCedulaFueraTests(_BaseExportar):
+    """Revisión de Alan (#88): tras «Quitar cédula», sus tickets no entran a la lista oficial y se avisan."""
+
+    def test_cuenta_sin_cedula_queda_fuera_y_se_cuenta(self):
+        from sorteo import services
+
+        Campania.objects.filter(pk=self.campania.pk).update(edad_minima=18)
+        ana, beto = self.cuenta("Ana"), self.cuenta("Beto", cedula="7654321")
+        self.ticket(ana, 1)
+        self.ticket(beto, 2)
+        services.quitar_cedula(ana.pk, self.admin, "Cédula de otra persona")
+        self.cerrar()
+        self.assertEqual(self.get(RUTA + "fuera/").data,
+                         {"edad_minima": 18, "sin_cedula": 1, "sin_fecha_nacimiento": 0, "menores": 0, "cuentas": 1})
+        texto = self.descargar()[1].decode("utf-8")
+        self.assertNotIn("N-000001", texto)
+        self.assertIn("N-000002", texto)
+        self.assertNotIn("Sin registrar", texto)
+        evento = EventoCampania.objects.get(tipo=EventoCampania.Tipo.TICKETS_CSV)
+        self.assertIn("Fuera de la lista: 1 sin cédula.", evento.detalle)
+
+    def test_sin_edad_minima_igual_exige_cedula(self):
+        Campania.objects.filter(pk=self.campania.pk).update(edad_minima=0)
+        self.ticket(self.cuenta("Ana", cedula=""), 1)
+        self.cerrar()
+        self.assertEqual(self.get(RUTA + "fuera/").data["sin_cedula"], 1)
+        self.assertNotIn("N-000001", self.descargar()[1].decode("utf-8"))

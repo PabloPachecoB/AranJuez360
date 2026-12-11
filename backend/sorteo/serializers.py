@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django import forms
 from django.core.validators import FileExtensionValidator
 from rest_framework import serializers
 
@@ -12,6 +13,17 @@ from .texto import limpiar_nombre
 from .identidad import normalizar_cedula, validar_edad, validar_fecha_nacimiento
 
 _DESAFIO_INVALIDO = "El código ya no es válido. Empieza de nuevo."
+
+_FOTO_JPG_PNG = ("La foto debe ser JPG o PNG. En iPhone: Ajustes › Cámara › Formatos › «Más compatible», "
+                 "o toma una captura de pantalla de la foto.")
+
+
+class _FotoFactura(serializers.ImageField):
+    """Como ImageField, pero sin el validador de extensión de Django, cuyo mensaje enumera decenas de formatos:
+    la extensión la revisa el FileExtensionValidator con un mensaje claro (también para las fotos HEIC de iPhone)."""
+
+    class _DjangoImageField(forms.ImageField):
+        default_validators = []
 
 
 class _Nombre(serializers.CharField):
@@ -41,7 +53,7 @@ class RegistroSerializer(serializers.Serializer):
     apellidos = _Nombre()
     # Obligatorios: van impresos en el cupón y sirven para comprobar la identidad de quien gane.
     cedula = serializers.CharField(max_length=24, error_messages={
-        "blank": "Escribe tu cédula.", "required": "Escribe tu cédula."})
+        "blank": "Escribe tu cédula.", "required": "Escribe tu cédula.", "max_length": "La cédula es demasiado larga."})
     fecha_nacimiento = serializers.DateField(validators=[validar_fecha_nacimiento], error_messages={
         "required": "Escribe tu fecha de nacimiento.", "null": "Escribe tu fecha de nacimiento.",
         "invalid": "Escribe tu fecha de nacimiento."})
@@ -52,7 +64,8 @@ class RegistroSerializer(serializers.Serializer):
         error_messages={"invalid_choice": "Elige correo o celular.", "required": "Elige correo o celular."},
     )
     acepta_terminos = serializers.BooleanField(
-        error_messages={"required": "Debes aceptar los términos y condiciones."},
+        error_messages={"required": "Debes aceptar los términos y condiciones.",
+                        "invalid": "Debes aceptar los términos y condiciones."},
     )
 
     def validate_correo(self, valor):
@@ -92,7 +105,7 @@ class DatosCuponSerializer(serializers.Serializer):
     """Cédula y fecha de nacimiento del cupón, para completar tarjetas creadas antes de pedirlas."""
 
     cedula = serializers.CharField(max_length=24, error_messages={
-        "blank": "Escribe la cédula.", "required": "Escribe la cédula."})
+        "blank": "Escribe la cédula.", "required": "Escribe la cédula.", "max_length": "La cédula es demasiado larga."})
     fecha_nacimiento = serializers.DateField(validators=[validar_fecha_nacimiento], error_messages={
         "required": "Escribe la fecha de nacimiento.", "null": "Escribe la fecha de nacimiento.",
         "invalid": "Escribe la fecha de nacimiento."})
@@ -107,7 +120,8 @@ class DatosCuponSerializer(serializers.Serializer):
 
 
 class DatosCuponRecepcionSerializer(DatosCuponSerializer):
-    codigo = serializers.CharField(max_length=20)
+    codigo = serializers.CharField(max_length=20, error_messages={
+        "max_length": "Ese QR no es una tarjeta del sorteo: escanea el QR de la tarjeta del cliente."})
 
 
 class DesafioSerializer(serializers.Serializer):
@@ -188,21 +202,24 @@ class HorarioCampaniaSerializer(serializers.Serializer):
 class CompraSerializer(serializers.Serializer):
     """Compra que registra la caja. El monto se valida en `compras` (Decimal, Bs con hasta 2 decimales)."""
 
-    codigo = serializers.CharField(max_length=20, error_messages={"blank": "Escanea la tarjeta del cliente."})
+    codigo = serializers.CharField(max_length=20, error_messages={
+        "blank": "Escanea la tarjeta del cliente.",
+        "max_length": "Ese QR no es una tarjeta del sorteo: escanea el QR de la tarjeta del cliente."})
     comprobante = serializers.CharField(max_length=40, error_messages={
         "blank": "Escribe el número de factura o ticket.", "max_length": "El comprobante es demasiado largo."})
     monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto del ticket."})
     clave = serializers.UUIDField(error_messages={"invalid": "Clave de la compra no válida."})
     # NIT de quien emitió la factura (recepción lo toma del QR de Impuestos). Opcional para la caja de un local.
     nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
-    cuf = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
+    cuf = serializers.CharField(max_length=128, required=False, allow_blank=True,
+                                error_messages={"max_length": "El CUF es demasiado largo: revísalo."}, default="")
     # Fecha impresa en la factura: recepción la exige (solo valen las de la campaña).
     fecha_factura = serializers.DateField(required=False, allow_null=True, default=None,
                                           error_messages={"invalid": "Fecha de la factura no válida."})
     # Foto del ticket: JPG o PNG, con los mismos topes de tamaño que toda imagen subida.
-    foto = serializers.ImageField(
+    foto = _FotoFactura(
         required=False, allow_null=True,
-        validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message="La foto debe ser JPG o PNG."),
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message=_FOTO_JPG_PNG),
                     validar_imagen_subida],
         error_messages={"invalid_image": "La foto no es una imagen válida. Toma otra."},
     )
@@ -212,15 +229,16 @@ class FacturaEnviadaSerializer(serializers.Serializer):
     """Factura que sube el cliente desde su tarjeta. La foto es obligatoria: recepción revisa con ella."""
 
     nit_emisor = serializers.CharField(max_length=30, error_messages={"blank": "Escribe el NIT de quien emitió la factura."})
-    cuf = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
+    cuf = serializers.CharField(max_length=128, required=False, allow_blank=True,
+                                error_messages={"max_length": "El CUF es demasiado largo: revísalo."}, default="")
     comprobante = serializers.CharField(max_length=40, error_messages={
         "blank": "Escribe el número de la factura.", "max_length": "El número es demasiado largo."})
     monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto total de la factura."})
     fecha_factura = serializers.DateField(error_messages={
         "required": "Escribe la fecha de la factura.", "invalid": "Fecha de la factura no válida."})
     clave = serializers.UUIDField(error_messages={"invalid": "Clave no válida."})
-    foto = serializers.ImageField(
-        validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message="La foto debe ser JPG o PNG."),
+    foto = _FotoFactura(
+        validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message=_FOTO_JPG_PNG),
                     validar_imagen_subida],
         error_messages={"required": "Sube una foto de la factura.", "invalid_image": "La foto no es una imagen válida."},
     )
@@ -230,7 +248,8 @@ class AprobarEnvioSerializer(serializers.Serializer):
     """Recepción puede corregir lo que el cliente escribió mal, mirando la foto."""
 
     nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
-    cuf = serializers.CharField(max_length=128, required=False, allow_blank=True)
+    cuf = serializers.CharField(max_length=128, required=False, allow_blank=True,
+                                error_messages={"max_length": "El CUF es demasiado largo: revísalo."})
     comprobante = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
     monto = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
     fecha_factura = serializers.DateField(required=False, allow_null=True, default=None)

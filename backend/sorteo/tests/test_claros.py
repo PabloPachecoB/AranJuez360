@@ -80,16 +80,16 @@ class EntrarTests(SorteoBase):
     def test_celular_valido_sin_tarjeta(self):
         r = self.post("recuperar/", {"contacto": "78945631"})
         self.assertEqual((r.status_code, r.data["codigo"], r.data["detail"]),
-                         (404, "sin_tarjeta", "Celular inválido."))
+                         (404, "sin_tarjeta", "No encontramos una tarjeta con ese celular. Revisa que esté bien escrito o regístrate."))
 
     def test_correo_valido_sin_tarjeta(self):
         r = self.post("recuperar/", {"contacto": "alguien@gmail.com"})
         self.assertEqual((r.status_code, r.data["codigo"], r.data["detail"]),
-                         (404, "sin_tarjeta", "Correo inválido."))
+                         (404, "sin_tarjeta", "No encontramos una tarjeta con ese correo. Revisa que esté bien escrito o regístrate."))
 
     def test_celular_de_otro_pais_sin_tarjeta(self):
         r = self.post("recuperar/", {"contacto": "+54 9 11 2345 6789"})
-        self.assertEqual((r.status_code, r.data["detail"]), (404, "Celular inválido."))
+        self.assertEqual((r.status_code, r.data["detail"]), (404, "No encontramos una tarjeta con ese celular. Revisa que esté bien escrito o regístrate."))
 
     def test_una_cuenta_que_no_termino_de_crearse_no_cuenta_como_tarjeta(self):
         self.registrar()  # nunca escribió el código

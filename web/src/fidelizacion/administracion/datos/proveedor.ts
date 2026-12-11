@@ -21,6 +21,14 @@ export function cambiarBloqueo(cuentaId: string, bloquear: boolean, motivo: stri
   });
 }
 
+/** Quita la cédula de una tarjeta (tipeo o cédula ajena) para que su dueño real pueda registrarla. */
+export function quitarCedula(cuentaId: string, motivo: string) {
+  return api(`/sorteo/admin/cuentas/${encodeURIComponent(cuentaId)}/quitar-cedula/`, {
+    method: "POST",
+    body: { motivo },
+  });
+}
+
 /** Revoca el código de la tarjeta (el QR viejo deja de servir) y emite uno nuevo. */
 export function revocarCodigo(cuentaId: string, motivo: string) {
   return api<{ codigo: string }>(`/sorteo/admin/cuentas/${encodeURIComponent(cuentaId)}/revocar-codigo/`, {
@@ -190,12 +198,13 @@ export async function descargarHistorialPdf(participante: ParticipanteFidelizaci
  *  Devuelve la huella SHA-256 del archivo descargado para anotarla en el acta (null si el navegador no la calcula). */
 export interface TicketsFuera {
   edad_minima: number;
+  sin_cedula: number;
   sin_fecha_nacimiento: number;
   menores: number;
   cuentas: number;
 }
 
-/** Tickets válidos que la lista oficial dejaría fuera por la edad mínima de la campaña. */
+/** Tickets válidos que la lista oficial dejaría fuera: sin cédula o por la edad mínima de la campaña. */
 export function cargarTicketsFuera(campaniaId: string): Promise<TicketsFuera> {
   return api<TicketsFuera>(`/sorteo/admin/exportar/tickets/fuera/${qs({ campania: campaniaId })}`);
 }

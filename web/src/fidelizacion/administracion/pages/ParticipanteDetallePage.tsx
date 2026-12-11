@@ -224,6 +224,7 @@ export default function ParticipanteDetallePage() {
           <AccionesTarjeta
             cuentaId={datos.participante.id}
             tarjeta={datos.tarjeta}
+            tieneCedula={Boolean(datos.participante.cedula)}
             alCambiar={(texto) => {
               setAviso(texto)
               setVersion((v) => v + 1)
