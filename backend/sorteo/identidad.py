@@ -13,22 +13,37 @@ def normalizar_cedula(valor: str) -> str:
     return valor
 
 
-# Las bases del sorteo: solo participan personas mayores de 18 años (decisión del 10/12/2026).
-EDAD_MINIMA = 18
+# La edad mínima es una regla de cada campaña (`Campania.edad_minima`, 18 por defecto; 0 = sin límite).
 
 
-def cumple_edad_minima(nacimiento, hoy=None):
-    """Día en que la persona cumple EDAD_MINIMA. Nacidos un 29 de febrero: el 1 de marzo de los años no bisiestos."""
-    anio = nacimiento.year + EDAD_MINIMA
+def cumple_edad_minima(nacimiento, edad: int):
+    """Día en que la persona cumple `edad` años. Nacidos un 29 de febrero: el 1 de marzo de los años no bisiestos."""
+    anio = nacimiento.year + edad
     try:
         return nacimiento.replace(year=anio)
     except ValueError:
         return nacimiento.replace(year=anio, month=3, day=1)
 
 
+def nacidos_hasta(edad: int, en):
+    """Última fecha de nacimiento de quien ya tiene `edad` años el día `en` (para filtrar en la base)."""
+    try:
+        return en.replace(year=en.year - edad)
+    except ValueError:  # `en` es 29/02 y ese año no es bisiesto
+        return en.replace(year=en.year - edad, day=28)
+
+
+def mensaje_edad(edad: int) -> str:
+    return f"Este sorteo es solo para mayores de {edad} años."
+
+
 def validar_fecha_nacimiento(valor) -> None:
-    hoy = timezone.localdate()  # hora de Bolivia
-    if valor > hoy:
+    if valor > timezone.localdate():  # hora de Bolivia
         raise ValidationError("La fecha de nacimiento no puede estar en el futuro.")
-    if cumple_edad_minima(valor) > hoy:
-        raise ValidationError(f"Para participar en el sorteo debes ser mayor de {EDAD_MINIMA} años.")
+
+
+def validar_edad(valor, campania, en=None) -> None:
+    """Rechaza (ValidationError) a quien no tiene la edad mínima de esa campaña. Sin campaña o con 0, no hay límite."""
+    edad = getattr(campania, "edad_minima", 0) or 0
+    if edad and valor is not None and cumple_edad_minima(valor, edad) > (en or timezone.localdate()):
+        raise ValidationError(mensaje_edad(edad))

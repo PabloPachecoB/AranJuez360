@@ -147,7 +147,8 @@ export function PrivacidadPage() {
 
         <Seccion titulo="Menores de edad">
           <p>
-            El Sorteo Paseo es solo para mayores de 18 años: la fecha de nacimiento se pide para comprobarlo. Si eres
+            Cada sorteo del Paseo fija en sus bases una edad mínima para participar (por ejemplo, 18 años): la fecha de
+            nacimiento se pide para comprobarlo. Si eres
             menor de 18 años, usa la app con el permiso de tu madre, padre o tutor. Si crees que un menor nos dio datos
             sin ese permiso, escríbenos y los borraremos.
           </p>

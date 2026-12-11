@@ -82,7 +82,11 @@ Para las tarjetas creadas antes (su cupón dice «Sin registrar»):
 - **Admin**: Cuentas → «Completar/Corregir datos del cupón». `POST /sorteo/admin/cuentas/<id>/datos-cupon/`.
 - Cada cambio queda como `DATOS_CORREGIDOS` con quién y qué campo, sin los valores. Una tarjeta dada de baja no se
   completa.
-- **Solo mayores de 18 años** (decisión del 10/12/2026, según las bases): el registro y completar los datos
-  rechazan una fecha de nacimiento de alguien que todavía no cumplió 18 en la fecha de hoy en Bolivia
-  (`sorteo/identidad.py`, `EDAD_MINIMA`; nacidos un 29/02 cumplen el 01/03). La web muestra el mismo aviso.
+- **Edad mínima por campaña** (`Campania.edad_minima`, 18 por defecto, 0 = sin límite; regla fija al lanzar):
+  - registro y completar datos: se rechaza a quien no tiene la edad de la campaña **en curso** (hoy, en Bolivia;
+    nacidos un 29/02 cumplen el 01/03). Sin campaña en curso no se rechaza por edad;
+  - subir y **aprobar** una factura: si no tiene la edad de esa campaña → 409 `edad_minima`; sin fecha de
+    nacimiento → 409 `falta_fecha_nacimiento` (recepción la completa ahí mismo). Ninguno suma ni crea tickets;
+  - lista oficial de tickets: quedan fuera quienes no cumplen la edad **al día del sorteo** o no tienen fecha.
+  - `crear_campania_sorteo --edad-minima N` y el API del panel (`edad_minima`) la configuran en el borrador.
 - Completar los datos no reenvía los PDF ya enviados: el próximo PDF sale con los datos nuevos.

@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import FileExtensionValidator
 from rest_framework import serializers
 
@@ -8,7 +9,7 @@ from paseo_erp.validadores import validar_imagen_subida
 from . import services
 from .models import DesafioContacto
 from .texto import limpiar_nombre
-from .identidad import normalizar_cedula, validar_fecha_nacimiento
+from .identidad import normalizar_cedula, validar_edad, validar_fecha_nacimiento
 
 _DESAFIO_INVALIDO = "El código ya no es válido. Empieza de nuevo."
 
@@ -63,6 +64,10 @@ class RegistroSerializer(serializers.Serializer):
     def validate_cedula(self, valor):
         return normalizar_cedula(valor)
 
+    def validate_fecha_nacimiento(self, valor):
+        _edad_de_la_campania(valor)
+        return valor
+
     def validate_celular(self, valor):
         celular = services.normalizar_celular(valor)
         if celular is None:
@@ -73,6 +78,14 @@ class RegistroSerializer(serializers.Serializer):
         if not value:
             raise serializers.ValidationError("Debes aceptar los términos y condiciones.")
         return value
+
+
+def _edad_de_la_campania(valor):
+    """La edad mínima de la campaña en curso (sin campaña en curso no hay límite: se controla al aprobar)."""
+    try:
+        validar_edad(valor, services.campania_activa())
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(exc.messages) from exc
 
 
 class DatosCuponSerializer(serializers.Serializer):
@@ -86,6 +99,11 @@ class DatosCuponSerializer(serializers.Serializer):
 
     def validate_cedula(self, valor):
         return normalizar_cedula(valor)
+
+
+    def validate_fecha_nacimiento(self, valor):
+        _edad_de_la_campania(valor)
+        return valor
 
 
 class DatosCuponRecepcionSerializer(DatosCuponSerializer):
@@ -136,6 +154,11 @@ class CampaniaSerializer(serializers.Serializer):
         error_messages={"invalid": "Usa de 1 a 3 letras, por ejemplo N."},
     )
     ganadores_distintos = serializers.BooleanField(required=False)
+    edad_minima = serializers.IntegerField(
+        required=False, min_value=0, max_value=99,
+        error_messages={"min_value": "No puede ser negativa.", "max_value": "Es demasiado alta.",
+                        "invalid": "Escribe una edad, por ejemplo 18 (0 = sin límite)."},
+    )
 
     def validate_prefijo_ticket(self, valor):
         return valor.upper()

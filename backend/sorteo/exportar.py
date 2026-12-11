@@ -25,6 +25,7 @@ from .canales import enmascarar
 from .models import Campania, CompraSorteo, CuentaFidelizacion, DesafioContacto, EventoCampania, TicketSorteo
 from .errores import SorteoError
 from . import ranking
+from .identidad import nacidos_hasta
 from .ranking import _base, elegir_campania
 
 _PELIGROSOS = ("=", "+", "-", "@", "\t", "\r")
@@ -134,9 +135,13 @@ def tickets_csv(actor, campania_id):
         raise SorteoError(
             "campania_abierta",
             "La lista oficial de tickets se exporta con la campaña cerrada, para que no cambie después.", 409)
-    tickets = (TicketSorteo.objects
-               .filter(campania=campania, estado=TicketSorteo.Estado.VALIDO,
-                       cuenta__estado=CuentaFidelizacion.Estado.ACTIVA)
+    tickets = TicketSorteo.objects.filter(campania=campania, estado=TicketSorteo.Estado.VALIDO,
+                                          cuenta__estado=CuentaFidelizacion.Estado.ACTIVA)
+    if campania.edad_minima:
+        # Edad cumplida al día del sorteo (o hoy si no tiene fecha); sin fecha de nacimiento no se puede comprobar.
+        referencia = campania.fecha_sorteo or timezone.localdate()
+        tickets = tickets.filter(cuenta__fecha_nacimiento__lte=nacidos_hasta(campania.edad_minima, referencia))
+    tickets = (tickets
                .select_related("cuenta")
                .order_by("numero"))
     prefijo = campania.prefijo_ticket

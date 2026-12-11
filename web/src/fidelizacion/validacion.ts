@@ -57,21 +57,19 @@ export function fechaLocalHoy(): string {
   return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
 }
 
-/** Solo participan mayores de 18 años (las mismas reglas que el servidor, que es quien decide). */
-export const EDAD_MINIMA = 18;
-
-/** Fecha (AAAA-MM-DD) desde la que alguien nacido en `valor` ya cumplió la edad mínima. 29/02 → 01/03. */
-function cumpleEdadMinima(valor: string): string {
+/** Fecha (AAAA-MM-DD) desde la que alguien nacido en `valor` ya tiene `edad` años. 29/02 → 01/03. */
+function cumpleEdad(valor: string, edad: number): string {
   const [a, m, d] = valor.split("-").map(Number);
-  const anio = a + EDAD_MINIMA;
+  const anio = a + edad;
   const bisiesto = (anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0;
   const [mes, dia] = m === 2 && d === 29 && !bisiesto ? [3, 1] : [m, d];
   return `${anio}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
 }
 
-export function errorFechaNacimiento(valor: string): string | null {
+/** `edadMinima`: la de la campaña en curso (0 o sin campaña: sin límite). El servidor es quien decide. */
+export function errorFechaNacimiento(valor: string, edadMinima = 0): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) return "Escribe tu fecha de nacimiento.";
   const hoy = fechaLocalHoy();
   if (valor > hoy) return "La fecha de nacimiento no puede estar en el futuro.";
-  return cumpleEdadMinima(valor) > hoy ? `Para participar en el sorteo debes ser mayor de ${EDAD_MINIMA} años.` : null;
+  return edadMinima > 0 && cumpleEdad(valor, edadMinima) > hoy ? `Este sorteo es solo para mayores de ${edadMinima} años.` : null;
 }

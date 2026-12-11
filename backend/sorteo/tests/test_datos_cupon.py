@@ -5,7 +5,7 @@ corregir. Todo queda auditado sin los valores, y nadie ajeno a esos roles puede 
 """
 from datetime import date
 
-from sorteo.models import CodigoTarjeta, CuentaFidelizacion, EventoAuditoria
+from sorteo.models import Campania, CodigoTarjeta, CuentaFidelizacion, EventoAuditoria
 from usuarios.models import Usuario
 
 from .base import SorteoBase
@@ -151,7 +151,7 @@ class MayoriaDeEdadTests(SorteoBase):
     def test_registro_rechaza_menores_de_18(self):
         resp = self.registrar(fecha_nacimiento=self.hace_anios(18, dias=1))  # cumple 18 mañana
         self.assertEqual(resp.status_code, 400)
-        self.assertIn("mayor de 18", str(resp.data["fecha_nacimiento"]))
+        self.assertIn("mayores de 18", str(resp.data["fecha_nacimiento"]))
         self.assertFalse(CuentaFidelizacion.objects.exists())
 
     def test_registro_acepta_a_quien_cumple_18_hoy(self):
@@ -169,6 +169,76 @@ class MayoriaDeEdadTests(SorteoBase):
 class CumpleEdadMinimaTests(SorteoBase):
     def test_29_de_febrero(self):
         from sorteo.identidad import cumple_edad_minima
-        self.assertEqual(cumple_edad_minima(date(2008, 2, 29)), date(2026, 3, 1))
-        self.assertEqual(cumple_edad_minima(date(2006, 2, 28)), date(2024, 2, 28))
-        self.assertEqual(cumple_edad_minima(date(2004, 2, 29)), date(2022, 3, 1))
+        self.assertEqual(cumple_edad_minima(date(2008, 2, 29), 18), date(2026, 3, 1))
+        self.assertEqual(cumple_edad_minima(date(2006, 2, 28), 18), date(2024, 2, 28))
+        self.assertEqual(cumple_edad_minima(date(2004, 2, 29), 18), date(2022, 3, 1))
+
+
+class EdadPorCampaniaTests(SorteoBase):
+    """La edad mínima es de cada campaña: se aplica al registrarse, al subir una factura y al aprobarla."""
+
+    def setUp(self):
+        super().setUp()
+        from django.utils import timezone
+        from datetime import timedelta
+        hoy = timezone.localdate()
+        Campania.objects.filter(pk=self.campania.pk).update(
+            inicio=hoy - timedelta(days=3), cierre=hoy + timedelta(days=20), fecha_sorteo=hoy + timedelta(days=21))
+        self.campania.refresh_from_db()
+        self.validador = Usuario.objects.create_user("rec@paseo.bo", password="x", rol=Usuario.Rol.VALIDADOR)
+
+    def menor(self):
+        from django.utils import timezone
+        return date(timezone.localdate().year - 15, 1, 1).isoformat()
+
+    def aprobar(self, codigo):
+        import uuid
+        from django.utils import timezone
+        self.client.force_authenticate(self.validador)
+        return self.post("recepcion/compras/", {"codigo": codigo, "comprobante": "77", "monto": "300",
+                                                "nit_emisor": "1020304025", "clave": str(uuid.uuid4()),
+                                                "fecha_factura": timezone.localdate().isoformat()})
+
+    def test_campania_sin_limite_acepta_menores(self):
+        Campania.objects.filter(pk=self.campania.pk).update(edad_minima=0)
+        self.assertEqual(self.registrar(fecha_nacimiento=self.menor()).status_code, 201)
+
+    def test_otra_edad_minima(self):
+        Campania.objects.filter(pk=self.campania.pk).update(edad_minima=21)
+        from django.utils import timezone
+        veinte = date(timezone.localdate().year - 20, 1, 1).isoformat()
+        resp = self.registrar(fecha_nacimiento=veinte)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("mayores de 21", str(resp.data["fecha_nacimiento"]))
+
+    def test_sin_campania_en_curso_se_registra_pero_no_suma_si_luego_exige_edad(self):
+        Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.PAUSADA)
+        sesion = self.activar(fecha_nacimiento=self.menor()).data
+        Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.ACTIVA)
+        resp = self.aprobar(sesion["tarjeta"]["codigo"])
+        self.assertEqual(resp.status_code, 409)
+        self.assertEqual(resp.data["codigo"], "edad_minima")
+        from sorteo.models import CompraSorteo, TicketSorteo
+        self.assertFalse(CompraSorteo.objects.exists())
+        self.assertFalse(TicketSorteo.objects.exists())
+
+    def test_sin_fecha_de_nacimiento_no_se_aprueba(self):
+        codigo = self.activar().data["tarjeta"]["codigo"]
+        CuentaFidelizacion.objects.update(fecha_nacimiento=None)
+        resp = self.aprobar(codigo)
+        self.assertEqual(resp.status_code, 409)
+        self.assertEqual(resp.data["codigo"], "falta_fecha_nacimiento")
+
+    def test_mayor_de_edad_se_aprueba(self):
+        codigo = self.activar().data["tarjeta"]["codigo"]
+        self.assertEqual(self.aprobar(codigo).status_code, 201)
+
+    def test_la_edad_no_se_cambia_con_la_campania_lanzada(self):
+        admin = Usuario.objects.create_user("jefe@paseo.bo", password="x", rol=Usuario.Rol.ADMIN)
+        self.client.force_authenticate(admin)
+        resp = self.client.patch(f"{self.URL}admin/campanias/{self.campania.pk}/",
+                                 {"nombre": self.campania.nombre, "bs_por_punto": "200", "edad_minima": 0},
+                                 format="json")
+        self.assertEqual(resp.status_code, 409)
+        self.campania.refresh_from_db()
+        self.assertEqual(self.campania.edad_minima, 18)

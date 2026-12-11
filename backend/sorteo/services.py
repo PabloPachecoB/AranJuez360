@@ -531,6 +531,7 @@ def datos_campania(campania: Campania | None) -> dict:
             "nombre": campania.nombre,
             "bs_por_punto": str(campania.bs_por_punto.quantize(_CENT)),
             "monto_minimo_compra": str(campania.monto_minimo_compra.quantize(_CENT)),
+            "edad_minima": campania.edad_minima,
             "fecha_sorteo": campania.fecha_sorteo.isoformat() if campania.fecha_sorteo else None,
         }
     ultima = Campania.objects.exclude(estado=Campania.Estado.BORRADOR).order_by("-creada_en").first()
@@ -540,6 +541,7 @@ def datos_campania(campania: Campania | None) -> dict:
         "nombre": ultima.nombre if ultima else None,
         "bs_por_punto": None,
         "monto_minimo_compra": None,
+        "edad_minima": None,
         "fecha_sorteo": ultima.fecha_sorteo.isoformat() if ultima and ultima.fecha_sorteo else None,
     }
 

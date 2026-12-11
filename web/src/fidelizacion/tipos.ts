@@ -12,6 +12,8 @@ export interface CampaniaPublica {
   bs_por_punto: string | null;
   /** Monto mínimo por factura para participar (0: sin mínimo). */
   monto_minimo_compra?: string | null;
+  /** Edad mínima de la campaña en curso (0: sin límite). */
+  edad_minima?: number | null;
   fecha_sorteo: string | null;
   canales: Canal[];
   /** Enlace público a los términos; null mientras el Paseo no lo publique. */

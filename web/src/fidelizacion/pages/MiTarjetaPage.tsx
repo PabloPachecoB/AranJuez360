@@ -131,7 +131,7 @@ export function MiTarjetaPage() {
     <Marco titulo={tarjeta.primer_nombre ? `Hola, ${tarjeta.primer_nombre}` : "Mi tarjeta"} subtitulo={campania.nombre ?? "Sorteo Paseo"}>
       <div className="flex flex-col gap-5">
         {tarjeta.faltan_datos_cupon && tarjeta.faltan_datos_cupon.length > 0 && (
-          <CompletarDatosCupon faltan={tarjeta.faltan_datos_cupon} alCompletar={recargar} />
+          <CompletarDatosCupon faltan={tarjeta.faltan_datos_cupon} edadMinima={tarjeta.campania.edad_minima ?? 0} alCompletar={recargar} />
         )}
         {progreso && campania.bs_por_punto ? (
           <section aria-label="Tu progreso" className="rounded-2xl bg-primary p-5 text-on-primary">

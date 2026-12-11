@@ -6,7 +6,11 @@ import { Alerta, botonClase, inputClase, labelClase } from "./Marco";
 
 // Tarjetas creadas antes de pedir la cédula y la fecha de nacimiento: su cupón dice «Sin registrar».
 // El titular las completa una sola vez; si ya estaban y hay que corregirlas, lo hace recepción.
-export function CompletarDatosCupon({ faltan, alCompletar }: { faltan: DatoCupon[]; alCompletar: () => void }) {
+export function CompletarDatosCupon({ faltan, edadMinima = 0, alCompletar }: {
+  faltan: DatoCupon[];
+  edadMinima?: number;
+  alCompletar: () => void;
+}) {
   const [cedula, setCedula] = useState("");
   const [fecha, setFecha] = useState("");
   const [errores, setErrores] = useState<{ cedula?: string | null; fecha?: string | null }>({});
@@ -16,7 +20,7 @@ export function CompletarDatosCupon({ faltan, alCompletar }: { faltan: DatoCupon
   async function guardar(e: FormEvent) {
     e.preventDefault();
     if (enviando) return;
-    const nuevos = { cedula: errorCedula(cedula), fecha: errorFechaNacimiento(fecha) };
+    const nuevos = { cedula: errorCedula(cedula), fecha: errorFechaNacimiento(fecha, edadMinima) };
     setErrores(nuevos);
     if (nuevos.cedula || nuevos.fecha) return;
     setEnviando(true);

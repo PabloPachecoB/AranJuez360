@@ -2,6 +2,7 @@
 válidos de cuentas activas, en orden de número, con cédula y celular, huella SHA-256 auditada y solo admin."""
 
 import hashlib
+from datetime import date
 
 from sorteo.models import Campania, CuentaFidelizacion, EventoCampania, TicketSorteo
 from usuarios.models import Usuario
@@ -19,11 +20,12 @@ class ExportarTicketsTests(SorteoBase):
         self.client.force_authenticate(self.admin)
         self.n = 0
 
-    def cuenta(self, nombre, estado=CuentaFidelizacion.Estado.ACTIVA, cedula="1234567 LP"):
+    def cuenta(self, nombre, estado=CuentaFidelizacion.Estado.ACTIVA, cedula="1234567 LP",
+               nacimiento=date(1990, 1, 1)):
         self.n += 1
         return CuentaFidelizacion.objects.create(
             nombres=nombre, apellidos="Prueba", correo=f"{nombre.lower()}@ejemplo.com",
-            celular=f"7000000{self.n}", cedula=cedula, estado=estado)
+            celular=f"7000000{self.n}", cedula=cedula, estado=estado, fecha_nacimiento=nacimiento)
 
     def ticket(self, cuenta, numero, estado=TicketSorteo.Estado.VALIDO):
         return TicketSorteo.objects.create(campania=self.campania, cuenta=cuenta, numero=numero, estado=estado)
@@ -119,3 +121,27 @@ class ExportarTicketsTests(SorteoBase):
         for rol in (Usuario.Rol.CAJERO, Usuario.Rol.NEGOCIO, Usuario.Rol.CLIENTE, Usuario.Rol.VALIDADOR, Usuario.Rol.OFICINA):
             self.client.force_authenticate(Usuario.objects.create_user(f"{rol}@y.bo", password="x", rol=rol))
             self.assertEqual(self.get(RUTA).status_code, 403, rol)
+
+
+class EdadEnLaListaTests(ExportarTicketsTests):
+    """La lista oficial deja fuera a quien no tiene la edad mínima de la campaña al día del sorteo."""
+
+    def test_fuera_quien_no_cumple_la_edad_al_dia_del_sorteo_o_sin_fecha(self):
+        Campania.objects.filter(pk=self.campania.pk).update(fecha_sorteo=date(2027, 1, 6), edad_minima=18)
+        self.ticket(self.cuenta("Ana", nacimiento=date(2009, 1, 6)), 1)      # cumple 18 justo el día del sorteo
+        self.ticket(self.cuenta("Beto", nacimiento=date(2009, 1, 7)), 2)     # le falta un día
+        self.ticket(self.cuenta("Ceci", nacimiento=None), 3)                 # sin fecha: no se puede comprobar
+        self.cerrar()
+        texto = self.descargar()[1].decode("utf-8")
+        self.assertIn("N-000001", texto)
+        self.assertNotIn("N-000002", texto)
+        self.assertNotIn("N-000003", texto)
+
+    def test_sin_limite_entran_todos(self):
+        Campania.objects.filter(pk=self.campania.pk).update(edad_minima=0)
+        self.ticket(self.cuenta("Beto", nacimiento=date(2015, 1, 1)), 1)
+        self.ticket(self.cuenta("Ceci", nacimiento=None), 2)
+        self.cerrar()
+        texto = self.descargar()[1].decode("utf-8")
+        self.assertIn("N-000001", texto)
+        self.assertIn("N-000002", texto)
