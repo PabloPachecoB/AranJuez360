@@ -19,6 +19,7 @@ class SorteoBase(TestCase):
     DATOS = {
         "nombres": "María José", "apellidos": "Gómez Pérez", "correo": "maria@ejemplo.com",
         "celular": "71234567", "canal": "CORREO", "acepta_terminos": True,
+        "cedula": "1234567 LP", "fecha_nacimiento": "1990-05-17",
     }
 
     def setUp(self):

@@ -1,6 +1,8 @@
 export interface ClienteResuelto {
   codigo: string;
   nombreReducido: string;
+  /** Solo recepción y admin: datos del cupón que le faltan a la tarjeta (sin sus valores). */
+  faltanDatosCupon?: ("cedula" | "fecha_nacimiento")[];
 }
 
 /**

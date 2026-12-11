@@ -1,0 +1,135 @@
+"""Completar la cédula y la fecha de nacimiento del cupón en tarjetas creadas antes de pedirlas.
+
+El titular solo completa lo que falta; recepción (por el código de la tarjeta) y el admin pueden cargar o
+corregir. Todo queda auditado sin los valores, y nadie ajeno a esos roles puede hacerlo.
+"""
+from datetime import date
+
+from sorteo.models import CodigoTarjeta, CuentaFidelizacion, EventoAuditoria
+from usuarios.models import Usuario
+
+from .base import SorteoBase
+
+DATOS = {"cedula": "7654321-1b", "fecha_nacimiento": "1988-02-29"}
+
+
+class DatosCuponTests(SorteoBase):
+    def setUp(self):
+        super().setUp()
+        self.sesion = self.activar().data["sesion"]
+        self.cuenta = CuentaFidelizacion.objects.get()
+        # Tarjeta creada antes de pedir los datos del cupón.
+        CuentaFidelizacion.objects.filter(pk=self.cuenta.pk).update(cedula="", fecha_nacimiento=None)
+        self.codigo = CodigoTarjeta.objects.get(cuenta=self.cuenta, activo=True).codigo
+
+    def recargar(self):
+        self.cuenta.refresh_from_db()
+        return self.cuenta
+
+    def como(self, rol):
+        usuario = Usuario.objects.create_user(f"{rol.lower()}@paseo.bo", password="x", rol=rol)
+        self.client.force_authenticate(usuario)
+        return usuario
+
+    # --- titular ---
+    def test_mi_tarjeta_avisa_que_faltan_sin_revelar_valores(self):
+        datos = self.get("mi-tarjeta/", **self.auth(self.sesion)).data
+        self.assertEqual(datos["faltan_datos_cupon"], ["cedula", "fecha_nacimiento"])
+        self.assertNotIn("cedula", datos)
+
+    def test_el_titular_completa_lo_que_falta_y_queda_auditado(self):
+        resp = self.post("mi-tarjeta/datos-cupon/", DATOS, **self.auth(self.sesion))
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.data["faltan_datos_cupon"], [])
+        cuenta = self.recargar()
+        self.assertEqual((cuenta.cedula, cuenta.fecha_nacimiento), ("7654321-1B", date(1988, 2, 29)))
+        evento = EventoAuditoria.objects.filter(cuenta=cuenta, tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS).get()
+        self.assertIn("titular", evento.detalle)
+        self.assertNotIn("7654321", evento.detalle)
+        self.assertEqual(self.get("mi-tarjeta/", **self.auth(self.sesion)).data["faltan_datos_cupon"], [])
+
+    def test_el_titular_no_cambia_datos_ya_registrados(self):
+        CuentaFidelizacion.objects.filter(pk=self.cuenta.pk).update(cedula="1111111")
+        resp = self.post("mi-tarjeta/datos-cupon/", DATOS, **self.auth(self.sesion))
+        self.assertEqual(resp.status_code, 409)
+        self.assertEqual(resp.data["codigo"], "datos_cupon_registrados")
+        cuenta = self.recargar()
+        self.assertEqual((cuenta.cedula, cuenta.fecha_nacimiento), ("1111111", None))
+
+    def test_el_titular_puede_repetir_la_cedula_que_ya_tiene_y_completar_la_fecha(self):
+        CuentaFidelizacion.objects.filter(pk=self.cuenta.pk).update(cedula="7654321-1B")
+        resp = self.post("mi-tarjeta/datos-cupon/", DATOS, **self.auth(self.sesion))
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.recargar().fecha_nacimiento, date(1988, 2, 29))
+        self.assertIn("Completó: fecha de nacimiento",
+                      EventoAuditoria.objects.get(tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS).detalle)
+
+    def test_datos_invalidos(self):
+        for malo in ({"cedula": "#", "fecha_nacimiento": "1990-01-01"},
+                     {"cedula": "1234567", "fecha_nacimiento": "2999-01-01"},
+                     {"cedula": "1234567"}):
+            resp = self.post("mi-tarjeta/datos-cupon/", malo, **self.auth(self.sesion))
+            self.assertEqual(resp.status_code, 400, malo)
+        self.assertEqual(self.recargar().cedula, "")
+
+    def test_sin_sesion_de_tarjeta_no_se_puede(self):
+        self.assertEqual(self.post("mi-tarjeta/datos-cupon/", DATOS).status_code, 401)
+        self.como(Usuario.Rol.ADMIN)  # un usuario del panel no es titular
+        self.assertIn(self.post("mi-tarjeta/datos-cupon/", DATOS).status_code, (401, 403))
+
+    # --- recepción ---
+    def test_recepcion_ve_que_faltan_al_escanear(self):
+        self.como(Usuario.Rol.VALIDADOR)
+        self.assertEqual(self.get(f"resolver/{self.codigo}/").data["faltan_datos_cupon"],
+                         ["cedula", "fecha_nacimiento"])
+
+    def test_la_caja_de_un_local_no_ve_ese_dato(self):
+        from empresas.models import Empresa
+        local = Empresa.objects.create(nombre="Café X", email_contacto="cafe@x.bo")
+        self.client.force_authenticate(Usuario.objects.create_user(
+            "caja@x.bo", password="x", rol=Usuario.Rol.CAJERO, empresa=local))
+        self.assertNotIn("faltan_datos_cupon", self.get(f"resolver/{self.codigo}/").data)
+
+    def test_recepcion_carga_y_corrige_por_el_codigo(self):
+        validador = self.como(Usuario.Rol.VALIDADOR)
+        resp = self.post("recepcion/datos-cupon/", {**DATOS, "codigo": self.codigo.lower()})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        resp = self.post("recepcion/datos-cupon/", {"cedula": "999999", "fecha_nacimiento": "1988-02-29",
+                                                    "codigo": self.codigo})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.recargar().cedula, "999999")
+        eventos = EventoAuditoria.objects.filter(tipo=EventoAuditoria.Tipo.DATOS_CORREGIDOS, actor=validador)
+        self.assertEqual(eventos.count(), 2)
+        self.assertIn("Corrigió: cédula (recepción)", eventos.first().detalle)
+
+    def test_recepcion_con_codigo_invalido_o_revocado(self):
+        self.como(Usuario.Rol.VALIDADOR)
+        self.assertEqual(self.post("recepcion/datos-cupon/", {**DATOS, "codigo": "PA-ZZZZZZ"}).status_code, 404)
+        CodigoTarjeta.objects.filter(codigo=self.codigo).update(activo=False)
+        self.assertEqual(self.post("recepcion/datos-cupon/", {**DATOS, "codigo": self.codigo}).status_code, 404)
+        self.assertEqual(self.recargar().cedula, "")
+
+    def test_solo_recepcion_usa_su_ruta(self):
+        for rol in (Usuario.Rol.CAJERO, Usuario.Rol.NEGOCIO, Usuario.Rol.CLIENTE, Usuario.Rol.ADMIN):
+            self.como(rol)
+            self.assertEqual(self.post("recepcion/datos-cupon/", {**DATOS, "codigo": self.codigo}).status_code,
+                             403, rol)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.post("recepcion/datos-cupon/", {**DATOS, "codigo": self.codigo}).status_code, 401)
+        self.assertEqual(self.recargar().cedula, "")
+
+    # --- admin ---
+    def test_admin_carga_por_id_y_otros_roles_no(self):
+        for rol in (Usuario.Rol.VALIDADOR, Usuario.Rol.CAJERO, Usuario.Rol.CLIENTE):
+            self.como(rol)
+            self.assertEqual(self.post(f"admin/cuentas/{self.cuenta.pk}/datos-cupon/", DATOS).status_code, 403, rol)
+        admin = self.como(Usuario.Rol.ADMIN)
+        self.assertEqual(self.post(f"admin/cuentas/{self.cuenta.pk}/datos-cupon/", DATOS).status_code, 200)
+        self.assertEqual(self.recargar().cedula, "7654321-1B")
+        self.assertTrue(EventoAuditoria.objects.filter(actor=admin, detalle__contains="administración").exists())
+        self.assertEqual(self.post("admin/cuentas/999999/datos-cupon/", DATOS).status_code, 404)
+
+    def test_una_tarjeta_dada_de_baja_no_se_completa(self):
+        CuentaFidelizacion.objects.filter(pk=self.cuenta.pk).update(estado=CuentaFidelizacion.Estado.BAJA)
+        self.como(Usuario.Rol.ADMIN)
+        self.assertEqual(self.post(f"admin/cuentas/{self.cuenta.pk}/datos-cupon/", DATOS).status_code, 404)

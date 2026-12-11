@@ -572,7 +572,50 @@ def datos_tarjeta(cuenta: CuentaFidelizacion) -> dict:
         # Tickets numerados de la campaña en curso (cada «Bs por punto» = 1 ticket), para el sorteo final.
         "tickets": _tickets_de(cuenta, campania),
         "pases": estado_pases(cuenta),
+        # Tarjetas creadas antes de pedir estos datos: la página le pide al titular completarlos para el cupón.
+        "faltan_datos_cupon": faltan_datos_cupon(cuenta),
     }
+
+
+def faltan_datos_cupon(cuenta: CuentaFidelizacion) -> list[str]:
+    """Qué datos del cupón faltan (sin revelar los que hay): «cedula» y/o «fecha_nacimiento»."""
+    faltan = []
+    if not cuenta.cedula:
+        faltan.append("cedula")
+    if cuenta.fecha_nacimiento is None:
+        faltan.append("fecha_nacimiento")
+    return faltan
+
+
+_ETIQUETAS_CUPON = {"cedula": "cédula", "fecha_nacimiento": "fecha de nacimiento"}
+
+
+def completar_datos_cupon(cuenta_pk: int, *, cedula: str, fecha_nacimiento, actor=None, quien: str,
+                          puede_corregir: bool) -> CuentaFidelizacion:
+    """Guarda la cédula y la fecha de nacimiento del cupón y lo deja auditado (sin los valores).
+
+    El titular solo completa lo que falta: un dato ya registrado lo corrige recepción o el admin
+    (`puede_corregir`), para que nadie cambie la identidad de una tarjeta con solo abrir la sesión.
+    """
+    with transaction.atomic():
+        cuenta = CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta_pk).first()
+        if cuenta is None or cuenta.estado == CuentaFidelizacion.Estado.BAJA:
+            raise SorteoError("cuenta_no_existe", "La tarjeta no existe o fue dada de baja.", 404)
+        nuevos = {"cedula": cedula, "fecha_nacimiento": fecha_nacimiento}
+        cambiados = [k for k, v in nuevos.items() if getattr(cuenta, k) != v]
+        if not puede_corregir and any(getattr(cuenta, k) not in ("", None) for k in cambiados):
+            raise SorteoError(
+                "datos_cupon_registrados",
+                "Tus datos del cupón ya están registrados. Para corregirlos, acércate a recepción con tu cédula.",
+                409)
+        if cambiados:
+            for k in cambiados:
+                setattr(cuenta, k, nuevos[k])
+            cuenta.save(update_fields=cambiados)
+            verbo = "Corrigió" if puede_corregir else "Completó"
+            _auditar(cuenta, EventoAuditoria.Tipo.DATOS_CORREGIDOS, actor,
+                     f"{verbo}: {', '.join(_ETIQUETAS_CUPON[k] for k in cambiados)} ({quien})")
+        return cuenta
 
 
 def _tickets_de(cuenta: CuentaFidelizacion, campania: Campania | None) -> list[str]:

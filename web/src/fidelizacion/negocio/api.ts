@@ -15,6 +15,7 @@ interface RespuestaResolver {
   referencia: string;
   nombre: string;
   campania_activa: boolean;
+  faltan_datos_cupon?: ("cedula" | "fecha_nacimiento")[];
 }
 
 interface CompraApi {
@@ -73,7 +74,19 @@ export async function resolverCodigo(valor: string): Promise<ClienteResuelto> {
   if (!FORMA_CODIGO.test(codigo)) throw new Error(MENSAJE_TARJETA_INVALIDA);
   try {
     const datos = await api<RespuestaResolver>(`/sorteo/resolver/${codigo}/`);
-    return { codigo, nombreReducido: datos.nombre };
+    return { codigo, nombreReducido: datos.nombre, faltanDatosCupon: datos.faltan_datos_cupon };
+  } catch (err) {
+    throw errorDeCaja(err);
+  }
+}
+
+/** POST /api/v1/sorteo/recepcion/datos-cupon/ — recepción carga o corrige cédula y fecha de nacimiento. */
+export async function guardarDatosCupon(codigo: string, cedula: string, fechaNacimiento: string): Promise<void> {
+  try {
+    await api("/sorteo/recepcion/datos-cupon/", {
+      method: "POST",
+      body: { codigo, cedula, fecha_nacimiento: fechaNacimiento },
+    });
   } catch (err) {
     throw errorDeCaja(err);
   }
