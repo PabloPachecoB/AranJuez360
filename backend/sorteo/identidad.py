@@ -13,6 +13,22 @@ def normalizar_cedula(valor: str) -> str:
     return valor
 
 
+# Las bases del sorteo: solo participan personas mayores de 18 años (decisión del 10/12/2026).
+EDAD_MINIMA = 18
+
+
+def cumple_edad_minima(nacimiento, hoy=None):
+    """Día en que la persona cumple EDAD_MINIMA. Nacidos un 29 de febrero: el 1 de marzo de los años no bisiestos."""
+    anio = nacimiento.year + EDAD_MINIMA
+    try:
+        return nacimiento.replace(year=anio)
+    except ValueError:
+        return nacimiento.replace(year=anio, month=3, day=1)
+
+
 def validar_fecha_nacimiento(valor) -> None:
-    if valor > timezone.localdate():
+    hoy = timezone.localdate()  # hora de Bolivia
+    if valor > hoy:
         raise ValidationError("La fecha de nacimiento no puede estar en el futuro.")
+    if cumple_edad_minima(valor) > hoy:
+        raise ValidationError(f"Para participar en el sorteo debes ser mayor de {EDAD_MINIMA} años.")

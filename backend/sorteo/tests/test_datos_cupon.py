@@ -133,3 +133,42 @@ class DatosCuponTests(SorteoBase):
         CuentaFidelizacion.objects.filter(pk=self.cuenta.pk).update(estado=CuentaFidelizacion.Estado.BAJA)
         self.como(Usuario.Rol.ADMIN)
         self.assertEqual(self.post(f"admin/cuentas/{self.cuenta.pk}/datos-cupon/", DATOS).status_code, 404)
+
+
+class MayoriaDeEdadTests(SorteoBase):
+    """Solo participan mayores de 18 años: lo controla el registro y también completar los datos del cupón."""
+
+    def hace_anios(self, anios, dias=0):
+        from datetime import timedelta
+        from django.utils import timezone
+        hoy = timezone.localdate()
+        try:
+            fecha = hoy.replace(year=hoy.year - anios)
+        except ValueError:  # hoy es 29/02
+            fecha = hoy.replace(year=hoy.year - anios, day=28)
+        return (fecha + timedelta(days=dias)).isoformat()
+
+    def test_registro_rechaza_menores_de_18(self):
+        resp = self.registrar(fecha_nacimiento=self.hace_anios(18, dias=1))  # cumple 18 mañana
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("mayor de 18", str(resp.data["fecha_nacimiento"]))
+        self.assertFalse(CuentaFidelizacion.objects.exists())
+
+    def test_registro_acepta_a_quien_cumple_18_hoy(self):
+        self.assertEqual(self.registrar(fecha_nacimiento=self.hace_anios(18)).status_code, 201)
+
+    def test_completar_datos_tambien_exige_18(self):
+        sesion = self.activar().data["sesion"]
+        CuentaFidelizacion.objects.update(cedula="", fecha_nacimiento=None)
+        resp = self.post("mi-tarjeta/datos-cupon/", {"cedula": "1234567", "fecha_nacimiento": self.hace_anios(10)},
+                         **self.auth(sesion))
+        self.assertEqual(resp.status_code, 400)
+        self.assertIsNone(CuentaFidelizacion.objects.get().fecha_nacimiento)
+
+
+class CumpleEdadMinimaTests(SorteoBase):
+    def test_29_de_febrero(self):
+        from sorteo.identidad import cumple_edad_minima
+        self.assertEqual(cumple_edad_minima(date(2008, 2, 29)), date(2026, 3, 1))
+        self.assertEqual(cumple_edad_minima(date(2006, 2, 28)), date(2024, 2, 28))
+        self.assertEqual(cumple_edad_minima(date(2004, 2, 29)), date(2022, 3, 1))
