@@ -321,12 +321,14 @@ function FormAccion({ accion, campania, onListo, onCerrar }: {
   const [motivo, setMotivo] = useState('')
   const [cierre, setCierre] = useState(campania.cierre ?? '')
   const [sorteo, setSorteo] = useState(campania.fecha_sorteo ?? '')
+  const mismasFechas = accion === 'extender' && cierre === (campania.cierre ?? '') && sorteo === (campania.fecha_sorteo ?? '')
   const [entiendo, setEntiendo] = useState(accion !== 'cerrar')
   const [errores, setErrores] = useState<Record<string, unknown>>({})
   const [enviando, setEnviando] = useState(false)
 
   async function confirmar(e: FormEvent) {
     e.preventDefault()
+    if (enviando || mismasFechas) return
     setEnviando(true)
     setErrores({})
     try {
@@ -340,7 +342,8 @@ function FormAccion({ accion, campania, onListo, onCerrar }: {
       const hechos = { lanzar: 'lanzado', pausar: 'en pausa', reanudar: 'reanudado', extender: 'extendido', cerrar: 'cerrado' }
       onListo(panel, `Sorteo ${hechos[accion]}. Las tarjetas Wallet se actualizan solas en los próximos minutos.`)
     } catch (err) {
-      setErrores(err instanceof ApiError ? { ...err.fields, general: err.message } : { general: 'No se pudo completar.' })
+      const hayErrorVisible = err instanceof ApiError && ['cierre', 'fecha_sorteo', 'motivo'].some(k => errorDe(err.fields, k))
+      setErrores(err instanceof ApiError ? { ...err.fields, general: hayErrorVisible ? undefined : err.message } : { general: 'No se pudo completar.' })
     } finally {
       setEnviando(false)
     }
@@ -384,7 +387,7 @@ function FormAccion({ accion, campania, onListo, onCerrar }: {
       {typeof errores.general === 'string' && <p role="alert" className="font-body-sm text-body-sm text-error">{errores.general}</p>}
       <div className="flex justify-end gap-space-sm">
         <button type="button" className={boton} onClick={onCerrar}>Cancelar</button>
-        <button type="submit" className={accion === 'cerrar' || accion === 'eliminar' ? peligro : principal} disabled={enviando || !entiendo}>
+        <button type="submit" className={accion === 'cerrar' || accion === 'eliminar' ? peligro : principal} disabled={enviando || !entiendo || mismasFechas}>
           {t.boton}
         </button>
       </div>
