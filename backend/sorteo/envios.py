@@ -59,6 +59,7 @@ def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, mon
     if campania.monto_minimo_compra and monto < campania.monto_minimo_compra:
         raise SorteoError("monto_menor_al_minimo",
                           f"Cada factura debe ser de al menos Bs {campania.monto_minimo_compra:.2f} para participar.", 400)
+    compras.exigir_edad(cuenta.fecha_nacimiento, campania, para_cliente=True)
     if _ya_aprobada(nit, comprobante):
         raise _ya_existe(nit, comprobante)
     try:

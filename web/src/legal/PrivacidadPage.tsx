@@ -95,6 +95,7 @@ export function PrivacidadPage() {
             items={[
               <span key="negocios"><strong>Negocios del Paseo:</strong> al escanear tu tarjeta o validar una compra ven solo tu nombre reducido (por ejemplo, «María G.») y el monto de esa compra; nunca tu correo, tu celular, tu cédula ni tu fecha de nacimiento.</span>,
               <span key="admin"><strong>Administración del Paseo:</strong> puede revisar las cuentas, las compras y los puntos para auditar el sorteo y evitar fraudes.</span>,
+              <span key="sorteo"><strong>Sistema del sorteo final:</strong> al cerrar la campaña, la administración entrega la lista de tickets válidos (número, nombres, apellidos, cédula y celular) a quien realiza el sorteo, solo para elegir y comprobar a los ganadores. Esa entrega queda registrada.</span>,
               <span key="google"><strong>Google:</strong> si guardas tu tarjeta en Google Wallet, Google recibe lo que se ve en ella: un código opaco, tus puntos, participaciones, cuánto te falta, la fecha del sorteo y tu primer nombre. Nunca tu correo, tu celular, tu cédula, tu fecha de nacimiento ni en qué local compraste. Google trata esos datos según su propia política de privacidad.</span>,
               <span key="correo"><strong>Proveedor de correo:</strong> los códigos de verificación y tus cupones en PDF se envían por un servicio de correo electrónico, que recibe tu correo y el mensaje. El PDF va solo al correo que verificaste, no se guarda en ningún enlace público y nadie más puede descargarlo.</span>,
               <span key="ia"><strong>Proveedor de inteligencia artificial:</strong> los mensajes y las notas de voz que le envías a Jarvis se procesan con un modelo de IA, que puede funcionar en un servicio en la nube. No le envíes datos sensibles.</span>,
@@ -146,8 +147,10 @@ export function PrivacidadPage() {
 
         <Seccion titulo="Menores de edad">
           <p>
-            Si eres menor de 18 años, usa la app y el sorteo con el permiso de tu madre, padre o tutor. Si crees que
-            un menor nos dio datos sin ese permiso, escríbenos y los borraremos.
+            Cada sorteo del Paseo fija en sus bases una edad mínima para participar (por ejemplo, 18 años): la fecha de
+            nacimiento se pide para comprobarlo. Si eres
+            menor de 18 años, usa la app con el permiso de tu madre, padre o tutor. Si crees que un menor nos dio datos
+            sin ese permiso, escríbenos y los borraremos.
           </p>
         </Seccion>
 

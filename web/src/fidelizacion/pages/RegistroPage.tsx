@@ -57,7 +57,7 @@ export function RegistroPage() {
     if (k === "correo") return errorCorreo(form.correo);
     if (k === "celular") return errorCelular(pais, form.celular);
     if (k === "cedula") return errorCedula(form.cedula);
-    if (k === "fecha_nacimiento") return errorFechaNacimiento(form.fecha_nacimiento);
+    if (k === "fecha_nacimiento") return errorFechaNacimiento(form.fecha_nacimiento, campania?.edad_minima ?? 0);
     return errorNombre(form[k]);
   }
   /** Al salir de un campo ya escrito, dice qué le falta sin esperar al envío. */

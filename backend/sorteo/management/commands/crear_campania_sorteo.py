@@ -32,6 +32,7 @@ class Command(BaseCommand):
         parser.add_argument("--inicio")
         parser.add_argument("--cierre")
         parser.add_argument("--fecha-sorteo")
+        parser.add_argument("--edad-minima", type=int, default=18, help="Edad mínima para participar (0 = sin límite).")
         parser.add_argument("--lanzar", action="store_true", help="Deja la campaña activa (reglas fijas).")
 
     def handle(self, *args, **o):
@@ -48,7 +49,10 @@ class Command(BaseCommand):
             inicio=_fecha(o["inicio"]) if o["inicio"] else None,
             cierre=_fecha(o["cierre"]) if o["cierre"] else None,
             fecha_sorteo=_fecha(o["fecha_sorteo"]) if o["fecha_sorteo"] else None,
+            edad_minima=o["edad_minima"],
         )
+        if not 0 <= campania.edad_minima <= 99:
+            raise CommandError("--edad-minima debe estar entre 0 y 99.")
         try:
             campania._validar_fechas()
         except ValidationError as exc:

@@ -26,7 +26,8 @@ class Campania(models.Model):
         PAUSADA = "PAUSADA", "Pausada"
         CERRADA = "CERRADA", "Cerrada"
 
-    CAMPOS_BLOQUEADOS = ("bs_por_punto", "inicio", "cierre", "fecha_sorteo", "monto_minimo_compra", "prefijo_ticket")
+    CAMPOS_BLOQUEADOS = ("bs_por_punto", "inicio", "cierre", "fecha_sorteo", "monto_minimo_compra", "prefijo_ticket",
+                         "edad_minima")
 
     nombre = models.CharField(max_length=80, default="Sorteo Paseo")
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.BORRADOR, db_index=True)
@@ -48,6 +49,11 @@ class Campania(models.Model):
     # Cada «Bs por punto» aprobados = 1 ticket numerado (p. ej. N-000001) que entra al sorteo final.
     prefijo_ticket = models.CharField("letra de los tickets", max_length=3, default="T")
     ultimo_ticket = models.PositiveIntegerField(default=0, editable=False)
+    # Edad mínima para participar (la fijan las bases de cada sorteo). 0 = sin límite.
+    edad_minima = models.PositiveSmallIntegerField(
+        "edad mínima", default=18,
+        help_text="Solo participa quien ya cumplió esta edad. 0 = sin límite de edad.",
+    )
     # En el sorteo final, ¿una misma persona puede ganar más de un lugar? (lo dicen las bases del sorteo)
     ganadores_distintos = models.BooleanField(
         "un premio por persona", default=False,
@@ -364,6 +370,7 @@ class EventoCampania(models.Model):
         CERRADA_AUTO = "CERRADA_AUTO", "Cerrada automáticamente al vencer"
         RANKING_CSV = "RANKING_CSV", "Ranking exportado a CSV"
         COMPRAS_CSV = "COMPRAS_CSV", "Compras exportadas a CSV"
+        TICKETS_CSV = "TICKETS_CSV", "Lista oficial de tickets exportada"
         REGLA_CAMBIADA = "REGLA_CAMBIADA", "Bs por ticket cambiados (con recálculo)"
 
     campania = models.ForeignKey(Campania, on_delete=models.CASCADE, related_name="eventos")

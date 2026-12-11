@@ -531,6 +531,7 @@ def datos_campania(campania: Campania | None) -> dict:
             "nombre": campania.nombre,
             "bs_por_punto": str(campania.bs_por_punto.quantize(_CENT)),
             "monto_minimo_compra": str(campania.monto_minimo_compra.quantize(_CENT)),
+            "edad_minima": campania.edad_minima,
             "fecha_sorteo": campania.fecha_sorteo.isoformat() if campania.fecha_sorteo else None,
         }
     ultima = Campania.objects.exclude(estado=Campania.Estado.BORRADOR).order_by("-creada_en").first()
@@ -540,6 +541,7 @@ def datos_campania(campania: Campania | None) -> dict:
         "nombre": ultima.nombre if ultima else None,
         "bs_por_punto": None,
         "monto_minimo_compra": None,
+        "edad_minima": None,
         "fecha_sorteo": ultima.fecha_sorteo.isoformat() if ultima and ultima.fecha_sorteo else None,
     }
 
@@ -572,7 +574,89 @@ def datos_tarjeta(cuenta: CuentaFidelizacion) -> dict:
         # Tickets numerados de la campaña en curso (cada «Bs por punto» = 1 ticket), para el sorteo final.
         "tickets": _tickets_de(cuenta, campania),
         "pases": estado_pases(cuenta),
+        # Tarjetas creadas antes de pedir estos datos: la página le pide al titular completarlos para el cupón.
+        "faltan_datos_cupon": faltan_datos_cupon(cuenta),
     }
+
+
+def faltan_datos_cupon(cuenta: CuentaFidelizacion) -> list[str]:
+    """Qué datos del cupón faltan (sin revelar los que hay): «cedula» y/o «fecha_nacimiento»."""
+    faltan = []
+    if not cuenta.cedula:
+        faltan.append("cedula")
+    if cuenta.fecha_nacimiento is None:
+        faltan.append("fecha_nacimiento")
+    return faltan
+
+
+_ETIQUETAS_CUPON = {"cedula": "cédula", "fecha_nacimiento": "fecha de nacimiento"}
+
+
+def _sorteo_por_realizarse(cuenta: CuentaFidelizacion) -> Campania | None:
+    """La última campaña lanzada si está cerrada, ya pasó su corte de revisión y la cuenta tiene tickets en ella.
+
+    Desde ese momento la lista oficial ya no cambia (exportar.tickets_csv), así que los datos que identifican al
+    ganador quedan congelados hasta que se lance otra campaña: solo el admin los corrige, y queda el valor previo
+    (enmascarado) en la auditoría para poder reconstruir.
+    """
+    from . import horarios
+    from .models import TicketSorteo
+
+    ultima = Campania.objects.exclude(estado=Campania.Estado.BORRADOR).order_by("-creada_en").first()
+    if ultima is None or ultima.estado != Campania.Estado.CERRADA:
+        return None
+    corte = horarios.limite(ultima)
+    if corte is not None and horarios.ahora() < corte:
+        return None
+    tiene = TicketSorteo.objects.filter(campania=ultima, cuenta=cuenta, estado=TicketSorteo.Estado.VALIDO).exists()
+    return ultima if tiene else None
+
+
+def _antes(cuenta: CuentaFidelizacion, campo: str) -> str:
+    """Valor previo enmascarado para la auditoría: lo justo para reconstruir sin guardar el dato completo."""
+    valor = getattr(cuenta, campo)
+    if valor in ("", None):
+        return "vacía"
+    if campo == "cedula":
+        return f"···{re.sub(r'[^0-9]', '', str(valor))[-3:]}"  # últimos 3 dígitos
+    return f"año {valor.year}"
+
+
+def completar_datos_cupon(cuenta_pk: int, *, cedula: str, fecha_nacimiento, actor=None, quien: str,
+                          puede_corregir: bool, es_admin: bool = False) -> CuentaFidelizacion:
+    """Guarda la cédula y la fecha de nacimiento del cupón y lo deja auditado (sin los valores).
+
+    El titular solo completa lo que falta: un dato ya registrado lo corrige recepción o el admin
+    (`puede_corregir`), para que nadie cambie la identidad de una tarjeta con solo abrir la sesión.
+    """
+    with transaction.atomic():
+        cuenta = CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta_pk).first()
+        if cuenta is None or cuenta.estado == CuentaFidelizacion.Estado.BAJA:
+            raise SorteoError("cuenta_no_existe", "La tarjeta no existe o fue dada de baja.", 404)
+        nuevos = {"cedula": cedula, "fecha_nacimiento": fecha_nacimiento}
+        cambiados = [k for k, v in nuevos.items() if getattr(cuenta, k) != v]
+        congelada = _sorteo_por_realizarse(cuenta) if cambiados else None
+        if congelada is not None and not es_admin:
+            raise SorteoError(
+                "datos_cupon_congelados",
+                "El sorteo de esta campaña ya cerró su revisión: los datos del cupón solo los corrige la "
+                "administración del Paseo.", 409)
+        if not puede_corregir and any(getattr(cuenta, k) not in ("", None) for k in cambiados):
+            raise SorteoError(
+                "datos_cupon_registrados",
+                "Tus datos del cupón ya están registrados. Para corregirlos, acércate a recepción con tu cédula.",
+                409)
+        if cambiados:
+            verbo = "Corrigió" if puede_corregir else "Completó"
+            detalle = f"{verbo}: {', '.join(_ETIQUETAS_CUPON[k] for k in cambiados)} ({quien})"
+            if congelada is not None:
+                previos = ", ".join(f"{_ETIQUETAS_CUPON[k]} {_antes(cuenta, k)}" for k in cambiados)
+                detalle += f" con «{congelada.nombre}» cerrada; antes: {previos}"
+            for k in cambiados:
+                setattr(cuenta, k, nuevos[k])
+            cuenta.save(update_fields=cambiados)
+            _auditar(cuenta, EventoAuditoria.Tipo.DATOS_CORREGIDOS, actor, detalle[:250])
+        return cuenta
 
 
 def _tickets_de(cuenta: CuentaFidelizacion, campania: Campania | None) -> list[str]:

@@ -316,6 +316,7 @@ def datos_admin(campania) -> dict:
         "monto_minimo_compra": str(campania.monto_minimo_compra),
         "prefijo_ticket": campania.prefijo_ticket,
         "ganadores_distintos": campania.ganadores_distintos,
+        "edad_minima": campania.edad_minima,
         "tickets_emitidos": campania.ultimo_ticket,
         "inicio": campania.inicio.isoformat() if campania.inicio else None,
         "cierre": campania.cierre.isoformat() if campania.cierre else None,

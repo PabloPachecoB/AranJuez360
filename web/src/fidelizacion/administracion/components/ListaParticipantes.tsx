@@ -16,6 +16,17 @@ interface ListaParticipantesProps {
 }
 
 /** Tabla de ranking en escritorio y tarjetas equivalentes en pantallas pequeñas. */
+/** Tickets guardados; si no coinciden con los que le corresponden por sus compras, se marca en rojo. */
+function Tickets({ participante }: { participante: ParticipanteFidelizacion }) {
+  const tickets = participante.tickets ?? participante.puntos
+  if (tickets === participante.puntos) return <>{num(tickets)}</>
+  return (
+    <span className="font-semibold text-error" title={`Le corresponden ${participante.puntos} por sus compras. Revisa la integridad de tickets.`}>
+      {num(tickets)} ⚠
+    </span>
+  )
+}
+
 export function ListaParticipantes({
   participantes,
   pagina,
@@ -55,7 +66,7 @@ export function ListaParticipantes({
               <th className={th}>Participante</th>
               <th className={th}>Contacto</th>
               <th className={`${th} text-right`}>Puntos</th>
-              <th className={`${th} text-right`}>Participaciones</th>
+              <th className={`${th} text-right`}>Tickets asignados</th>
               <th className={`${th} text-right`}>Monto aprobado</th>
               <th className={`${th} text-right`}>Sobrante</th>
               <th className={th}><span className="sr-only">Ver ficha</span></th>
@@ -80,7 +91,7 @@ export function ListaParticipantes({
                     <div className="mt-1 font-body-sm text-body-sm text-on-surface-variant">{participante.celular}</div>
                   </td>
                   <td className={`${td} text-right tabular-nums`}>{num(participante.puntos)}</td>
-                  <td className={`${td} text-right tabular-nums`}>{num(participante.participaciones)}</td>
+                  <td className={`${td} text-right tabular-nums`}><Tickets participante={participante} /></td>
                   <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{bs(participante.montoAprobadoBs)}</td>
                   <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{bs(participante.sobranteBs)}</td>
                   <td className={td}>
@@ -116,11 +127,11 @@ export function ListaParticipantes({
               <dl className="mt-space-sm grid grid-cols-2 gap-3 text-body-sm">
                 {[
                   ['Puntos', num(participante.puntos)],
-                  ['Participaciones', num(participante.participaciones)],
+                  ['Tickets asignados', <Tickets key="t" participante={participante} />],
                   ['Monto aprobado', bs(participante.montoAprobadoBs)],
                   ['Sobrante', bs(participante.sobranteBs)],
                 ].map(([etiqueta, valor]) => (
-                  <div key={etiqueta}>
+                  <div key={String(etiqueta)}>
                     <dt className="text-label-sm text-on-surface-variant">{etiqueta}</dt>
                     <dd className="mt-1 font-semibold text-on-surface">{valor}</dd>
                   </div>

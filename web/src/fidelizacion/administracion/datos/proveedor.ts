@@ -50,6 +50,7 @@ interface ParticipanteApi {
   codigo: string;
   puntos: number;
   participaciones: number;
+  tickets?: number;
   monto: string;
   sobrante: string;
   cedula?: string;
@@ -85,6 +86,7 @@ const participante = (p: ParticipanteApi, campaniaId: string): ParticipanteFidel
   codigo: p.codigo,
   puntos: p.puntos,
   participaciones: p.participaciones,
+  tickets: p.tickets,
   montoAprobadoBs: Number(p.monto),
   sobranteBs: Number(p.sobrante),
   campaniaId,
@@ -183,10 +185,27 @@ export async function descargarHistorialPdf(participante: ParticipanteFidelizaci
   guardarArchivo(blob, `historial-${participante.codigo || participante.id}.pdf`);
 }
 
-/** CSV del ranking o de todas las compras de la campaña (contactos enmascarados; la descarga queda auditada). */
-export async function descargarCsv(tipo: "ranking" | "compras", campaniaId: string) {
+/** CSV del ranking o de todas las compras de la campaña (contactos enmascarados; la descarga queda auditada).
+ *  «tickets» es la lista oficial para el sorteo en otro sistema (solo campaña cerrada, con cédula y celular).
+ *  Devuelve la huella SHA-256 del archivo descargado para anotarla en el acta (null si el navegador no la calcula). */
+export interface TicketsFuera {
+  edad_minima: number;
+  sin_fecha_nacimiento: number;
+  menores: number;
+  cuentas: number;
+}
+
+/** Tickets válidos que la lista oficial dejaría fuera por la edad mínima de la campaña. */
+export function cargarTicketsFuera(campaniaId: string): Promise<TicketsFuera> {
+  return api<TicketsFuera>(`/sorteo/admin/exportar/tickets/fuera/${qs({ campania: campaniaId })}`);
+}
+
+export async function descargarCsv(tipo: "ranking" | "compras" | "tickets", campaniaId: string): Promise<string | null> {
   const blob = await apiBlob(`/sorteo/admin/exportar/${tipo}/${qs({ campania: campaniaId })}`);
   guardarArchivo(blob, `sorteo-${campaniaId}-${tipo}-${new Date().toISOString().slice(0, 10)}.csv`);
+  if (!globalThis.crypto?.subtle) return null;
+  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export async function cargarComprobante(participanteId: string, compraId: string, campaniaId = ""): Promise<ResultadoComprobante> {
