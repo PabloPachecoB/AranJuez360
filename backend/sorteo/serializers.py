@@ -38,9 +38,12 @@ class _Nombre(serializers.CharField):
 class RegistroSerializer(serializers.Serializer):
     nombres = _Nombre()
     apellidos = _Nombre()
-    # Opcionales en la API para conservar compatibilidad con clientes anteriores.
-    cedula = serializers.CharField(max_length=24, required=False)
-    fecha_nacimiento = serializers.DateField(required=False, validators=[validar_fecha_nacimiento])
+    # Obligatorios: van impresos en el cupón y sirven para comprobar la identidad de quien gane.
+    cedula = serializers.CharField(max_length=24, error_messages={
+        "blank": "Escribe tu cédula.", "required": "Escribe tu cédula."})
+    fecha_nacimiento = serializers.DateField(validators=[validar_fecha_nacimiento], error_messages={
+        "required": "Escribe tu fecha de nacimiento.", "null": "Escribe tu fecha de nacimiento.",
+        "invalid": "Escribe tu fecha de nacimiento."})
     correo = serializers.CharField(max_length=254, error_messages={"blank": "Escribe tu correo.", "required": "Escribe tu correo."})
     celular = serializers.CharField(max_length=30, error_messages={"blank": "Escribe tu celular.", "required": "Escribe tu celular."})
     canal = serializers.ChoiceField(
@@ -70,6 +73,23 @@ class RegistroSerializer(serializers.Serializer):
         if not value:
             raise serializers.ValidationError("Debes aceptar los términos y condiciones.")
         return value
+
+
+class DatosCuponSerializer(serializers.Serializer):
+    """Cédula y fecha de nacimiento del cupón, para completar tarjetas creadas antes de pedirlas."""
+
+    cedula = serializers.CharField(max_length=24, error_messages={
+        "blank": "Escribe la cédula.", "required": "Escribe la cédula."})
+    fecha_nacimiento = serializers.DateField(validators=[validar_fecha_nacimiento], error_messages={
+        "required": "Escribe la fecha de nacimiento.", "null": "Escribe la fecha de nacimiento.",
+        "invalid": "Escribe la fecha de nacimiento."})
+
+    def validate_cedula(self, valor):
+        return normalizar_cedula(valor)
+
+
+class DatosCuponRecepcionSerializer(DatosCuponSerializer):
+    codigo = serializers.CharField(max_length=20)
 
 
 class DesafioSerializer(serializers.Serializer):

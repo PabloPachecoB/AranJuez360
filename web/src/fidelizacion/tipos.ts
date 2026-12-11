@@ -55,7 +55,11 @@ export interface Tarjeta {
   /** Tickets numerados de la campaña en curso (N-000001…): cada uno entra al sorteo final. */
   tickets?: string[];
   pases: { google: EstadoPase; apple: EstadoPase | "NO_DISPONIBLE" };
+  /** Datos del cupón que faltan (tarjetas creadas antes de pedirlos). Vacío si está completo. */
+  faltan_datos_cupon?: DatoCupon[];
 }
+
+export type DatoCupon = "cedula" | "fecha_nacimiento";
 
 export type EstadoPase = "SIN_EMITIR" | "PENDIENTE" | "SINCRONIZADO" | "ERROR";
 
@@ -117,4 +121,6 @@ export interface ApiSorteo {
   cerrarSesion(): Promise<void>;
   /** Da de baja la tarjeta: borra los datos, anula el QR y el pase. Pide escribir «DAR DE BAJA». */
   darDeBaja(confirmacion: string): Promise<void>;
+  /** Completa la cédula y la fecha de nacimiento del cupón (solo lo que falta). */
+  completarDatosCupon(datos: { cedula: string; fecha_nacimiento: string }): Promise<{ faltan_datos_cupon: DatoCupon[] }>;
 }

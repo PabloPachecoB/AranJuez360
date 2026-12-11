@@ -50,3 +50,19 @@ El correo usa SMTP con un plazo de conexión de 12 segundos. Un fallo de correo 
 anula ni vuelve a emitir tickets, y el cliente conserva sus números en la tarjeta
 web. El envío actual sigue siendo posterior al commit en el proceso web: no hay
 cola durable ni reintento automático de SMTP. Cada PDF agrupa hasta 50 tickets.
+
+## Completar cédula y fecha de nacimiento
+
+Desde el 10/12/2026 el registro **exige** cédula y fecha de nacimiento también en el API (400 si faltan).
+Para las tarjetas creadas antes (su cupón dice «Sin registrar»):
+
+- **Titular**: «Mi tarjeta» muestra «Completa tus datos del cupón» cuando `faltan_datos_cupon` no está vacío.
+  `POST /sorteo/mi-tarjeta/datos-cupon/` solo completa lo que falta; un dato ya registrado responde 409
+  (`datos_cupon_registrados`) y se corrige en recepción.
+- **Recepción** (rol VALIDADOR): al escanear la tarjeta, `resolver/` indica qué falta (no los valores) y el
+  escáner muestra el formulario. `POST /sorteo/recepcion/datos-cupon/` con el código de la tarjeta; puede corregir.
+  Comparte el límite de consultas de `resolver/`.
+- **Admin**: Cuentas → «Completar/Corregir datos del cupón». `POST /sorteo/admin/cuentas/<id>/datos-cupon/`.
+- Cada cambio queda como `DATOS_CORREGIDOS` con quién y qué campo, sin los valores. Una tarjeta dada de baja no se
+  completa. La edad no se controla (decisión del 10/12/2026, hasta confirmar las bases).
+- Completar los datos no reenvía los PDF ya enviados: el próximo PDF sale con los datos nuevos.

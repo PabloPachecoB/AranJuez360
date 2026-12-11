@@ -32,10 +32,15 @@ class IdentidadCuponTests(SorteoBase):
                 self.assertEqual(self.registrar(**datos).status_code, 400)
         self.assertFalse(CuentaFidelizacion.objects.exists())
 
-    def test_cliente_anterior_puede_registrarse_sin_los_campos_nuevos(self):
-        self.assertEqual(self.registrar().status_code, 201)
-        cuenta = CuentaFidelizacion.objects.get()
-        self.assertEqual((cuenta.cedula, cuenta.fecha_nacimiento), ("", None))
+    def test_sin_cedula_ni_fecha_no_se_registra(self):
+        datos = {k: v for k, v in self.DATOS.items() if k not in ("cedula", "fecha_nacimiento")}
+        resp = self.post("registro/", datos)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("cedula", resp.data)
+        self.assertIn("fecha_nacimiento", resp.data)
+        for vacio in ({"cedula": ""}, {"fecha_nacimiento": None}):
+            self.assertEqual(self.registrar(**vacio).status_code, 400, vacio)
+        self.assertFalse(CuentaFidelizacion.objects.exists())
 
     def test_baja_borra_tambien_cedula_y_nacimiento(self):
         self.activar(cedula="1234567", fecha_nacimiento="1995-04-03")
