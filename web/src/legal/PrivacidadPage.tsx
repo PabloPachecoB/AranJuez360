@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-const ACTUALIZADA = "10 de diciembre de 2026";
+const ACTUALIZADA = "11 de diciembre de 2026";
 const CORREO_PRIVACIDAD = "paseoaranjuez360@paseoaranjuez.com";
 
 /**
@@ -51,7 +51,10 @@ export function PrivacidadPage() {
               "Tus conversaciones con Jarvis, si lo usas, para que puedas volver a verlas.",
             ]}
           />
-          <p><strong>Si te unes al Sorteo Paseo</strong> (la tarjeta del sorteo es aparte de la cuenta de la app):</p>
+          <p>
+            <strong>Si te registras para el Sorteo Paseo</strong> (con ese registro creas tu cuenta Paseo Aranjuez 360,
+            que podrás usar en la app del Paseo cuando esté disponible):
+          </p>
           <Lista
             items={[
               "Nombres, apellidos, correo y celular, y cuándo verificaste cada uno.",
@@ -79,6 +82,7 @@ export function PrivacidadPage() {
           <Lista
             items={[
               "Darte acceso a tu cuenta, a tu saldo de puntos y a tu tarjeta del sorteo.",
+              "Cuando la app del Paseo esté disponible, ofrecerte usar en ella tu cuenta con los datos de tu tarjeta, para que no tengas que llenarlos de nuevo. Usar la app es opcional y te avisaremos antes.",
               "Enviarte los códigos para verificar tu correo o tu celular y para recuperar tu tarjeta.",
               "Validar tus compras y canjes en los negocios del Paseo, y evitar fraudes o tarjetas repetidas.",
               "Enviarte por correo tus cupones del sorteo en PDF, con tus tickets, tu nombre, tu cédula y tu fecha de nacimiento.",
