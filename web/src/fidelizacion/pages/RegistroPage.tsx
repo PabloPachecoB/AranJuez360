@@ -112,11 +112,11 @@ export function RegistroPage() {
 
   return (
     <Marco
-      titulo="Tu tarjeta del Sorteo Paseo"
+      titulo="Tu cuenta Paseo Aranjuez 360"
       subtitulo={
         campania?.activa && campania.bs_por_punto
-          ? `Cada Bs ${Number(campania.bs_por_punto)} en compras = 1 punto para el sorteo.`
-          : "Crea tu tarjeta y guárdala en tu celular."
+          ? `Regístrate una sola vez y participa en el sorteo: cada Bs ${Number(campania.bs_por_punto)} en compras = 1 ticket.`
+          : "Regístrate una sola vez y guarda tu tarjeta en tu celular."
       }
     >
       <form onSubmit={enviar} className="flex flex-col gap-4" noValidate>
@@ -238,6 +238,10 @@ export function RegistroPage() {
             )}
           </Alerta>
         )}
+        <p className="text-on-surface-variant">
+          Con este registro creas tu <strong>cuenta Paseo Aranjuez 360</strong>: hoy la usas para el sorteo y tu
+          tarjeta en Wallet, y cuando salga la app del Paseo podrás usarla ahí sin volver a llenar tus datos.
+        </p>
         <button type="submit" disabled={enviando} className={botonClase}>
           {enviando ? "Enviando código…" : "Crear mi tarjeta"}
         </button>

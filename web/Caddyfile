@@ -36,6 +36,11 @@
 		}
 	}
 
+	# Enlace corto para compartir y para los carteles: paseoaranjuez360.tech/sorteo → registro de la tarjeta.
+	# (Las rutas de Caddy no distinguen mayúsculas: /Sorteo también sirve.)
+	redir /sorteo /tarjeta 302
+	redir /sorteo/ /tarjeta 302
+
 	# Estáticos del admin e imágenes subidas (logos, fotos, pósters).
 	handle_path /static/* {
 		root * /srv/static
