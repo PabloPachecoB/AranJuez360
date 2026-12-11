@@ -238,7 +238,12 @@ EMAIL_BACKEND = env(
 EMAIL_FILE_PATH = env("EMAIL_FILE_PATH", default=str(BASE_DIR / "tmp" / "correos"))  # backend filebased (e2e)
 EMAIL_HOST = env("EMAIL_HOST", default="smtp.gmail.com")
 EMAIL_PORT = env.int("EMAIL_PORT", default=587)
-EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+# Puerto 465 (p. ej. Hostinger o cPanel) usa SSL directo: EMAIL_USE_SSL=True. Django no acepta
+# TLS y SSL a la vez, así que SSL apaga TLS.
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+EMAIL_USE_TLS = False if EMAIL_USE_SSL else env.bool("EMAIL_USE_TLS", default=True)
+# Plazo para hablar con el servidor de correo: sin esto una petición web podría quedar colgada.
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=20)
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 # Dominios inventados de las cuentas de demo: no se les envía correo real (ver paseo_erp/correo.py).

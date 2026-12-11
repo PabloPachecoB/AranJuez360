@@ -151,7 +151,15 @@ export async function apiBlob(path: string): Promise<Blob> {
   if (res.status === 401 && (await refrescarAccessToken())) res = await intentar();
   if (!res.ok) {
     avisarSiMantenimiento(res.status);
-    throw new ApiError(res.status, "No se pudo cargar el archivo.");
+    // Un 409 del servidor explica por qué no se puede descargar todavía (p. ej. la revisión sigue abierta).
+    let mensaje = "No se pudo cargar el archivo.";
+    try {
+      const cuerpo = await res.json();
+      if (res.status === 409 && typeof cuerpo?.detail === "string") mensaje = cuerpo.detail;
+    } catch {
+      /* respuesta sin JSON */
+    }
+    throw new ApiError(res.status, mensaje);
   }
   return res.blob();
 }

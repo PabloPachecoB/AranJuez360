@@ -364,6 +364,7 @@ class EventoCampania(models.Model):
         CERRADA_AUTO = "CERRADA_AUTO", "Cerrada automáticamente al vencer"
         RANKING_CSV = "RANKING_CSV", "Ranking exportado a CSV"
         COMPRAS_CSV = "COMPRAS_CSV", "Compras exportadas a CSV"
+        TICKETS_CSV = "TICKETS_CSV", "Lista oficial de tickets exportada"
         REGLA_CAMBIADA = "REGLA_CAMBIADA", "Bs por ticket cambiados (con recálculo)"
 
     campania = models.ForeignKey(Campania, on_delete=models.CASCADE, related_name="eventos")

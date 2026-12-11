@@ -185,10 +185,15 @@ export async function descargarHistorialPdf(participante: ParticipanteFidelizaci
   guardarArchivo(blob, `historial-${participante.codigo || participante.id}.pdf`);
 }
 
-/** CSV del ranking o de todas las compras de la campaña (contactos enmascarados; la descarga queda auditada). */
-export async function descargarCsv(tipo: "ranking" | "compras", campaniaId: string) {
+/** CSV del ranking o de todas las compras de la campaña (contactos enmascarados; la descarga queda auditada).
+ *  «tickets» es la lista oficial para el sorteo en otro sistema (solo campaña cerrada, con cédula y celular).
+ *  Devuelve la huella SHA-256 del archivo descargado para anotarla en el acta (null si el navegador no la calcula). */
+export async function descargarCsv(tipo: "ranking" | "compras" | "tickets", campaniaId: string): Promise<string | null> {
   const blob = await apiBlob(`/sorteo/admin/exportar/${tipo}/${qs({ campania: campaniaId })}`);
   guardarArchivo(blob, `sorteo-${campaniaId}-${tipo}-${new Date().toISOString().slice(0, 10)}.csv`);
+  if (!globalThis.crypto?.subtle) return null;
+  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export async function cargarComprobante(participanteId: string, compraId: string, campaniaId = ""): Promise<ResultadoComprobante> {

@@ -51,6 +51,26 @@ anula ni vuelve a emitir tickets, y el cliente conserva sus números en la tarje
 web. El envío actual sigue siendo posterior al commit en el proceso web: no hay
 cola durable ni reintento automático de SMTP. Cada PDF agrupa hasta 50 tickets.
 
+## Lista oficial para el sorteo final (fase 3)
+
+El sorteo del 1.º y 2.º lugar (y suplentes) se hace **en otro sistema**: este solo entrega la lista.
+
+- Panel → Participantes → «Tickets para el sorteo (CSV)». API: `GET /api/v1/sorteo/admin/exportar/tickets/?campania=<id>`,
+  solo rol ADMIN.
+- Solo con la campaña **CERRADA** (409 si está activa o en pausa), para que la lista no cambie después.
+- Y **después de la hora de corte de revisión** del día del sorteo (`fecha_sorteo` + `hora_cierre_validacion`):
+  cerrada, recepción todavía puede aprobar envíos pendientes hasta esa hora. Antes responde 409
+  `revision_en_curso` con la fecha y la hora. Sin fecha de sorteo no hay revisión posible y se exporta al cerrar.
+- Entran los tickets **VÁLIDOS** de cuentas **ACTIVAS**, ordenados por número. Quedan fuera los anulados por
+  devolución, las cuentas bloqueadas y las dadas de baja.
+- Columnas: Ticket (`N-000001`), Número, Nombres, Apellidos, Cédula («Sin registrar» si falta), Celular, Emitido.
+  Formato del resto de exportaciones: `;`, BOM UTF-8 y celdas que empiezan con `= + - @` neutralizadas con `'`.
+  Si el otro sistema pide otras columnas o formato, se ajusta `exportar.tickets_csv`.
+- Cada descarga queda en el historial de la campaña (`TICKETS_CSV`) con quién, cuántos tickets y la **huella
+  SHA-256** del archivo; la misma huella va en la cabecera `X-Huella-SHA256` y el panel la muestra para el acta.
+  Dos descargas de la misma campaña cerrada dan la misma huella.
+- A diferencia del ranking y las compras, lleva cédula y celular completos: compartirla solo con quien sortea.
+
 ## Ranking por tickets e integridad
 
 - El ranking (`admin/participantes/`) y la ficha traen `tickets`: los tickets **VÁLIDOS guardados**, no los

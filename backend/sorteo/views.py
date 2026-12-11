@@ -516,6 +516,20 @@ class ExportarComprasView(_ExportarCsvView):
     generar = staticmethod(exportar.compras_csv)
 
 
+class ExportarTicketsView(_SinCache):
+    """Lista oficial de tickets válidos (campaña cerrada) para el sorteo en otro sistema. Lleva cédula y
+    celular completos; cada descarga queda auditada con su huella SHA-256, que también va en la cabecera."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        archivo, nombre, sha, _ = exportar.tickets_csv(request.user, request.query_params.get("campania"))
+        respuesta = FileResponse(archivo, as_attachment=True, filename=nombre, content_type="text/csv; charset=utf-8")
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        respuesta["X-Huella-SHA256"] = sha
+        return respuesta
+
+
 class HistorialPdfAdminView(_SinCache):
     """Historial de un participante en PDF (compras y fotos de los tickets). Cada descarga queda auditada."""
 
