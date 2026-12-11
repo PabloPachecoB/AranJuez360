@@ -86,4 +86,4 @@ Debe decir que no hay problemas. Después abre la web, entra al panel y a una ta
 - **Faltan datos (el conteo bajó):** no hagas nada más y avisa al responsable de despliegue. Restaurar un
   respaldo reemplaza la base entera: se hace solo con una persona del equipo al lado.
 
-Los respaldos diarios automáticos y la copia fuera del VPS están en [`PRODUCCION.md`](PRODUCCION.md), paso 8.
+Los respaldos diarios automáticos (script [`respaldar.sh`](respaldar.sh)), la copia fuera del VPS y cómo restaurar están en [`PRODUCCION.md`](PRODUCCION.md), paso 8. Antes de actualizar también puedes correr `./respaldar.sh` en lugar del comando del paso 2.
