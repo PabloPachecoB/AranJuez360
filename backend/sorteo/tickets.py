@@ -16,7 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.html import escape
 
-from .models import Campania, CuentaFidelizacion, TicketSorteo
+from .models import Campania, CompraSorteo, CuentaFidelizacion, TicketSorteo
 
 logger = logging.getLogger(__name__)
 
@@ -140,3 +140,42 @@ def enviar_correo(cuenta: CuentaFidelizacion, campania: Campania, codigos: list[
         correo.send(fail_silently=False)
     except Exception as exc:  # el ticket ya existe: un correo que no sale no lo anula ni lo vuelve a emitir
         logger.warning("No se pudo enviar el correo de tickets a la cuenta %s (%s)", cuenta.pk, type(exc).__name__)
+
+
+def verificar_integridad(campania: Campania) -> dict:
+    """Revisión de los tickets de una campaña: que ningún número se repita y que cada cuenta tenga los suyos.
+
+    Solo lee. La base ya impide números repetidos (`sorteo_ticket_numero_unico`); esto lo comprueba igual y
+    además detecta lo que la base no puede impedir: números fuera del contador o cuentas con tickets de más o
+    de menos frente a sus compras aprobadas. Devuelve conteos e ids de cuenta, nunca datos personales.
+    """
+    from django.db.models import Count, Q, Sum
+
+    tickets = TicketSorteo.objects.filter(campania=campania)
+    validos = tickets.filter(estado=TicketSorteo.Estado.VALIDO)
+    repetidos = list(tickets.values("numero").annotate(n=Count("pk")).filter(n__gt=1)
+                     .order_by("numero").values_list("numero", flat=True)[:50])
+    fuera_de_rango = list(tickets.filter(Q(numero__lt=1) | Q(numero__gt=campania.ultimo_ticket))
+                          .order_by("numero").values_list("numero", flat=True)[:50])
+    totales = dict(CompraSorteo.objects.filter(campania=campania, estado=CompraSorteo.Estado.APROBADA)
+                   .values("cuenta").annotate(t=Sum("monto")).values_list("cuenta", "t"))
+    tienen = dict(validos.values("cuenta").annotate(n=Count("pk")).values_list("cuenta", "n"))
+    desfasadas = []
+    for cuenta_id in sorted(set(totales) | set(tienen)):
+        esperados = deseados(totales.get(cuenta_id) or Decimal("0"), campania.bs_por_punto)
+        if tienen.get(cuenta_id, 0) != esperados:
+            desfasadas.append({"cuenta": cuenta_id, "tiene": tienen.get(cuenta_id, 0), "le_corresponden": esperados})
+    fuera = validos.exclude(cuenta__estado=CuentaFidelizacion.Estado.ACTIVA).count()
+    return {
+        "campania": campania.pk,
+        "ultimo_numero": campania.ultimo_ticket,
+        "validos": validos.count(),
+        "anulados": tickets.filter(estado=TicketSorteo.Estado.ANULADO).count(),
+        "numeros_repetidos": repetidos,
+        "numeros_fuera_de_rango": fuera_de_rango,
+        "cuentas_desfasadas": desfasadas[:50],
+        "total_cuentas_desfasadas": len(desfasadas),
+        # Informativo: no entran a la lista oficial (cuentas bloqueadas o dadas de baja).
+        "validos_de_cuentas_no_activas": fuera,
+        "ok": not repetidos and not fuera_de_rango and not desfasadas,
+    }

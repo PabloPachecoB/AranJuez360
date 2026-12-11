@@ -10,11 +10,12 @@ Solo cuentan compras APROBADAS de esa campaña (las devueltas no). Solo para el 
 """
 from decimal import ROUND_FLOOR, Decimal
 
-from django.db.models import F, Max, OuterRef, Q, Subquery, Sum, Window
-from django.db.models.functions import RowNumber
+from django.db.models import Count, F, IntegerField, Max, OuterRef, Q, Subquery, Sum, Value, Window
+from django.db.models.functions import Coalesce, RowNumber
 
 from .errores import SorteoError
-from .models import Campania, CodigoTarjeta, CompraSorteo, CuentaFidelizacion, EventoAuditoria, FacturaEnviada
+from .models import (Campania, CodigoTarjeta, CompraSorteo, CuentaFidelizacion, EventoAuditoria, FacturaEnviada,
+                     TicketSorteo)
 
 TAMANO_PAGINA = 10
 DESEMPATE = ("Gana quien tiene más puntos. Con los mismos puntos, quien compró más; con el mismo monto, "
@@ -41,6 +42,9 @@ def elegir_campania(valor) -> Campania | None:
 def _base(campania: Campania):
     aprobadas = Q(compras__campania=campania, compras__estado=CompraSorteo.Estado.APROBADA)
     codigo = CodigoTarjeta.objects.filter(cuenta=OuterRef("pk"), activo=True).values("codigo")[:1]
+    # Tickets VÁLIDOS guardados (no calculados): así el ranking muestra lo que de verdad entra al sorteo.
+    tickets = (TicketSorteo.objects.filter(cuenta=OuterRef("pk"), campania=campania, estado=TicketSorteo.Estado.VALIDO)
+               .order_by().values("cuenta").annotate(n=Count("pk")).values("n")[:1])
     orden = [F("total").desc(), F("ultima").asc(), F("pk").asc()]
     # Una cuenta bloqueada (p. ej. por fraude) no compite: no aparece ni puede salir ganadora.
     # Una dada de baja deja los sorteos en curso; en uno ya cerrado el resultado no cambia (sale sin sus datos).
@@ -50,7 +54,8 @@ def _base(campania: Campania):
     return (CuentaFidelizacion.objects.exclude(estado__in=fuera)
             .annotate(total=Sum("compras__monto", filter=aprobadas), ultima=Max("compras__aprobada_en", filter=aprobadas))
             .filter(total__gt=0)
-            .annotate(puesto=Window(RowNumber(), order_by=orden), codigo=Subquery(codigo))
+            .annotate(puesto=Window(RowNumber(), order_by=orden), codigo=Subquery(codigo),
+                      tickets_validos=Coalesce(Subquery(tickets, output_field=IntegerField()), Value(0)))
             .order_by(*orden))
 
 
@@ -95,6 +100,8 @@ def fila(cuenta, campania: Campania) -> dict:
         "codigo": cuenta.codigo or "",
         "puntos": puntos,
         "participaciones": puntos,
+        # Tickets válidos guardados. Si no coinciden con los puntos, algo quedó sin sincronizar: se señala.
+        "tickets": getattr(cuenta, "tickets_validos", puntos),
         "monto": _bs(cuenta.total),
         "sobrante": _bs(sobrante),
         "ultima_compra": cuenta.ultima.isoformat() if cuenta.ultima else None,
@@ -174,6 +181,8 @@ def ficha(cuenta_id: int, campania_id=None) -> dict:
         codigo = cuenta.codigos.filter(activo=True).values_list("codigo", flat=True).first() or ""
         participante = {"id": cuenta.pk, "puesto": None, "nombre": cuenta.nombre_completo, "correo": cuenta.correo,
                         "celular": cuenta.celular, "codigo": codigo, "puntos": 0, "participaciones": 0,
+                        "tickets": TicketSorteo.objects.filter(cuenta=cuenta, campania=campania,
+                                                               estado=TicketSorteo.Estado.VALIDO).count(),
                         "monto": "0.00", "sobrante": "0.00", "ultima_compra": None}
     compras = (CompraSorteo.objects.filter(cuenta=cuenta, campania=campania)
                .select_related("empresa", "aprobada_por__empresa", "devuelta_por__empresa").order_by("-aprobada_en", "-pk"))

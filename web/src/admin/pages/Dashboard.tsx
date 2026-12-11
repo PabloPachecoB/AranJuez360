@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { qs } from "../../api/client";
 import MapaClientes from "../components/MapaClientes";
+import { ResumenTickets } from "../../fidelizacion/administracion/components/ResumenTickets";
 import { Barras, completarDias, SerieDiaria, type ChartRow } from "../components/charts";
 import { Estado, StatTile, useApi } from "../components/ui";
 import { bs, corto, hace, isoLocal, num, ROLES, TIPOS } from "../format";
@@ -285,6 +286,10 @@ export default function Dashboard() {
           </div>
         </Estado>
       </section>
+
+      <div className="mb-space-md">
+        <ResumenTickets />
+      </div>
 
       <div className="mb-space-md grid grid-cols-1 gap-space-md lg:grid-cols-2">
         <section className={tarjeta}>

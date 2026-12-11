@@ -50,6 +50,7 @@ interface ParticipanteApi {
   codigo: string;
   puntos: number;
   participaciones: number;
+  tickets?: number;
   monto: string;
   sobrante: string;
   cedula?: string;
@@ -85,6 +86,7 @@ const participante = (p: ParticipanteApi, campaniaId: string): ParticipanteFidel
   codigo: p.codigo,
   puntos: p.puntos,
   participaciones: p.participaciones,
+  tickets: p.tickets,
   montoAprobadoBs: Number(p.monto),
   sobranteBs: Number(p.sobrante),
   campaniaId,

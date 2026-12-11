@@ -15,6 +15,8 @@ export interface ParticipanteFidelizacion {
   codigo: string;
   puntos: number;
   participaciones: number;
+  /** Tickets VÁLIDOS guardados (los que entran al sorteo). Si no coincide con `puntos`, hay un desfase. */
+  tickets?: number;
   montoAprobadoBs: number;
   sobranteBs: number;
   campaniaId: string;
