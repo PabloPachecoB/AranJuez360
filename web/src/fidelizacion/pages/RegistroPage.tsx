@@ -240,7 +240,7 @@ export function RegistroPage() {
         )}
         <p className="text-on-surface-variant">
           Con este registro creas tu <strong>cuenta Paseo Aranjuez 360</strong>: hoy la usas para el sorteo y tu
-          tarjeta en Wallet, y cuando salga la app del Paseo entras con tu mismo correo, sin volver a registrarte.
+          tarjeta en Wallet, y cuando salga la app del Paseo podrás usarla ahí sin volver a llenar tus datos.
         </p>
         <button type="submit" disabled={enviando} className={botonClase}>
           {enviando ? "Enviando código…" : "Crear mi tarjeta"}

@@ -53,7 +53,7 @@ export function PrivacidadPage() {
           />
           <p>
             <strong>Si te registras para el Sorteo Paseo</strong> (con ese registro creas tu cuenta Paseo Aranjuez 360,
-            que luego podrás usar en la app del Paseo sin volver a registrarte):
+            que podrás usar en la app del Paseo cuando esté disponible):
           </p>
           <Lista
             items={[
@@ -82,7 +82,7 @@ export function PrivacidadPage() {
           <Lista
             items={[
               "Darte acceso a tu cuenta, a tu saldo de puntos y a tu tarjeta del sorteo.",
-              "Que, cuando la app del Paseo esté disponible, entres con el mismo correo que verificaste y encuentres tu cuenta ya creada con los datos de tu tarjeta, sin llenarlos de nuevo. Usar la app es opcional.",
+              "Cuando la app del Paseo esté disponible, ofrecerte usar en ella tu cuenta con los datos de tu tarjeta, para que no tengas que llenarlos de nuevo. Usar la app es opcional y te avisaremos antes.",
               "Enviarte los códigos para verificar tu correo o tu celular y para recuperar tu tarjeta.",
               "Validar tus compras y canjes en los negocios del Paseo, y evitar fraudes o tarjetas repetidas.",
               "Enviarte por correo tus cupones del sorteo en PDF, con tus tickets, tu nombre, tu cédula y tu fecha de nacimiento.",
