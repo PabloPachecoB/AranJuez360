@@ -198,12 +198,13 @@ export async function descargarHistorialPdf(participante: ParticipanteFidelizaci
  *  Devuelve la huella SHA-256 del archivo descargado para anotarla en el acta (null si el navegador no la calcula). */
 export interface TicketsFuera {
   edad_minima: number;
+  sin_cedula: number;
   sin_fecha_nacimiento: number;
   menores: number;
   cuentas: number;
 }
 
-/** Tickets válidos que la lista oficial dejaría fuera por la edad mínima de la campaña. */
+/** Tickets válidos que la lista oficial dejaría fuera: sin cédula o por la edad mínima de la campaña. */
 export function cargarTicketsFuera(campaniaId: string): Promise<TicketsFuera> {
   return api<TicketsFuera>(`/sorteo/admin/exportar/tickets/fuera/${qs({ campania: campaniaId })}`);
 }

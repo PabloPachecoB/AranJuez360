@@ -131,18 +131,34 @@ def _referencia_edad(campania):
     return nacidos_hasta(campania.edad_minima, campania.fecha_sorteo or timezone.localdate())
 
 
+def _en_la_lista(campania):
+    """Los tickets que entran a la lista oficial: válidos, con cédula (para comprobar al ganador) y, si la campaña
+    tiene edad mínima, de quien ya la cumplió el día del sorteo (sin fecha de nacimiento no se puede comprobar)."""
+    tickets = _validos(campania).exclude(cuenta__cedula="")
+    if campania.edad_minima:
+        tickets = tickets.filter(cuenta__fecha_nacimiento__lte=_referencia_edad(campania))
+    return tickets
+
+
 def fuera_de_la_lista(campania) -> dict:
-    """Tickets válidos que la lista oficial deja fuera por la edad mínima, y por qué. Para avisar antes del sorteo."""
-    if not campania.edad_minima:
-        return {"edad_minima": 0, "sin_fecha_nacimiento": 0, "menores": 0, "cuentas": 0}
+    """Tickets válidos que la lista oficial deja fuera, y por qué. Para avisar antes del sorteo.
+
+    Cada ticket se cuenta en un solo motivo, en este orden: sin cédula, sin fecha de nacimiento, menor de edad.
+    """
     validos = _validos(campania)
-    sin_fecha = validos.filter(cuenta__fecha_nacimiento__isnull=True)
-    menores = validos.filter(cuenta__fecha_nacimiento__gt=_referencia_edad(campania))
+    sin_cedula = validos.filter(cuenta__cedula="")
+    con_cedula = validos.exclude(cuenta__cedula="")
+    if campania.edad_minima:
+        sin_fecha = con_cedula.filter(cuenta__fecha_nacimiento__isnull=True)
+        menores = con_cedula.filter(cuenta__fecha_nacimiento__gt=_referencia_edad(campania))
+    else:
+        sin_fecha = menores = con_cedula.none()
     return {
         "edad_minima": campania.edad_minima,
+        "sin_cedula": sin_cedula.count(),
         "sin_fecha_nacimiento": sin_fecha.count(),
         "menores": menores.count(),
-        "cuentas": (sin_fecha | menores).values("cuenta").distinct().count(),
+        "cuentas": (sin_cedula | sin_fecha | menores).values("cuenta").distinct().count(),
     }
 
 
@@ -169,12 +185,9 @@ def tickets_csv(actor, campania_id):
             "revision_en_curso",
             f"Recepción todavía puede aprobar facturas pendientes hasta el {corte:%d/%m/%Y} a las {corte:%H:%M}. "
             "Exporta la lista oficial después de esa hora, para que no cambie.", 409)
-    tickets = _validos(campania)
+    # Sin cédula, sin fecha de nacimiento o menor de edad: fuera de la lista (y contado en `fuera`).
     fuera = fuera_de_la_lista(campania)
-    if campania.edad_minima:
-        # Sin fecha de nacimiento no se puede comprobar la edad: también queda fuera (y se cuenta en `fuera`).
-        tickets = tickets.filter(cuenta__fecha_nacimiento__lte=_referencia_edad(campania))
-    tickets = (tickets
+    tickets = (_en_la_lista(campania)
                .select_related("cuenta")
                .order_by("numero"))
     prefijo = campania.prefijo_ticket
@@ -185,7 +198,7 @@ def tickets_csv(actor, campania_id):
         for t in tickets.iterator(chunk_size=2000):
             cantidad += 1
             c = t.cuenta
-            yield [f"{prefijo}-{t.numero:06d}", t.numero, c.nombres, c.apellidos, c.cedula or "Sin registrar",
+            yield [f"{prefijo}-{t.numero:06d}", t.numero, c.nombres, c.apellidos, c.cedula,
                    c.celular, t.creado_en]
 
     encabezado = ["Ticket", "Número", "Nombres", "Apellidos", "Cédula", "Celular", "Emitido"]
@@ -198,9 +211,12 @@ def tickets_csv(actor, campania_id):
     archivo.seek(0)
     sha = huella.hexdigest()
     excluidos = ""
+    motivos = [f"{n} sin cédula" for n in [fuera["sin_cedula"]] if n]
     if fuera["sin_fecha_nacimiento"] or fuera["menores"]:
-        excluidos = (f" Fuera por la edad mínima ({fuera['edad_minima']}): {fuera['sin_fecha_nacimiento']} sin fecha de "
-                     f"nacimiento y {fuera['menores']} de menores.")
+        motivos.append(f"por la edad mínima ({fuera['edad_minima']}): {fuera['sin_fecha_nacimiento']} sin fecha de "
+                       f"nacimiento y {fuera['menores']} de menores")
+    if motivos:
+        excluidos = f" Fuera de la lista: {'; '.join(motivos)}."
     _registrar(campania, EventoCampania.Tipo.TICKETS_CSV, actor,
                f"Lista oficial de tickets exportada ({cantidad} tickets).{excluidos} SHA-256: {sha}")
     return archivo, _nombre_archivo("tickets", campania), sha, cantidad

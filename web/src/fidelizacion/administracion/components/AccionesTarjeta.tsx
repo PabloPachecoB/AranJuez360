@@ -32,7 +32,7 @@ const ACCIONES: Record<Accion, { titulo: string; ayuda: string; boton: string }>
   },
   quitarCedula: {
     titulo: 'Quitar la cédula',
-    ayuda: 'Para cuando la cédula está mal escrita o es de otra persona: queda libre para su dueño real. La tarjeta sigue activa con sus compras, pero sus tickets no entran al sorteo hasta que su titular vuelva a escribir su cédula (se le pide al abrir su tarjeta).',
+    ayuda: 'Para cuando la cédula está mal escrita o es de otra persona: queda libre para su dueño real. La tarjeta sigue activa con sus compras, pero sus tickets no entran a la lista oficial del sorteo hasta que su titular vuelva a escribir una cédula (se le pide al abrir su tarjeta). Si la registró a propósito, bloquea también la tarjeta: así no puede volver a escribir la misma cédula antes que su dueño real.',
     boton: 'Quitar cédula',
   },
 }
