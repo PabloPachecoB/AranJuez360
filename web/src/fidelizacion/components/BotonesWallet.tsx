@@ -88,6 +88,25 @@ export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDe
           Apple Wallet · pronto
         </button>
       )}
+      {!appleDisponible && (
+        // Mientras Apple Wallet no esté activo: la tarjeta funciona igual en cualquier celular.
+        <div className="rounded-lg bg-surface-container-low px-3 py-2 font-body-sm text-body-sm text-on-surface-variant">
+          <p className="font-semibold text-on-surface">¿iPhone o sin Wallet? Tu tarjeta funciona igual:</p>
+          <ul className="mt-1 list-disc pl-5">
+            <li>
+              <strong>iPhone:</strong> abre esta página en Safari, toca Compartir y luego «Agregar a inicio». Te queda
+              un ícono con tu tarjeta.
+            </li>
+            <li>
+              <strong>Cualquier celular:</strong> saca una captura de pantalla de tu QR y muéstrala en recepción.
+            </li>
+            <li>
+              <strong>Si no puedes mostrar el QR:</strong> en recepción pueden escribir tu código (el PA-… que está
+              debajo del QR). Anótalo por si acaso.
+            </li>
+          </ul>
+        </div>
+      )}
       {deshabilitado && (
         <p id="wallet-ayuda" className="text-center text-on-surface-variant">
           {motivoDeshabilitado}

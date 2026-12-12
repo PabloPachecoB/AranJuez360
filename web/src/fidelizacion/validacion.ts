@@ -36,7 +36,29 @@ export function errorCorreo(correo: string): string | null {
   if (!texto) return "Escribe tu correo.";
   const [usuario, dominio = ""] = texto.split("@");
   if (!texto.includes("@") || !usuario || !dominio.includes(".") || dominio.endsWith(".")) return "Correo incompleto.";
+  const sugerido = sugerenciaCorreo(texto);
+  if (sugerido) return `¿Quisiste decir ${sugerido}? Revisa cómo está escrito tu correo.`;
   return CORREO.test(texto) ? null : "Revisa tu correo.";
+}
+
+// Los mismos dominios mal escritos que rechaza el servidor (sorteo/services.py): el código nunca llegaría.
+const DOMINIOS_MAL_ESCRITOS: Record<string, string> = {
+  "gmial.com": "gmail.com", "gmal.com": "gmail.com", "gamil.com": "gmail.com", "gmai.com": "gmail.com",
+  "gmail.co": "gmail.com", "gmail.con": "gmail.com", "gmail.cm": "gmail.com", "gmail.om": "gmail.com",
+  "gmaill.com": "gmail.com", "gmail.comm": "gmail.com", "gnail.com": "gmail.com", "gmail.es": "gmail.com",
+  "hotmial.com": "hotmail.com", "hotmal.com": "hotmail.com", "hotmail.con": "hotmail.com",
+  "hotmail.co": "hotmail.com", "hotmai.com": "hotmail.com", "hotamil.com": "hotmail.com",
+  "outlok.com": "outlook.com", "outlook.con": "outlook.com", "outllook.com": "outlook.com",
+  "yaho.com": "yahoo.com", "yahoo.con": "yahoo.com", "yahooo.com": "yahoo.com",
+  "icloud.con": "icloud.com", "iclod.com": "icloud.com",
+};
+
+export function sugerenciaCorreo(correo: string): string | null {
+  const texto = correo.trim().toLowerCase();
+  const i = texto.lastIndexOf("@");
+  if (i <= 0) return null;
+  const bueno = DOMINIOS_MAL_ESCRITOS[texto.slice(i + 1)];
+  return bueno ? `${texto.slice(0, i)}@${bueno}` : null;
 }
 
 export function errorNombre(valor: string): string | null {
@@ -46,10 +68,15 @@ export function errorNombre(valor: string): string | null {
   return NOMBRE.test(texto.normalize("NFC")) ? null : "Usa solo letras.";
 }
 
+// Igual que el servidor (sorteo/identidad.py): número de 4 a 10 dígitos, complemento opcional (dígito y letra,
+// «1B») y lugar opcional; «E-» para extranjeros.
+const CEDULA = /^(E-?)?\d{4,10}(?:[ -]*[0-9][A-Z])?(?:[ -]*(LP|CB|SC|OR|PT|CH|TJ|BE|BN|PD|PA))?$/;
+
 export function errorCedula(valor: string): string | null {
-  return /^[A-Z0-9][A-Z0-9 .-]{2,23}$/.test(valor.trim().toUpperCase())
+  const texto = valor.trim().toUpperCase().replace(/\./g, "").replace(/\s+/g, " ");
+  return CEDULA.test(texto)
     ? null
-    : "Escribe tu cédula, incluido el complemento si corresponde.";
+    : "Escribe tu cédula como está en tu carnet: el número, el complemento si tiene (ej. 1234567-1B) y, si quieres, el lugar (LP, SC, CB…).";
 }
 
 export function fechaLocalHoy(): string {
@@ -71,5 +98,6 @@ export function errorFechaNacimiento(valor: string, edadMinima = 0): string | nu
   if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) return "Escribe tu fecha de nacimiento.";
   const hoy = fechaLocalHoy();
   if (valor > hoy) return "La fecha de nacimiento no puede estar en el futuro.";
+  if (cumpleEdad(valor, 110) < hoy) return "Revisa el año de tu fecha de nacimiento.";
   return edadMinima > 0 && cumpleEdad(valor, edadMinima) > hoy ? `Este sorteo es solo para mayores de ${edadMinima} años.` : null;
 }

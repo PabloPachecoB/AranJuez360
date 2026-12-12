@@ -156,6 +156,8 @@ export interface FacturaPorRevisar {
   cliente: string;
   campania: string;
   tickets_nuevos: string[];
+  /** Dato que ya no cumple las reglas (NIT o CUF): hay que corregirlo antes de aprobar. */
+  aviso?: string;
 }
 
 export async function bandejaRecepcion(): Promise<{ total: number; results: FacturaPorRevisar[] }> {

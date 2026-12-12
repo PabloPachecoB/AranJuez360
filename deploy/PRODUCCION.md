@@ -121,22 +121,79 @@ Pide la contraseña sin mostrarla. **Comprobar:** entra al panel con esa cuenta.
 
 ## 8. Respaldo diario (antes de cargar datos reales)
 
+Todo lo del cliente (cuentas, facturas, tickets, fotos) vive **solo en este servidor**: el Wallet y la web solo lo
+muestran. Sin respaldo, un disco dañado borra el sorteo entero.
+
+El script [`respaldar.sh`](respaldar.sh) copia la **base de datos** y las **fotos de facturas y datos subidos** a
+`~/respaldos`. Comprueba que cada copia esté completa y **solo entonces** borra las viejas (14 días la base, 7 las
+fotos): si algo falla, avisa y no toca lo que ya había. No copia secretos (`.env`, llave de Google, certificados de
+Apple): esos guárdalos aparte, una vez, en un lugar seguro.
+
+**Primera vez (a mano, para ver que funciona):**
+
 ```bash
-mkdir -p ~/respaldos
-crontab -e
+cd ~/AranJuez360/deploy
+./respaldar.sh --probar
 ```
 
-Agrega (respaldo a las 03:00, guarda 14 días; y la limpieza diaria del sorteo a las 04:00):
+Tiene que terminar con dos líneas:
+
+```
+... RESPALDO OK  base 1.2M, fotos 35M, quedan 40000 MB libres
+... PRUEBA OK  el respaldo se restaura: cuentas 120, compras 340, tickets 95
+```
+
+`--probar` restaura la copia en una base desechable y cuenta los registros: los números deben parecerse a los reales.
+No toca la base de producción.
+
+**Automático:** `crontab -e` y agrega:
 
 ```cron
-0 3 * * * cd ~/AranJuez360/deploy && docker compose -f docker-compose.yml exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > ~/respaldos/db-$(date +\%F).sql.gz && find ~/respaldos -name 'db-*.sql.gz' -mtime +14 -delete
-0 4 * * * cd ~/AranJuez360/deploy && docker compose -f docker-compose.yml exec -T backend python manage.py limpiar_sorteo
+# Respaldo todos los días a las 03:00; los domingos, además, prueba que se pueda restaurar
+0 3 * * 1-6 $HOME/AranJuez360/deploy/respaldar.sh          >> $HOME/respaldos/cron.log 2>&1
+0 3 * * 0   $HOME/AranJuez360/deploy/respaldar.sh --probar >> $HOME/respaldos/cron.log 2>&1
+# Limpieza diaria del sorteo
+0 4 * * *   cd $HOME/AranJuez360/deploy && docker compose -f docker-compose.yml exec -T backend python manage.py limpiar_sorteo
 ```
 
-Funciona sin `sudo` porque `paseo` está en el grupo `docker` (paso 2). Copia los respaldos **fuera del VPS** (por
-ejemplo, con `rsync` a otra máquina o al almacenamiento de Hostinger) al menos una vez por semana.
+(Reemplaza la línea de respaldo anterior con `pg_dump ... | gzip`, si ya la tenías.) Funciona sin `sudo` porque
+`paseo` está en el grupo `docker` (paso 2).
 
-**Comprobar:** corre la primera línea a mano y verifica que aparece `~/respaldos/db-AAAA-MM-DD.sql.gz` con tamaño > 0.
+**Revisar una vez por semana** (2 minutos):
+
+```bash
+tail -n 8 ~/respaldos/respaldo.log     # deben verse RESPALDO OK de cada día y PRUEBA OK del domingo
+```
+
+Si ves `ERROR`, el mensaje dice qué pasó (contenedor caído, poco disco, copia incompleta).
+
+### Copia fuera del servidor (semanal)
+
+Si el VPS se pierde, sus respaldos se pierden con él. Una vez por semana bájalos a otra máquina. Desde una
+computadora con Windows (PowerShell) o Linux:
+
+```bash
+scp -r paseo@IP_DEL_VPS:respaldos/ ./respaldos-paseo/
+```
+
+Guarda esa carpeta en un disco o nube **privada** del Paseo: tiene datos personales (nombres, cédulas, correos).
+
+### Restaurar (solo en una emergencia, con una persona del equipo al lado)
+
+Reemplaza la base entera por la del respaldo. Antes, haz un respaldo de lo que hay (`./respaldar.sh`).
+
+```bash
+cd ~/AranJuez360/deploy
+ARCHIVO=~/respaldos/db-AAAA-MM-DD-HHMM.sql.gz          # el que quieres recuperar
+docker compose -f docker-compose.yml stop backend wallet
+docker compose -f docker-compose.yml exec -T db sh -c 'dropdb -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+gunzip -c "$ARCHIVO" | docker compose -f docker-compose.yml exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB"'
+# Fotos (opcional): reemplaza las carpetas por las del respaldo
+docker compose -f docker-compose.yml start backend
+docker compose -f docker-compose.yml exec -T backend sh -c 'rm -rf /app/mediafiles/* /app/datos/* && tar xzf - -C /app' < ~/respaldos/archivos-AAAA-MM-DD-HHMM.tar.gz
+docker compose -f docker-compose.yml up -d
+docker compose -f docker-compose.yml exec -T backend python manage.py verificar_tickets
+```
 
 ## 9. Prueba con uno mismo
 

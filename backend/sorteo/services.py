@@ -58,6 +58,26 @@ def campania_del_pase() -> Campania | None:
     )
 
 
+# Dominios mal escritos más comunes: el código nunca llegaría. Se rechazan sugiriendo el correcto.
+DOMINIOS_MAL_ESCRITOS = {
+    "gmial.com": "gmail.com", "gmal.com": "gmail.com", "gamil.com": "gmail.com", "gmai.com": "gmail.com",
+    "gmail.co": "gmail.com", "gmail.con": "gmail.com", "gmail.cm": "gmail.com", "gmail.om": "gmail.com",
+    "gmaill.com": "gmail.com", "gmail.comm": "gmail.com", "gnail.com": "gmail.com", "gmail.es": "gmail.com",
+    "hotmial.com": "hotmail.com", "hotmal.com": "hotmail.com", "hotmail.con": "hotmail.com",
+    "hotmail.co": "hotmail.com", "hotmai.com": "hotmail.com", "hotamil.com": "hotmail.com",
+    "outlok.com": "outlook.com", "outlook.con": "outlook.com", "outllook.com": "outlook.com",
+    "yaho.com": "yahoo.com", "yahoo.con": "yahoo.com", "yahooo.com": "yahoo.com",
+    "icloud.con": "icloud.com", "iclod.com": "icloud.com",
+}
+
+
+def sugerencia_correo(correo: str) -> str | None:
+    """«ana@gmial.com» → «ana@gmail.com»; None si el dominio no está en la lista de errores comunes."""
+    usuario, _, dominio = (correo or "").strip().lower().rpartition("@")
+    bueno = DOMINIOS_MAL_ESCRITOS.get(dominio)
+    return f"{usuario}@{bueno}" if usuario and bueno else None
+
+
 def normalizar_correo(valor: str) -> str | None:
     """Correo en minúsculas, con dominio de internet (sin «localhost» ni direcciones IP entre corchetes)."""
     correo = (valor or "").strip().lower()
@@ -66,7 +86,7 @@ def normalizar_correo(valor: str) -> str | None:
     except DjangoValidationError:
         return None
     dominio = correo.rpartition("@")[2]
-    if "." not in dominio or dominio.startswith("["):
+    if "." not in dominio or dominio.startswith("[") or dominio in DOMINIOS_MAL_ESCRITOS:
         return None
     return correo
 
@@ -102,6 +122,9 @@ def mensaje_correo(valor: str) -> str:
     usuario, arroba, dominio = texto.partition("@")
     if not arroba or not usuario or "." not in dominio or dominio.endswith("."):
         return "Correo incompleto."
+    sugerido = sugerencia_correo(texto)
+    if sugerido:
+        return f"¿Quisiste decir {sugerido}? Revisa cómo está escrito tu correo."
     return "Revisa tu correo."
 
 
@@ -140,6 +163,44 @@ def _cuenta_verificada(canal: str, destino: str) -> CuentaFidelizacion | None:
     else:
         filtro = {"celular": destino, "celular_verificado_en__isnull": False}
     return CuentaFidelizacion.objects.filter(estado=CuentaFidelizacion.Estado.ACTIVA, **filtro).first()
+
+
+_MENSAJE_CEDULA_REGISTRADA = (
+    "Esa cédula ya tiene una tarjeta. Si tu carnet tiene complemento (por ejemplo 1234567-1B), escríbelo completo. "
+    "Si la tarjeta es tuya, entra con «Recuperar mi tarjeta». Si no es tuya, avisa en recepción con tu carnet: "
+    "la administración del Paseo lo revisa.")
+_MENSAJE_CEDULA_EN_OTRA = (
+    "Esa cédula ya está en otra tarjeta. Revisa el complemento del carnet (por ejemplo 1234567-1B). Si de verdad es "
+    "de esta persona, pide a la administración del Paseo que lo revise.")
+
+
+def exigir_cedula_libre(cedula: str, excluir_pk: int | None = None, *, quien: str = "cliente") -> None:
+    """Una sola tarjeta activa (o bloqueada) por persona: misma cédula = misma persona, aunque cambie el correo.
+
+    Dentro de una transacción: toma el candado de esa cédula para que dos registros simultáneos no pasen los dos.
+    Las tarjetas pendientes (sin verificar) y las dadas de baja no cuentan.
+    """
+    from .identidad import clave_cedula
+
+    clave = clave_cedula(cedula)
+    if not clave:
+        return
+    _bloquear_contacto(f"cedula:{clave}")
+    otras = CuentaFidelizacion.objects.filter(
+        cedula_clave=clave, estado__in=[CuentaFidelizacion.Estado.ACTIVA, CuentaFidelizacion.Estado.BLOQUEADA])
+    if excluir_pk is not None:
+        otras = otras.exclude(pk=excluir_pk)
+    otra = otras.order_by("pk").first()
+    if otra is None:
+        return
+    if quien == "admin":
+        # Solo el admin ve en qué tarjeta está, para revisarla y, si corresponde, quitársela («Quitar cédula»).
+        raise SorteoError(
+            "cedula_registrada",
+            f"Esa cédula ya está en la tarjeta de {otra.nombre_reducido} (cuenta #{otra.pk}). Si es un error, "
+            "ábrela en Participantes y usa «Quitar cédula».", 409)
+    raise SorteoError("cedula_registrada", _MENSAJE_CEDULA_REGISTRADA if quien == "cliente" else _MENSAJE_CEDULA_EN_OTRA,
+                      409)
 
 
 def _bloquear_contacto(destino: str) -> None:
@@ -210,6 +271,8 @@ def registrar(*, nombres, apellidos, correo, celular, canal, acepta_terminos, ip
                 "contacto_registrado",
                 f"Ya tienes una tarjeta con ese {'correo' if es_correo else 'celular'}. Entra a tu tarjeta.", 409,
             )
+        if cedula:
+            exigir_cedula_libre(cedula)
 
         campo = "correo" if canal == DesafioContacto.Canal.CORREO else "celular"
         cuenta = (
@@ -234,7 +297,7 @@ def registrar(*, nombres, apellidos, correo, celular, canal, acepta_terminos, ip
 
 
 def recuperar(contacto: str, ip: str = "") -> DesafioContacto:
-    """Pide un código para volver a entrar. Sin una tarjeta con ese contacto, responde «… inválido.»"""
+    """Pide un código para volver a entrar. Sin una tarjeta con ese contacto lo dice (404 `sin_tarjeta`)."""
     normalizado = normalizar_contacto(contacto)
     if normalizado is None:
         mensaje = mensaje_correo(contacto) if "@" in (contacto or "") else mensaje_celular(contacto)
@@ -250,7 +313,9 @@ def recuperar(contacto: str, ip: str = "") -> DesafioContacto:
             con_ese_dato = CuentaFidelizacion.objects.filter(**{campo: destino})
             if con_ese_dato.filter(estado=CuentaFidelizacion.Estado.BLOQUEADA, **{f"{campo}_verificado_en__isnull": False}).exists():
                 raise SorteoError("cuenta_bloqueada", "Tu tarjeta está bloqueada. Pide ayuda en el mostrador.", 403)
-            raise SorteoError("sin_tarjeta", f"{campo.capitalize()} inválido.", 404)
+            raise SorteoError(
+                "sin_tarjeta",
+                f"No encontramos una tarjeta con ese {campo}. Revisa que esté bien escrito o regístrate.", 404)
         return _crear_desafio(cuenta, canal, destino, DesafioContacto.Proposito.RECUPERAR, ip)
 
 
@@ -313,6 +378,8 @@ def _confirmar(desafio: DesafioContacto) -> CuentaFidelizacion:
     desafio.save(update_fields=["usado", "verificado_en"])
     if desafio.proposito == DesafioContacto.Proposito.REGISTRO:
         campo = "correo_verificado_en" if desafio.canal == DesafioContacto.Canal.CORREO else "celular_verificado_en"
+        # Otra tarjeta con la misma cédula pudo activarse mientras este código esperaba.
+        exigir_cedula_libre(cuenta.cedula, excluir_pk=cuenta.pk)
         setattr(cuenta, campo, ahora)
         cuenta.estado = CuentaFidelizacion.Estado.ACTIVA
         try:
@@ -622,6 +689,30 @@ def _antes(cuenta: CuentaFidelizacion, campo: str) -> str:
     return f"año {valor.year}"
 
 
+def quitar_cedula(cuenta_id: int, actor, motivo: str) -> CuentaFidelizacion:
+    """El admin quita la cédula de una tarjeta (error de tipeo, o alguien registró la cédula de otra persona).
+
+    Libera la cédula para su dueño real. La tarjeta sigue activa con sus compras; sus tickets no entran a la lista
+    del sorteo hasta que su titular complete otra vez la cédula (se le pide al abrir su tarjeta). Queda en la
+    auditoría con el motivo y el valor anterior enmascarado.
+    """
+    motivo = (motivo or "").strip()
+    if len(motivo) < 5:
+        raise SorteoError("motivo_requerido", "Escribe el motivo (al menos 5 letras).", 400)
+    with transaction.atomic():
+        cuenta = CuentaFidelizacion.objects.select_for_update().filter(pk=cuenta_id).first()
+        if cuenta is None:
+            raise SorteoError("cuenta_no_existe", "No se encontró esa tarjeta.", 404)
+        if not cuenta.cedula:
+            raise SorteoError("sin_cedula", "Esta tarjeta no tiene cédula.", 409)
+        antes = _antes(cuenta, "cedula")
+        cuenta.cedula = ""
+        cuenta.save(update_fields=["cedula"])
+        _auditar(cuenta, EventoAuditoria.Tipo.DATOS_CORREGIDOS, actor=actor,
+                 detalle=f"Cédula quitada por la administración ({motivo}); antes: cédula {antes}")
+    return cuenta
+
+
 def completar_datos_cupon(cuenta_pk: int, *, cedula: str, fecha_nacimiento, actor=None, quien: str,
                           puede_corregir: bool, es_admin: bool = False) -> CuentaFidelizacion:
     """Guarda la cédula y la fecha de nacimiento del cupón y lo deja auditado (sin los valores).
@@ -641,6 +732,9 @@ def completar_datos_cupon(cuenta_pk: int, *, cedula: str, fecha_nacimiento, acto
                 "datos_cupon_congelados",
                 "El sorteo de esta campaña ya cerró su revisión: los datos del cupón solo los corrige la "
                 "administración del Paseo.", 409)
+        if "cedula" in cambiados and cuenta.estado != CuentaFidelizacion.Estado.PENDIENTE:
+            exigir_cedula_libre(cedula, excluir_pk=cuenta.pk,
+                                quien="admin" if es_admin else ("recepcion" if puede_corregir else "cliente"))
         if not puede_corregir and any(getattr(cuenta, k) not in ("", None) for k in cambiados):
             raise SorteoError(
                 "datos_cupon_registrados",

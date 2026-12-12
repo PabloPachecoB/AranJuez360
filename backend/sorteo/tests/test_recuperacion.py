@@ -43,7 +43,7 @@ class RecuperacionTests(SorteoBase):
         mail.outbox.clear()
         r = self.post("recuperar/", {"contacto": "maria@ejemplo.com"})
         self.assertEqual((r.status_code, r.data["codigo"]), (404, "sin_tarjeta"))
-        self.assertEqual(r.data["detail"], "Correo inválido.")
+        self.assertEqual(r.data["detail"], "No encontramos una tarjeta con ese correo. Revisa que esté bien escrito o regístrate.")
         self.assertEqual(len(mail.outbox), 0)
 
     def test_si_no_hay_tarjeta_con_ese_dato_lo_dice(self):
@@ -51,10 +51,10 @@ class RecuperacionTests(SorteoBase):
         mail.outbox.clear()
         por_correo = self.post("recuperar/", {"contacto": "nadie@ejemplo.com"})
         self.assertEqual((por_correo.status_code, por_correo.data["codigo"]), (404, "sin_tarjeta"))
-        self.assertEqual(por_correo.data["detail"], "Correo inválido.")
+        self.assertEqual(por_correo.data["detail"], "No encontramos una tarjeta con ese correo. Revisa que esté bien escrito o regístrate.")
         por_celular = self.post("recuperar/", {"contacto": "78945631"})
         self.assertEqual((por_celular.status_code, por_celular.data["codigo"]), (404, "sin_tarjeta"))
-        self.assertEqual(por_celular.data["detail"], "Celular inválido.")
+        self.assertEqual(por_celular.data["detail"], "No encontramos una tarjeta con ese celular. Revisa que esté bien escrito o regístrate.")
         # no se envía nada ni se gasta el cupo de códigos de ese contacto
         self.assertEqual(len(mail.outbox), 0)
         self.assertEqual(DesafioContacto.objects.filter(destino__in=["nadie@ejemplo.com", "78945631"]).count(), 0)

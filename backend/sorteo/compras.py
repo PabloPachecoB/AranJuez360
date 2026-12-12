@@ -9,6 +9,7 @@ Reglas (docs/TAREAS_AGENTES.md, T1):
 - Un local solo ve y devuelve sus compras; el admin del Paseo puede devolver cualquiera.
 - El pase de Wallet se actualiza fuera de la petición (lo marca PENDIENTE; lo publica `sincronizar_pases`).
 """
+import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -33,8 +34,14 @@ def normalizar_comprobante(valor: str) -> str:
 
 
 def normalizar_nit(valor: str) -> str:
-    """Solo dígitos: «1020-304 » y «1020304» son el mismo NIT."""
-    return "".join(c for c in (valor or "") if c.isdigit())[:20]
+    """Solo dígitos: «1020-304 » y «1020304» son el mismo NIT. Letras o un NIT de ceros no se aceptan en silencio."""
+    texto = (valor or "").strip()
+    if re.search(r"[^0-9 .\-]", texto):
+        raise SorteoError("nit_invalido", "El NIT solo lleva números: cópialo de la parte de arriba de la factura.", 400)
+    nit = "".join(c for c in texto if c.isdigit())
+    if len(nit) > 20 or (nit and not nit.strip("0")):
+        raise SorteoError("nit_invalido", "Revisa el NIT: cópialo de la parte de arriba de la factura.", 400)
+    return nit
 
 
 def _filtro_de(usuario: Usuario) -> dict:
@@ -46,9 +53,19 @@ def _filtro_de(usuario: Usuario) -> dict:
     return {"empresa_id": usuario.empresa_id}
 
 
+_MONTO = re.compile(r"\d+(?:[.,]\d{1,2})?")
+_CON_MILES = re.compile(r"\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?")
+
+
 def _monto(valor) -> Decimal:
+    texto = str(valor if valor is not None else "").strip()
+    if _CON_MILES.fullmatch(texto) and not _MONTO.fullmatch(texto):
+        # «1.500», «50.000» o «1.500,00»: el punto de miles cambiaría el monto (1,5 o 50).
+        raise SorteoError("monto_invalido", "Escribe el monto sin puntos de miles: por ejemplo 1500 o 80,50.", 400)
+    if not _MONTO.fullmatch(texto):
+        texto = "NaN"  # «1e3», «Bs 300», «abc»: solo números con hasta 2 decimales
     try:
-        monto = Decimal(str(valor).replace(",", "."))
+        monto = Decimal(texto.replace(",", "."))
     except (InvalidOperation, ValueError):
         monto = Decimal("NaN")
     if not monto.is_finite() or monto <= 0 or monto > MONTO_MAXIMO or monto != monto.quantize(Decimal("0.01")):

@@ -93,6 +93,11 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
           Enviada el {new Date(factura.enviada_en).toLocaleString("es-BO")}
         </p>
       </div>
+      {factura.aviso && (
+        <p role="alert" className="rounded-lg bg-error-container p-space-sm font-body-sm text-body-sm text-on-error-container">
+          {factura.aviso}
+        </p>
+      )}
       {fotoUrl ? (
         <a href={fotoUrl} target="_blank" rel="noreferrer" title="Abrir la foto en grande">
           <img src={fotoUrl} alt={`Factura ${factura.comprobante}`} className="w-full max-h-[28rem] rounded-lg object-contain bg-black" />
