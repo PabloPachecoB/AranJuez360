@@ -4,6 +4,7 @@ import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWalle
 import { leerQrFactura } from "./facturaQr";
 import { TIPOS_FOTO, prepararFotoTicket } from "./fotoTicket";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
+import { VisorQr } from "./VisorQr";
 import { QrRegistroCliente } from "./QrRegistroCliente";
 import { DatosCuponRecepcion } from "./DatosCuponRecepcion";
 import { CampoCuf } from "../components/CampoCuf";
@@ -144,7 +145,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
     }
   }
 
-  const { videoRef, estado: estadoCamara, reintentar: reintentarCamara } = useEscanerQR(
+  const { videoRef, estado: estadoCamara, reintentar: reintentarCamara, lento, linterna, alternarLinterna } = useEscanerQR(
     paso === "buscar" && modoEntrada === "camara",
     (valor) => {
       if (yaDetectado.current) return;
@@ -155,12 +156,15 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
   );
 
   // Recepción: la cámara lee el QR impreso en la factura y llena NIT y número (y el monto si viene).
-  const { videoRef: videoFacturaRef, estado: estadoCamaraFactura } = useEscanerQR(
+  const camaraFactura = useEscanerQR(
     paso === "formulario" && leyendoFactura,
     (valor) => {
       const datos = leerQrFactura(valor);
       if (!datos) {
-        setAvisoFactura({ texto: "Ese QR no es de una factura. Escribe el NIT y el número a mano.", error: true });
+        setAvisoFactura({
+          texto: "Ese QR no es de una factura (¿es la tarjeta del cliente?). Apunta al QR impreso en la factura, o escribe el NIT y el número a mano.",
+          error: true,
+        });
         return;
       }
       setNit(datos.nit);
@@ -169,6 +173,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
       if (datos.monto) setMonto((m) => m || datos.monto!.replace(".", ","));
       if (datos.fecha) setFechaFactura(datos.fecha);
       setLeyendoFactura(false);
+      navigator.vibrate?.(80);
       setAvisoFactura({
         texto: datos.monto ? "Factura leída. Revisa que el monto coincida." : "Factura leída. Escribe el monto total de la factura.",
         error: false,
@@ -355,32 +360,27 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
           )}
 
           {modoEntrada === "camara" && (
-            <div className="rounded-xl overflow-hidden bg-black aspect-square flex flex-col items-center justify-center gap-space-sm">
-              {/* El video siempre está en la página para que la cámara pueda conectarse a él;
-                  solo se muestra cuando está activa. */}
-              {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-              <video
-                ref={videoRef}
-                className={estadoCamara === "activa" ? "w-full h-full object-cover" : "hidden"}
-                muted
-                playsInline
-              />
-              {estadoCamara !== "activa" && MENSAJES_CAMARA[estadoCamara] && (
-                <p role="status" className="font-body-sm text-body-sm text-white text-center px-space-md">
-                  {MENSAJES_CAMARA[estadoCamara]}
-                </p>
-              )}
+            <VisorQr
+              videoRef={videoRef}
+              estado={estadoCamara}
+              lento={lento}
+              linterna={linterna}
+              alternarLinterna={alternarLinterna}
+              indicacion="Pon el QR de la tarjeta del cliente dentro del cuadro"
+              consejo="¿No lo lee? Sube el brillo del celular del cliente y acércalo o aléjalo un poco. O usa «Escribir código»."
+              mensaje={MENSAJES_CAMARA[estadoCamara]}
+            >
               {CAMARA_REINTENTABLE.includes(estadoCamara) && (
                 <button type="button" onClick={reintentarCamara} className={botonSobreVideo}>
                   Reintentar cámara
                 </button>
               )}
-              {estadoCamara !== "activa" && estadoCamara !== "pidiendo-permiso" && (
+              {estadoCamara !== "pidiendo-permiso" && (
                 <button type="button" onClick={() => setModoEntrada("manual")} className={botonSobreVideo}>
                   Escribir código
                 </button>
               )}
-            </div>
+            </VisorQr>
           )}
 
           {modoEntrada === "manual" && (
@@ -537,20 +537,22 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
                 {leyendoFactura ? "Cerrar cámara" : "Escanear QR de la factura"}
               </button>
               {leyendoFactura && (
-                <div className="rounded-xl overflow-hidden bg-black aspect-square flex items-center justify-center">
-                  {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-                  <video
-                    ref={videoFacturaRef}
-                    className={estadoCamaraFactura === "activa" ? "w-full h-full object-cover" : "hidden"}
-                    muted
-                    playsInline
-                  />
-                  {estadoCamaraFactura !== "activa" && MENSAJES_CAMARA[estadoCamaraFactura] && (
-                    <p role="status" className="font-body-sm text-body-sm text-white text-center px-space-md">
-                      {MENSAJES_CAMARA[estadoCamaraFactura]?.replace(/"Escribir código"/g, "los campos de abajo")}
-                    </p>
+                <VisorQr
+                  videoRef={camaraFactura.videoRef}
+                  estado={camaraFactura.estado}
+                  lento={camaraFactura.lento}
+                  linterna={camaraFactura.linterna}
+                  alternarLinterna={camaraFactura.alternarLinterna}
+                  indicacion="Pon el QR de la factura dentro del cuadro"
+                  consejo="¿No lo lee? Acerca la factura hasta que el QR llene el cuadro, estírala y evita el reflejo de la luz. Si no, escribe los datos abajo."
+                  mensaje={MENSAJES_CAMARA[camaraFactura.estado]?.replace(/"Escribir código"/g, "los campos de abajo")}
+                >
+                  {CAMARA_REINTENTABLE.includes(camaraFactura.estado) && (
+                    <button type="button" onClick={camaraFactura.reintentar} className={botonSobreVideo}>
+                      Reintentar cámara
+                    </button>
                   )}
-                </div>
+                </VisorQr>
               )}
               {avisoFactura && (
                 <p role={avisoFactura.error ? "alert" : "status"}

@@ -68,7 +68,7 @@ export function leerQrFactura(texto: string): DatosFactura | null {
 
 /**
  * Busca el QR dentro de la foto de la factura (el cliente fotografía la factura entera). Prueba la foto
- * reducida y, si no lo encuentra, la mitad de abajo (donde suele ir el QR) más grande. Sin QR: null.
+ * reducida, la mitad de abajo (donde suele ir el QR) más grande y, si el QR salió chico, por partes. Sin QR: null.
  */
 export async function leerQrDeFoto(archivo: File): Promise<DatosFactura | null> {
   let imagen: ImageBitmap;
@@ -84,11 +84,17 @@ export async function leerQrDeFoto(archivo: File): Promise<DatosFactura | null> 
     imagen.close();
     return null;
   }
+  const W = imagen.width;
+  const H = imagen.height;
+  // [x, y, ancho, alto] del recorte en la foto, y el lado largo con el que se analiza. Primero la foto entera;
+  // si el QR salió chico (factura entera desde lejos), por partes que se solapan, cada una más grande.
   const intentos: [number, number, number, number, number][] = [
-    // [x, y, ancho, alto] del recorte en la foto, y el lado largo con el que se analiza
-    [0, 0, imagen.width, imagen.height, 1400],
-    [0, imagen.height / 2, imagen.width, imagen.height / 2, 1800],
-    [0, 0, imagen.width, imagen.height, 2400],
+    [0, 0, W, H, 1400],
+    [0, H / 2, W, H / 2, 1800],
+    [0, 0, W, H, 2400],
+    [W * 0.15, H * 0.15, W * 0.7, H * 0.7, 2000],
+    ...[0, 0.3, 0.6].flatMap((fy) => [0, 0.45].map(
+      (fx) => [W * fx, H * fy, W * 0.55, H * 0.4, 1400] as [number, number, number, number, number])),
   ];
   try {
     for (const [x, y, ancho, alto, lado] of intentos) {
@@ -97,7 +103,12 @@ export async function leerQrDeFoto(archivo: File): Promise<DatosFactura | null> 
       lienzo.height = Math.round(alto * escala);
       ctx.drawImage(imagen, x, y, ancho, alto, 0, 0, lienzo.width, lienzo.height);
       const pixeles = ctx.getImageData(0, 0, lienzo.width, lienzo.height);
-      const qr = jsQR(pixeles.data, pixeles.width, pixeles.height);
+      let qr: ReturnType<typeof jsQR> = null;
+      try {
+        qr = jsQR(pixeles.data, pixeles.width, pixeles.height, { inversionAttempts: "attemptBoth" });
+      } catch {
+        qr = null; // jsqr a veces falla con recortes borrosos: se prueba el siguiente
+      }
       const datos = qr ? leerQrFactura(qr.data) : null;
       if (datos) return datos;
     }
