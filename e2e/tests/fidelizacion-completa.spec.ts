@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { CARPETA_CORREOS } from '../playwright.config';
 import { iniciarSesion } from '../utilidades/login';
-import { asegurarSorteo, crearTarjeta, enDias } from '../utilidades/sorteo';
+import { cedulaUnica, asegurarSorteo, crearTarjeta, enDias } from '../utilidades/sorteo';
 
 async function sinDesborde(page: Page) {
   const ancho = page.viewportSize()!.width;
@@ -51,14 +51,15 @@ test('alta del personal, registro del cliente, revisión, correo con PDF y segui
   await expect(recepcion.getByRole('tab', { name: /Subidas por clientes/ })).toBeVisible();
 
   const cliente = await browser.newPage();
-  const codigo = await crearTarjeta(cliente);
+  const cedula = cedulaUnica();
+  const codigo = await crearTarjeta(cliente, cedula);
   await page.goto('/fidelizacion/cuentas');
   await page.getByRole('searchbox', { name: 'Buscar cliente' }).fill(codigo);
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   const cuenta = page.getByRole('list', { name: 'Cuentas de fidelización' }).getByRole('listitem');
   await expect(cuenta).toHaveCount(1);
   await expect(cuenta).toContainText('Lucía Prueba Compras');
-  await expect(cuenta).toContainText('1234567 1A');
+  await expect(cuenta).toContainText(cedula);
   await expect(cuenta).toContainText('Monto aprobadoBs 0');
   await page.setViewportSize({ width: 390, height: 844 });
   const menu = page.getByRole('complementary', { name: 'Navegación del panel administrativo' });
@@ -77,7 +78,7 @@ test('alta del personal, registro del cliente, revisión, correo con PDF y segui
   const subida = cliente.getByRole('region', { name: 'Sube tus facturas' });
   await subida.getByRole('button', { name: 'Subir', exact: true }).click();
   const numero = `FC${Date.now()}`;
-  const cuf = `AB${Date.now().toString(16).toUpperCase()}`;
+  const cuf = `AB${Date.now().toString(16).toUpperCase().padStart(24, '0')}`; // un CUF real tiene más de 20 caracteres
   await subida.getByLabel(/Foto de la factura/).setInputFiles(path.join(__dirname, '..', 'fixtures', 'ticket.jpg'));
   await subida.getByLabel('NIT de la tienda (arriba, en la factura)').fill('987654321');
   await subida.getByLabel('Número de factura').fill(numero);

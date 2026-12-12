@@ -27,14 +27,19 @@ export async function asegurarSorteo(page: Page) {
   await expect(page.getByRole('region', { name: nombre })).toBeVisible();
 }
 
+/** Una cédula distinta por persona de prueba: el sistema permite una sola tarjeta por cédula. */
+export function cedulaUnica(sello = Date.now()): string {
+  return String(1000000 + (sello % 9000000));
+}
+
 /** Registra un cliente nuevo en /tarjeta y devuelve el código de su QR. */
-export async function crearTarjeta(page: Page): Promise<string> {
+export async function crearTarjeta(page: Page, cedula?: string): Promise<string> {
   const sello = Date.now();
   const correo = `e2e.compras.${sello}@ejemplo.com`;
   await page.goto('/tarjeta');
   await page.getByLabel('Nombres').fill('Lucía');
   await page.getByLabel('Apellidos').fill('Prueba Compras');
-  await page.getByLabel('Cédula de identidad').fill('1234567 1A');
+  await page.getByLabel('Cédula de identidad').fill(cedula ?? cedulaUnica(sello));
   await page.getByLabel('Fecha de nacimiento').fill('1995-01-01');
   await page.getByRole('textbox', { name: 'Correo' }).fill(correo);
   await page.getByRole('textbox', { name: 'Celular' }).fill(`7${String(sello).slice(-7)}`);
