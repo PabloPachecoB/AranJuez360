@@ -6,6 +6,7 @@ import { BarraProgreso } from "../components/BarraProgreso";
 import { BotonesWallet } from "../components/BotonesWallet";
 import { CompletarDatosCupon } from "../components/CompletarDatosCupon";
 import { DarDeBaja } from "../components/DarDeBaja";
+import { GuardarTarjetaImagen } from "../components/GuardarTarjetaImagen";
 import { SubirFactura } from "../components/SubirFactura";
 import { Alerta, Marco, botonClase } from "../components/Marco";
 import { fechaSorteo, formatearBs, mensajeSorteo } from "../formato";
@@ -181,6 +182,8 @@ export function MiTarjetaPage() {
         )}
 
         <BotonesWallet estadoGoogle={tarjeta.pases.google} estadoApple={tarjeta.pases.apple} onPublicado={recargar} motivoDeshabilitado={motivoSinWallet(campania.estado)} />
+
+        <GuardarTarjetaImagen codigo={tarjeta.codigo} />
 
         {botonSalir}
 

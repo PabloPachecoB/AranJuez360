@@ -101,7 +101,8 @@ export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDe
             pantalla de inicio».
           </li>
           <li>
-            <strong>Cualquier celular:</strong> saca una captura de pantalla de tu QR y muéstrala en recepción.
+            <strong>Cualquier celular:</strong> toca «Guardar mi tarjeta en el celular» (abajo) o saca una captura de
+            pantalla de tu QR, y muéstrala en recepción.
           </li>
           <li>
             <strong>Si no puedes mostrar el QR:</strong> en recepción pueden escribir tu código (el PA-… que está
