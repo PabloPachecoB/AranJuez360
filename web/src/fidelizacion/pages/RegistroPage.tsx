@@ -242,6 +242,10 @@ export function RegistroPage() {
           Con este registro creas tu <strong>cuenta Paseo Aranjuez 360</strong>: hoy la usas para el sorteo y tu
           tarjeta en Wallet, y cuando salga la app del Paseo podrás usarla ahí sin volver a llenar tus datos.
         </p>
+        <p className="text-on-surface-variant">
+          Funciona en <strong>cualquier celular</strong>: con Google Wallet o guardándola en tu pantalla de inicio
+          (iPhone, Huawei y otros).
+        </p>
         <button type="submit" disabled={enviando} className={botonClase}>
           {enviando ? "Enviando código…" : "Crear mi tarjeta"}
         </button>
