@@ -3,6 +3,9 @@ import { MiTarjetaPage } from "./pages/MiTarjetaPage";
 import { RecuperarPage } from "./pages/RecuperarPage";
 import { RegistroPage } from "./pages/RegistroPage";
 import { VerificarPage } from "./pages/VerificarPage";
+import { prepararAppTarjeta } from "./appInstalable";
+
+prepararAppTarjeta();
 
 /** Páginas públicas de la tarjeta del Sorteo Paseo: no usan la sesión de los paneles. */
 export default function TarjetaApp() {

@@ -1,0 +1,18 @@
+{
+  "id": "/tarjeta/",
+  "name": "Mi tarjeta · Paseo Aranjuez 360",
+  "short_name": "Paseo 360",
+  "description": "Tu tarjeta del sorteo del Paseo Aranjuez: tu QR, tus tickets y tus facturas.",
+  "lang": "es-BO",
+  "start_url": "/tarjeta/mi?desde=app",
+  "scope": "/tarjeta/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#00324B",
+  "theme_color": "#0B1F3A",
+  "icons": [
+    { "src": "/tarjeta-icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/tarjeta-icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/tarjeta-icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
