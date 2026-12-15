@@ -183,6 +183,8 @@ REST_FRAMEWORK = {
         "sorteo_factura": env("SORTEO_FACTURA_THROTTLE", default="10/min"),
         "sorteo_factura_dia": env("SORTEO_FACTURA_DIA_THROTTLE", default="40/day"),
         "sorteo_apple": env("SORTEO_APPLE_THROTTLE", default="300/min"),  # servicio de PassKit (iPhones)
+        # Tickets de papel que el cliente registra desde su tarjeta (por tarjeta). Además hay un tope por campaña.
+        "sorteo_papel": env("SORTEO_PAPEL_THROTTLE", default="5/min"),
     },
 }
 

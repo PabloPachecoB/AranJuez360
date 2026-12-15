@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { MiTarjetaPage } from "./pages/MiTarjetaPage";
+import { PapelPage } from "./pages/PapelPage";
 import { RecuperarPage } from "./pages/RecuperarPage";
 import { RegistroPage } from "./pages/RegistroPage";
 import { VerificarPage } from "./pages/VerificarPage";
@@ -15,6 +16,7 @@ export default function TarjetaApp() {
       <Route path="/tarjeta/verificar" element={<VerificarPage />} />
       <Route path="/tarjeta/recuperar" element={<RecuperarPage />} />
       <Route path="/tarjeta/mi" element={<MiTarjetaPage />} />
+      <Route path="/tarjeta/papel" element={<PapelPage />} />
       <Route path="*" element={<Navigate to="/tarjeta" replace />} />
     </Routes>
   );

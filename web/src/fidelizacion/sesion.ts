@@ -51,3 +51,11 @@ export const desafioPendiente = {
   },
   borrar: () => escribir(globalThis.sessionStorage, CLAVE_DESAFIO, null),
 };
+
+/** Quien llega con el enlace de los tickets de papel vuelve a esa página después de crear o abrir su tarjeta. */
+const CLAVE_PAPEL = "paseo_tarjeta_ir_a_papel";
+export const volverAPapel = {
+  marcar: () => escribir(globalThis.sessionStorage, CLAVE_PAPEL, "1"),
+  pendiente: () => leer(globalThis.sessionStorage, CLAVE_PAPEL) === "1",
+  borrar: () => escribir(globalThis.sessionStorage, CLAVE_PAPEL, null),
+};
