@@ -9,6 +9,7 @@ import {
   rechazarFacturaEnviada,
   type FacturaPorRevisar,
 } from "./api";
+import { RevisionFactura } from "./RevisionFactura";
 
 const inputClase =
   "h-12 px-4 bg-surface-container-low rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary";
@@ -21,6 +22,8 @@ const MOTIVOS = [
   "La foto no se lee bien",
   "La factura es de antes del inicio de la campaña",
   "La factura no es de un local del Paseo",
+  "La factura no está a tu nombre (el apellido no coincide)",
+  "La factura no tiene nombre (S/N)",
   "Los datos no coinciden con la factura",
 ];
 
@@ -37,6 +40,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
   const [motivo, setMotivo] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [revisada, setRevisada] = useState(false);
 
   useEffect(() => {
     let url: string | null = null;
@@ -58,7 +62,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
     setGuardando(true);
     setError(null);
     try {
-      const r = await aprobarFacturaEnviada(factura.id, { nit_emisor: nit, comprobante: numero, cuf, monto, fecha_factura: fecha });
+      const r = await aprobarFacturaEnviada(factura.id, { nit_emisor: nit, comprobante: numero, cuf, monto, fecha_factura: fecha, factura_revisada: revisada });
       alTerminar(
         r.tickets_nuevos.length
           ? `Aprobada. ${factura.cliente} recibió: ${r.tickets_nuevos.join(", ")}.`
@@ -136,10 +140,14 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
         <section aria-label="Confirmar aprobación de factura" className="rounded-xl bg-primary-fixed/30 p-space-md">
           <h2 className="font-headline-sm text-headline-sm">Confirmar aprobación</h2>
           <p className="mt-2 font-body-md text-body-md">{factura.cliente} · Factura {numero} · Bs {monto}</p>
-          <p className="mt-1 mb-space-md font-body-sm text-body-sm text-on-surface-variant">Confirmas que la foto corresponde a esta compra del Paseo. Al aprobarla se acredita el monto y se emiten los tickets que correspondan.</p>
+          {factura.apellidos && (
+            <p className="mt-1 font-body-md text-body-md">Apellidos del cliente: <strong>{factura.apellidos}</strong></p>
+          )}
+          <p className="mt-1 mb-space-sm font-body-sm text-body-sm text-on-surface-variant">Al aprobarla se acredita el monto y se emiten los tickets que correspondan.</p>
+          <div className="mb-space-md"><RevisionFactura fecha={fecha} apellidos={factura.apellidos} cambiar={setRevisada} /></div>
           <div className="flex flex-wrap gap-space-sm">
             <button type="button" onClick={() => setConfirmando(false)} disabled={guardando} className={botonSecundario}>Corregir datos</button>
-            <button type="button" onClick={aprobar} disabled={guardando} className={botonPrimario}>{guardando ? 'Aprobando…' : 'Confirmar aprobación'}</button>
+            <button type="button" onClick={aprobar} disabled={guardando || !revisada} className={botonPrimario}>{guardando ? 'Aprobando…' : 'Confirmar aprobación'}</button>
           </div>
         </section>
       ) : !rechazando ? (

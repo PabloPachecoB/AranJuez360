@@ -4,6 +4,7 @@ import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWalle
 import { leerQrFactura } from "./facturaQr";
 import { TIPOS_FOTO, prepararFotoTicket } from "./fotoTicket";
 import { ACEPTA_FACTURA, avisoLectura, leerArchivoFactura } from "./facturaArchivo";
+import { RevisionFactura } from "./RevisionFactura";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 import { QrRegistroCliente } from "./QrRegistroCliente";
 import { DatosCuponRecepcion } from "./DatosCuponRecepcion";
@@ -107,6 +108,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const [leyendoArchivo, setLeyendoArchivo] = useState(false);
+  const [revisada, setRevisada] = useState(false);
 
   const [registrando, setRegistrando] = useState(false);
   const [errorRegistro, setErrorRegistro] = useState<string | null>(null);
@@ -329,6 +331,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
         foto,
         nitEmisor: recepcion ? nit.replace(/\D/g, "") : undefined,
         fechaFactura: recepcion ? fechaFactura : undefined,
+        facturaRevisada: recepcion ? revisada : undefined,
       }, modo);
       setResultado(compra);
       setPaso("resultado");
@@ -554,6 +557,9 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
           <div className="p-space-sm bg-primary-fixed/20 rounded-lg">
             <p className="font-label-md text-label-md text-on-surface-variant">Cliente</p>
             <p className="font-headline-sm text-headline-sm text-on-surface">{cliente.nombreReducido}</p>
+            {recepcion && cliente.apellidos && (
+              <p className="font-body-md text-body-md text-on-surface">Apellidos: <strong>{cliente.apellidos}</strong></p>
+            )}
           </div>
           {recepcion && (
             <div className="flex flex-col gap-space-sm">
@@ -752,6 +758,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             </div>
             {fotoUrl && <img src={fotoUrl} alt="Comprobante" className="rounded-lg max-h-48 object-cover self-center" />}
           </div>
+          {recepcion && <RevisionFactura fecha={fechaFactura} apellidos={cliente.apellidos} cambiar={setRevisada} />}
           {errorRegistro && <p role="alert" className={mensajeError}>{errorRegistro}</p>}
           {fallaDeRed && (
             <p className="font-body-sm text-body-sm text-on-surface-variant">
@@ -773,7 +780,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             >
               Volver a corregir
             </button>
-            <button type="button" onClick={confirmarAprobacion} disabled={registrando} className={botonPrimario}>
+            <button type="button" onClick={confirmarAprobacion} disabled={registrando || (recepcion && !revisada)} className={botonPrimario}>
               {registrando ? "Aprobando..." : fallaDeRed ? "Reintentar" : "Confirmar aprobación"}
             </button>
           </div>

@@ -209,6 +209,8 @@ class CompraSerializer(serializers.Serializer):
         "blank": "Escribe el número de factura o ticket.", "max_length": "El comprobante es demasiado largo."})
     monto = serializers.CharField(max_length=20, error_messages={"blank": "Escribe el monto del ticket."})
     clave = serializers.UUIDField(error_messages={"invalid": "Clave de la compra no válida."})
+    # Recepción marca que revisó fecha, tienda del Paseo y apellido del cliente: sin eso no se aprueba.
+    factura_revisada = serializers.BooleanField(required=False, default=False)
     # NIT de quien emitió la factura (recepción lo toma del QR de Impuestos). Opcional para la caja de un local.
     nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     cuf = serializers.CharField(max_length=128, required=False, allow_blank=True,
@@ -246,6 +248,9 @@ class FacturaEnviadaSerializer(serializers.Serializer):
 
 class AprobarEnvioSerializer(serializers.Serializer):
     """Recepción puede corregir lo que el cliente escribió mal, mirando la foto."""
+
+    # Recepción marca que revisó fecha, tienda del Paseo y apellido del cliente: sin eso no se aprueba.
+    factura_revisada = serializers.BooleanField(required=False, default=False)
 
     nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     cuf = serializers.CharField(max_length=128, required=False, allow_blank=True,

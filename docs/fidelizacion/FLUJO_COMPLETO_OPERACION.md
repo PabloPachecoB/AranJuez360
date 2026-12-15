@@ -52,6 +52,26 @@ La entrega de SMTP de pruebas es local: comprobar el proveedor real con un desti
 El ranking conserva sus reglas previas: no se confunde con el directorio de todas las cuentas ni se modifica
 la elección de ganadores como parte de este cambio. No mezclar tickets de sorteo y cupones de canje de Paseo Points.
 
+## Revisión de cada factura en recepción (pasos para el personal)
+
+El QR de la factura solo trae los datos de la tienda (NIT, número, CUF): **no dice a nombre de quién está
+ni en qué local se compró**. Eso lo verifica la persona de recepción, mirando la factura (o su foto) y el sistema.
+Antes de **Confirmar aprobación** hay que marcar tres casillas; sin ellas el botón no se activa
+(mostrador y **Subidas por clientes**) y el servidor rechaza la aprobación (`factura_revisada`).
+
+1. **Fecha.** La fecha impresa en la factura está dentro de la campaña.
+2. **Tienda del Paseo.** La factura la emitió un local del Paseo Aranjuez: nombre de la tienda y dirección
+   (sucursal) impresos en la factura. Una factura de la misma marca en otro lugar no vale.
+3. **Apellido.** El nombre de la factura («Nombre/Razón social») tiene el mismo apellido que la cuenta del cliente.
+   Recepción ve los **apellidos completos** de la cuenta junto a la factura (la caja de un local sigue viendo
+   solo «María G. P.»). Las facturas **sin nombre** («S/N», CI 0, 99001, 99002 o en blanco) no participan.
+
+Si algo no coincide, **recepción aplica su política** y se lo explica al cliente; el sistema no decide por ella.
+Para rechazar una factura subida hay motivos listos: «La factura no es de un local del Paseo»,
+«La factura no está a tu nombre (el apellido no coincide)» y «La factura no tiene nombre (S/N)».
+
+La misma factura nunca suma dos veces, aunque la traiga otra persona (se bloquea por CUF y por NIT + número).
+
 ## Diseño y comportamiento
 
 - Se conserva la paleta y tipografía del producto: índigo para acción, superficies claras para los datos

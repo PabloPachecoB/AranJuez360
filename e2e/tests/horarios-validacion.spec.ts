@@ -2,7 +2,7 @@ import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { iniciarSesion, USUARIOS } from '../utilidades/login';
-import { asegurarSorteo, crearTarjeta } from '../utilidades/sorteo';
+import { asegurarSorteo, crearTarjeta, marcarRevision } from '../utilidades/sorteo';
 
 async function abrirHorario(page: Page) {
   await page.getByRole('button', { name: 'Horario de validación' }).first().click();
@@ -51,6 +51,7 @@ test('admin define franjas; recepción respeta el horario y el cliente conserva 
     await recepcion.getByLabel('Fecha de la factura').fill(new Date().toLocaleDateString('en-CA'));
     await recepcion.getByLabel('Monto de la compra (Bs)').fill('300');
     await recepcion.getByRole('button', { name: 'Continuar' }).click();
+    await marcarRevision(recepcion);
     await recepcion.getByRole('button', { name: 'Confirmar aprobación' }).click();
     await expect(recepcion.getByRole('alert')).toContainText('Recepción valida facturas de');
     await cliente.reload();

@@ -34,7 +34,11 @@ class SorteoBase(TestCase):
 
     # --- ayudas ---
     def post(self, ruta, datos=None, **extra):
-        return self.client.post(f"{self.URL}{ruta}", datos or {}, format="json", **extra)
+        datos = dict(datos or {})
+        if ruta.startswith("recepcion/") and (ruta.endswith("/aprobar/") or ruta == "recepcion/compras/"):
+            # Recepción siempre confirma el titular; las pruebas de test_titular lo omiten a propósito.
+            datos.setdefault("factura_revisada", True)
+        return self.client.post(f"{self.URL}{ruta}", datos, format="json", **extra)
 
     def get(self, ruta, **extra):
         return self.client.get(f"{self.URL}{ruta}", **extra)

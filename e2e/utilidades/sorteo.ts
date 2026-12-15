@@ -52,3 +52,11 @@ export async function crearTarjeta(page: Page, cedula?: string): Promise<string>
   await expect(page.getByRole('region', { name: 'Tu código' })).toBeVisible();
   return (await page.getByRole('region', { name: 'Tu código' }).getByText(/^PA-[A-Z0-9]{6}$/).textContent())!.trim();
 }
+
+/** Recepción marca la revisión de la factura (fecha, tienda del Paseo y apellido) antes de aprobar. */
+export async function marcarRevision(page: Page) {
+  const revision = page.getByRole('group', { name: 'Revisa la factura' });
+  const casillas = revision.getByRole('checkbox');
+  await expect(casillas).toHaveCount(3);
+  for (const casilla of await casillas.all()) await casilla.check();
+}

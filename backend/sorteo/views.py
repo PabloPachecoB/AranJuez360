@@ -224,6 +224,8 @@ class ResolverView(_ConLimite):
         if request.user.rol in (Usuario.Rol.ADMIN, Usuario.Rol.VALIDADOR):
             # Recepción ve si al cupón le faltan datos (no cuáles son) para pedírselos al cliente.
             datos["faltan_datos_cupon"] = services.faltan_datos_cupon(cuenta)
+            # La factura debe estar a nombre del cliente (mismo apellido): recepción necesita verlo completo.
+            datos["apellidos"] = cuenta.apellidos
         if request.user.rol == Usuario.Rol.ADMIN:
             datos.update({
                 "id": cuenta.pk,
@@ -288,6 +290,7 @@ class ComprasNegocioView(_ConLimite):
                               "Indica al cliente que pase por recepción.", 403)
         entrada = CompraSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
+        entrada.validated_data.pop("factura_revisada", None)  # la caja vende y factura al mismo cliente
         compra, nueva = compras.registrar(request.user, **entrada.validated_data)
         return _respuesta_compra(compra, nueva)
 
@@ -319,8 +322,20 @@ class ComprasRecepcionView(_ConLimite):
     def post(self, request):
         entrada = CompraSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
+        _exigir_revision(entrada.validated_data)
         compra, nueva = compras.registrar(request.user, **entrada.validated_data)
         return _respuesta_compra(compra, nueva)
+
+
+def _exigir_revision(datos: dict) -> None:
+    """Recepción marca que revisó la factura: fecha, tienda del Paseo y apellido del cliente.
+
+    El QR no trae al comprador ni la ubicación: lo verifica una persona. Si algo no coincide, recepción
+    aplica su política y se lo explica al cliente (el sistema no decide por ella).
+    """
+    if not datos.pop("factura_revisada", False):
+        raise SorteoError("factura_sin_revisar",
+                          "Marca la revisión de la factura: fecha, tienda del Paseo y apellido del cliente.", 400)
 
 
 # --- Facturas que sube el cliente (fase 2) ------------------------------------------------------------
@@ -376,6 +391,7 @@ class AprobarEnvioView(_ConLimite):
     def post(self, request, pk):
         entrada = AprobarEnvioSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
+        _exigir_revision(entrada.validated_data)
         return Response(envios.datos_bandeja(envios.aprobar(request.user, pk, **entrada.validated_data)))
 
 
