@@ -8,7 +8,7 @@ Esta carpeta contiene exclusivamente la vista administrativa de Fidelización: r
 - `components/`: secciones visuales reutilizables dentro del área administrativa, como ranking, filtros e historial.
 - `datos/`: tipos, filtros del historial y proveedor de datos (API real del sorteo).
 
-`datos/proveedor.ts` lee el API real del sorteo (ranking, ficha y foto del ticket); el servidor arma el ranking, la búsqueda y las páginas. Contrato y reglas del ganador en [`datos/README.md`](datos/README.md).
+`datos/proveedor.ts` lee el API real del sorteo (ranking, ficha y foto del ticket); el servidor arma el ranking, la búsqueda y las páginas. Contrato y cómo se ordena la lista en [`datos/README.md`](datos/README.md).
 
 La lista de participantes está en `/fidelizacion`. La ficha se abre en `/fidelizacion/participantes/:id` y el comprobante en `/fidelizacion/participantes/:id/compras/:compraId`.
 
