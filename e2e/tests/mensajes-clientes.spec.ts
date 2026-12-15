@@ -8,7 +8,7 @@ test('el admin abre Mensajes a clientes y ve la vista previa mientras escribe', 
   await expect(page).toHaveURL(/\/fidelizacion\/mensajes/);
   await expect(page.getByRole('heading', { name: 'Mensajes a clientes', level: 1 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Mensajes a clientes' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('link', { name: 'Participantes y ranking' })).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'Participantes', exact: true })).not.toHaveAttribute('aria-current', 'page');
 
   const formulario = page.getByRole('form', { name: 'Nuevo mensaje' });
   await formulario.getByLabel('Título').fill('¡Faltan 3 días!');

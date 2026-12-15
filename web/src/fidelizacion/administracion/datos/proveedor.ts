@@ -13,7 +13,7 @@ import type {
 
 // --- Acciones del admin sobre una tarjeta o una compra (cada una queda en la auditoría con su motivo) ---
 
-/** Bloquear (fraude, duplicado) o desbloquear. Bloqueada: la caja rechaza su QR y sale del ranking. */
+/** Bloquear (fraude, duplicado) o desbloquear. Bloqueada: la caja rechaza su QR y sus tickets salen del sorteo. */
 export function cambiarBloqueo(cuentaId: string, bloquear: boolean, motivo: string) {
   return api<{ estado: TarjetaParticipante["estado"] }>(`/sorteo/admin/cuentas/${encodeURIComponent(cuentaId)}/bloqueo/`, {
     method: "POST",
@@ -134,9 +134,7 @@ export async function cargarRanking(filtros: { campania: string; q: string; pagi
     pagina: number;
     paginas: number;
     resumen: { participantes: number; puntos: number; monto: string };
-    ganador: ParticipanteApi | null;
-    empate_en_puntos: boolean;
-    desempate: string;
+    explicacion: string;
   }>(`/sorteo/admin/participantes/${qs({ campania: filtros.campania, q: filtros.q, pagina: filtros.pagina > 1 ? filtros.pagina : "" })}`);
   const id = datos.campania ? String(datos.campania.id) : "";
   return {
@@ -147,9 +145,7 @@ export async function cargarRanking(filtros: { campania: string; q: string; pagi
     pagina: datos.pagina,
     paginas: datos.paginas,
     resumen: { participantes: datos.resumen.participantes, puntos: datos.resumen.puntos, montoBs: Number(datos.resumen.monto) },
-    ganador: datos.ganador ? participante(datos.ganador, id) : null,
-    empateEnPuntos: datos.empate_en_puntos,
-    desempate: datos.desempate,
+    explicacion: datos.explicacion,
   };
 }
 

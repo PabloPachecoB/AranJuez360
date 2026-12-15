@@ -1,4 +1,4 @@
-"""Ranking del sorteo: más puntos primero; el primero es el ganador. Solo el admin del Paseo lo ve."""
+"""Participantes del sorteo: más tickets primero. Es solo una lista (el ganador sale al azar). Solo el admin la ve."""
 
 import uuid
 from datetime import timedelta
@@ -60,25 +60,18 @@ class RankingTests(SorteoBase):
         self.assertEqual([r["puesto"] for r in datos["resultados"]], [1, 2, 3, 4])
         self.assertEqual((datos["resultados"][0]["puntos"], datos["resultados"][0]["sobrante"]), (2, "50.00"))
         self.assertEqual(datos["resumen"], {"participantes": 4, "puntos": 5, "monto": "1100.00"})
-        self.assertFalse(datos["empate_en_puntos"])
-        self.assertIsNone(datos["ganador"])  # el sorteo sigue en curso: aún no hay ganador oficial
 
-    def test_ganador_al_cerrar_y_aviso_de_empate(self):
+    def test_es_un_sorteo_la_lista_no_elige_ganador(self):
         ana, beto = self.cuenta("Ana"), self.cuenta("Beto")
-        self.compra(ana, "300")
-        self.compra(beto, "250")  # mismo punto que Ana: decide el desempate
+        self.compra(ana, "900")
+        self.compra(beto, "300")
         Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.CERRADA)
         datos = self.ranking()
-        self.assertEqual(datos["ganador"]["nombre"], "Ana Prueba")
-        self.assertTrue(datos["empate_en_puntos"])
-        self.assertIn("quien compró más", datos["desempate"])
-
-    def test_sin_puntos_no_hay_ganador(self):
-        self.compra(self.cuenta("Ana"), "150")  # 0 puntos: aparece en el ranking, pero no participa
-        Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.CERRADA)
-        datos = self.ranking()
-        self.assertEqual(len(datos["resultados"]), 1)
-        self.assertIsNone(datos["ganador"])
+        # Aun cerrada, la lista no nombra ganador: sale al azar entre los tickets de la lista oficial.
+        self.assertNotIn("ganador", datos)
+        self.assertNotIn("empate_en_puntos", datos)
+        self.assertIn("al azar", datos["explicacion"])
+        self.assertIn("más chances", datos["explicacion"])
 
     def test_la_ficha_muestra_el_puesto_real(self):
         ana, beto = self.cuenta("Ana"), self.cuenta("Beto")
@@ -87,7 +80,7 @@ class RankingTests(SorteoBase):
         resp = self.get(f"{self.RUTA}{beto.pk}/")
         self.assertEqual(resp.data["participante"]["puesto"], 2)
 
-    def test_una_cuenta_bloqueada_no_compite_ni_gana(self):
+    def test_una_cuenta_bloqueada_no_aparece(self):
         ana, beto = self.cuenta("Ana"), self.cuenta("Beto")
         self.compra(ana, "5000")
         self.compra(beto, "400")
@@ -95,7 +88,6 @@ class RankingTests(SorteoBase):
         Campania.objects.filter(pk=self.campania.pk).update(estado=Campania.Estado.CERRADA)
         datos = self.ranking()
         self.assertEqual([r["nombre"] for r in datos["resultados"]], ["Beto Prueba"])
-        self.assertEqual(datos["ganador"]["nombre"], "Beto Prueba")
         self.assertEqual(self.get(f"{self.RUTA}{ana.pk}/").data["participante"]["puesto"], None)
 
     def test_un_ticket_ilegible_no_rompe_el_pdf(self):

@@ -15,7 +15,7 @@ interface ListaParticipantesProps {
   urlFicha: (id: string) => string
 }
 
-/** Tabla de ranking en escritorio y tarjetas equivalentes en pantallas pequeñas. */
+/** Tabla de participantes en escritorio y tarjetas equivalentes en pantallas pequeñas. */
 /** Tickets guardados; si no coinciden con los que le corresponden por sus compras, se marca en rojo. */
 function Tickets({ participante }: { participante: ParticipanteFidelizacion }) {
   const tickets = participante.tickets ?? participante.puntos
@@ -54,15 +54,15 @@ export function ListaParticipantes({
   }
 
   return (
-    <section className={`${panel} overflow-hidden`} aria-label="Ranking de participantes">
+    <section className={`${panel} overflow-hidden`} aria-label="Participantes">
       <div className="hidden overflow-x-auto xl:block">
         <table className="w-full border-collapse text-left font-body-sm text-body-sm text-on-surface">
           <caption className="sr-only">
-            Ranking de participantes: más puntos primero
+            Participantes: más tickets primero (el orden no decide quién gana)
           </caption>
           <thead>
             <tr>
-              <th className={`${th} w-16 text-center`}>Puesto</th>
+              <th className={`${th} w-16 text-center`}>N.º</th>
               <th className={th}>Participante</th>
               <th className={th}>Contacto</th>
               <th className={`${th} text-right`}>Puntos</th>
@@ -147,17 +147,11 @@ export function ListaParticipantes({
   )
 }
 
-function PuestoRanking({ puesto, destacar, compacto = false }: { puesto: number; destacar: boolean; compacto?: boolean }) {
+function PuestoRanking({ puesto, compacto = false }: { puesto: number; destacar?: boolean; compacto?: boolean }) {
+  // Solo el número de fila: en un sorteo nadie «va primero» ni se resalta.
   const tamano = compacto ? 'size-8' : 'size-9'
-  // El primero (quien gana el sorteo) va en lima; el 2.º y el 3.º, resaltados.
-  const resaltado = puesto === 1
-    ? 'bg-tertiary-container text-on-tertiary-container font-bold ring-2 ring-tertiary'
-    : destacar ? 'bg-primary-fixed text-on-primary-fixed-variant' : 'bg-surface-container text-on-surface-variant'
   return (
-    <span
-      className={`inline-flex ${tamano} shrink-0 items-center justify-center rounded-full font-label-md text-label-md tabular-nums ${resaltado}`}
-      title={puesto === 1 ? 'Primer puesto' : undefined}
-    >
+    <span className={`inline-flex ${tamano} shrink-0 items-center justify-center rounded-full bg-surface-container font-label-md text-label-md tabular-nums text-on-surface-variant`}>
       {puesto}
     </span>
   )

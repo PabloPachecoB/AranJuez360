@@ -510,7 +510,7 @@ class CuentasAdminView(_SinCache):
 
 
 class RankingAdminView(_SinCache):
-    """Ranking de participantes de una campaña (más puntos primero). El primero es el ganador."""
+    """Participantes de una campaña (más tickets primero). Solo una lista: el ganador sale al azar en el sorteo."""
 
     permission_classes = [EsAdmin]
 
