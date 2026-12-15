@@ -5,6 +5,7 @@ import { leerQrFactura } from "./facturaQr";
 import { TIPOS_FOTO, prepararFotoTicket } from "./fotoTicket";
 import { ACEPTA_FACTURA, avisoLectura, leerArchivoFactura } from "./facturaArchivo";
 import { RevisionFactura } from "./RevisionFactura";
+import { nuevaClave } from "../clave";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 import { VisorQr } from "./VisorQr";
 import { QrRegistroCliente } from "./QrRegistroCliente";
@@ -61,19 +62,6 @@ const MENSAJES_CAMARA: Partial<Record<EstadoCamara, string>> = {
 
 /** Estados en los que volver a intentar puede funcionar (si el permiso está bloqueado, no). */
 const CAMARA_REINTENTABLE: EstadoCamara[] = ["sin-camara", "ocupada", "error"];
-
-/**
- * Identifica un intento de compra (UUID: el servidor la usa para no registrarla dos veces).
- * Usa getRandomValues porque randomUUID no existe en http:// (LAN).
- */
-function nuevaClave(): string {
-  const c = globalThis.crypto as Crypto | undefined;
-  if (c?.randomUUID) return c.randomUUID();
-  const bytes = c?.getRandomValues
-    ? c.getRandomValues(new Uint8Array(16))
-    : Uint8Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 const TEXTO_WALLET: Record<EstadoWallet, { texto: string; clase: string }> = {
   sincronizado: { texto: "Tarjeta al día", clase: "text-secondary" },

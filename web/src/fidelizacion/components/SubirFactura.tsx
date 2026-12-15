@@ -7,6 +7,7 @@ import { ACEPTA_FACTURA, avisoLectura, leerArchivoFactura } from "../negocio/fac
 import { formatearBs } from "../formato";
 import { Alerta, botonClase } from "./Marco";
 import { CampoCuf } from "./CampoCuf";
+import { nuevaClave } from "../clave";
 
 const campo =
   "h-12 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary";
@@ -38,13 +39,14 @@ interface Borrador {
   clave: string;
 }
 
-const nuevaClave = () => crypto.randomUUID();
 const completo = (b: Borrador) => b.nit.length >= 5 && !!b.numero.trim() && !!b.monto.trim() && !!b.fecha;
 
 export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
   const [abierto, setAbierto] = useState(() => window.location.hash === "#subir-factura");
   const [borradores, setBorradores] = useState<Borrador[]>([]);
   const [leyendo, setLeyendo] = useState(0);
+  // «Enviar las N facturas»: mientras dura, no se editan los borradores (se envía lo que se ve).
+  const [enviandoLote, setEnviandoLote] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lista, setLista] = useState<FacturaEnviada[]>([]);
@@ -105,6 +107,8 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
           enviando: false,
           clave: nuevaClave(),
         }]);
+      } catch {
+        fallas.push(`${archivo.name}: no pudimos leerlo. Prueba de nuevo o con una foto.`);
       } finally {
         setLeyendo((n) => n - 1);
       }
@@ -129,10 +133,15 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
     setError(null);
     setAviso(null);
     let enviadas = 0;
-    for (const id of ids) {
-      const b = borradores.find((x) => x.id === id);
-      if (!b || !completo(b) || b.enviando) continue;
-      if (await enviarUno(b)) enviadas += 1;
+    // Lo que se ve ahora es lo que se envía: los campos quedan bloqueados hasta terminar.
+    const aEnviar = ids.map((id) => borradores.find((x) => x.id === id)).filter((b): b is Borrador => !!b && completo(b) && !b.enviando);
+    setEnviandoLote(ids.length > 1);
+    try {
+      for (const b of aEnviar) {
+        if (await enviarUno(b)) enviadas += 1;
+      }
+    } finally {
+      setEnviandoLote(false);
     }
     if (enviadas) {
       setAviso(`¡Listo! ${enviadas === 1 ? "Recepción la revisará" : `Enviaste ${enviadas} facturas. Recepción las revisará`}. `
@@ -142,7 +151,7 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
   }
 
   const listos = borradores.filter((b) => completo(b) && !b.enviando);
-  const ocupado = leyendo > 0 || borradores.some((b) => b.enviando);
+  const ocupado = leyendo > 0 || enviandoLote || borradores.some((b) => b.enviando);
 
   return (
     <section id="subir-factura" aria-label="Sube tus facturas" className="flex flex-col gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest p-5">
@@ -206,6 +215,7 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
               }}
               className="flex flex-col gap-3 rounded-xl border border-outline-variant p-3"
             >
+              <fieldset disabled={b.enviando || enviandoLote} className="flex min-w-0 flex-col gap-3">
               <div className="flex items-start gap-3">
                 <img src={b.fotoUrl} alt="Factura elegida" className="h-24 w-20 shrink-0 rounded-md bg-white object-contain" />
                 <div className="min-w-0 flex-1">
@@ -241,9 +251,10 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
                   onChange={(e) => cambiar(b.id, { monto: e.target.value })} />
               </label>
               {b.error && <Alerta>{b.error}</Alerta>}
-              <button type="submit" disabled={b.enviando || !completo(b)} className={botonClase}>
+              <button type="submit" disabled={b.enviando || enviandoLote || !completo(b)} className={botonClase}>
                 {b.enviando ? "Enviando…" : "Enviar factura"}
               </button>
+              </fieldset>
             </form>
           ))}
 

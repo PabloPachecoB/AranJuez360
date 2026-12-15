@@ -70,3 +70,43 @@ test('recepción sube el PDF de la factura y se llenan NIT, número, CUF, monto 
   await expect(recepcion.getByLabel('Fecha de la factura')).toHaveValue('2026-12-10');
   await expect(recepcion.getByRole('img', { name: 'Foto elegida' })).toBeVisible(); // la página del PDF queda como foto
 });
+
+test('en un celular viejo (sin crypto.randomUUID) las facturas aparecen y no se editan mientras se envían', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await asegurarSorteo(page);
+  const cliente = await browser.newPage();
+  // Android/Chrome < 92 y Safari < 15.4 no tienen randomUUID (tampoco una página servida por http://).
+  await cliente.addInitScript(() => {
+    Object.defineProperty(Crypto.prototype, 'randomUUID', { value: undefined, configurable: true });
+  });
+  await crearTarjeta(cliente);
+  expect(await cliente.evaluate(() => typeof crypto.randomUUID)).toBe('undefined');
+  const seccion = cliente.getByRole('region', { name: 'Sube tus facturas' });
+  await seccion.getByRole('button', { name: 'Subir' }).click();
+  await seccion.getByLabel(/Elegir fotos o PDF/).setInputFiles([PDF, FOTO]);
+  const pdf = seccion.getByRole('form', { name: 'Factura 1 de 2' });
+  const foto = seccion.getByRole('form', { name: 'Factura 2 de 2' });
+  await expect(pdf.getByLabel('NIT de la tienda (arriba, en la factura)')).toHaveValue('1020304025', { timeout: 20_000 });
+
+  const sello = String(Date.now());
+  await pdf.getByLabel('Fecha de la factura').fill(hoy());
+  await pdf.getByLabel('Número de factura').fill(`V${sello.slice(-6)}`);
+  await pdf.getByLabel(/CUF de la factura/).fill(`C7${Number(sello).toString(16).toUpperCase().padStart(40, '0')}`);
+  await foto.getByLabel('NIT de la tienda (arriba, en la factura)').fill('998877665');
+  await foto.getByLabel('Número de factura').fill(`W${sello.slice(-6)}`);
+  await foto.getByLabel('Fecha de la factura').fill(hoy());
+  await foto.getByLabel('Monto total (Bs)').fill('320');
+
+  // El servidor tarda: mientras tanto, nada se puede editar (se envía exactamente lo que se ve).
+  let soltar!: () => void;
+  const espera = new Promise<void>((ok) => { soltar = ok; });
+  await cliente.route('**/mi-tarjeta/facturas/', async (ruta) => {
+    if (ruta.request().method() === 'POST') await espera;
+    await ruta.continue();
+  });
+  await seccion.getByRole('button', { name: 'Enviar las 2 facturas' }).click();
+  await expect(foto.getByLabel('Monto total (Bs)')).toBeDisabled();
+  await expect(pdf.getByLabel('Monto total (Bs)')).toBeDisabled();
+  soltar();
+  await expect(seccion.getByText(/Enviaste 2 facturas\. Recepción las revisará/)).toBeVisible();
+});
