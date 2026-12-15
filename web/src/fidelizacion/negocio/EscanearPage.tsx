@@ -3,6 +3,7 @@ import { devolverCompra, historialLocal, registrarCompra, resolverCodigo } from 
 import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet, type ModoEscaner } from "./tipos";
 import { leerQrFactura } from "./facturaQr";
 import { TIPOS_FOTO, prepararFotoTicket } from "./fotoTicket";
+import { ACEPTA_FACTURA, avisoLectura, leerArchivoFactura } from "./facturaArchivo";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 import { QrRegistroCliente } from "./QrRegistroCliente";
 import { DatosCuponRecepcion } from "./DatosCuponRecepcion";
@@ -105,6 +106,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
   const [foto, setFoto] = useState<File | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
+  const [leyendoArchivo, setLeyendoArchivo] = useState(false);
 
   const [registrando, setRegistrando] = useState(false);
   const [errorRegistro, setErrorRegistro] = useState<string | null>(null);
@@ -274,6 +276,35 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
     }
     setFoto(lista.archivo);
     setFotoUrl(URL.createObjectURL(lista.archivo));
+  }
+
+  // Recepción: el PDF de la factura (o una foto guardada) que el cliente trae en el celular o mandó por WhatsApp.
+  // Se lee el QR y, en los PDF, también el monto y la fecha; la primera página queda como foto de la factura.
+  async function leerArchivo(archivo: File | undefined) {
+    setErrorFoto(null);
+    if (!archivo) return;
+    setLeyendoArchivo(true);
+    try {
+      const leida = await leerArchivoFactura(archivo);
+      if ("error" in leida) {
+        setErrorFoto(leida.error);
+        return;
+      }
+      setFoto(leida.imagen);
+      setFotoUrl(URL.createObjectURL(leida.imagen));
+      if (leida.qr) {
+        setNit(leida.qr.nit);
+        setCuf(leida.qr.cuf ?? "");
+        setComprobante(leida.qr.numero);
+      }
+      const montoLeido = leida.qr?.monto?.replace(".", ",") ?? leida.monto;
+      if (montoLeido) setMonto((m) => m || montoLeido);
+      const fechaLeida = leida.qr?.fecha ?? leida.fecha;
+      if (fechaLeida) setFechaFactura(fechaLeida);
+      setAvisoFactura({ texto: avisoLectura(leida), error: !leida.qr });
+    } finally {
+      setLeyendoArchivo(false);
+    }
   }
 
   const montoAnalizado = analizarMonto(monto);
@@ -644,6 +675,30 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             </span>
             {errorFoto && <span role="alert" className={mensajeError}>{errorFoto}</span>}
           </label>
+          {recepcion && (
+            <label className={labelClase}>
+              <span className="sr-only">PDF o foto guardada de la factura</span>
+              <input
+                type="file"
+                accept={ACEPTA_FACTURA}
+                className="peer sr-only"
+                onChange={(e) => {
+                  void leerArchivo(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <span
+                aria-hidden="true"
+                className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-outline-variant px-space-md font-label-md text-label-md text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+              >
+                <span className="material-symbols-outlined">upload_file</span>
+                {leyendoArchivo ? "Leyendo la factura…" : "Subir PDF o foto guardada (lee el QR)"}
+              </span>
+              <span className="font-body-sm text-body-sm font-normal text-on-surface-variant">
+                Si el cliente tiene la factura en PDF (correo o WhatsApp): se leen el QR, el monto y la fecha.
+              </span>
+            </label>
+          )}
           {foto && fotoUrl && (
             <div className="flex items-center gap-space-sm">
               <img src={fotoUrl} alt="Foto elegida" className="h-16 w-16 rounded-lg object-cover" />
