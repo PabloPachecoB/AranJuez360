@@ -67,8 +67,6 @@ export function entornoBackend(): Record<string, string> {
     AUTH_THROTTLE_RATE: '1000/min',
     // compras-sorteo.spec.ts prueba el registro por la caja de un local (en producción lo hace recepción).
     SORTEO_REGISTRO_EN_CAJA: 'True',
-    // Todas las pruebas suben facturas desde 127.0.0.1: el tope diario por IP de producción (5) no alcanza.
-    SORTEO_ENVIOS_DIA_POR_IP: '1000',
     PYTHONIOENCODING: 'utf-8',
   };
 }
