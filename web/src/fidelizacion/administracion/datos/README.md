@@ -12,11 +12,12 @@
 
 El ranking se vuelve a pedir cada 10 s mientras la pestaña está a la vista. Ya no hay datos de ejemplo: si el API falla, la pantalla lo dice (no muestra datos ficticios).
 
-## Ranking y ganador
+## Lista de participantes (no elige ganador)
 
-Gana quien tiene más puntos. Con los mismos puntos, quien compró más; con el mismo monto, quien llegó primero
-(su última compra aprobada es la más antigua). Solo cuentan las compras aprobadas de esa campaña. El puesto que se ve
-al buscar es el real de toda la campaña. El ganador es oficial cuando el sorteo está cerrado.
+Es un sorteo: cada ticket es una oportunidad y el ganador sale **al azar** el día del sorteo, en otro sistema, con
+la lista oficial de tickets que exporta la campaña cerrada. Esta lista solo ordena a los participantes por tickets
+(con los mismos tickets, quien compró más; con el mismo monto, quien llegó primero). Solo cuentan las compras
+aprobadas de esa campaña. El número que se ve al buscar es la posición real en toda la campaña; no decide quién gana.
 
 ## Historial y comprobante
 
