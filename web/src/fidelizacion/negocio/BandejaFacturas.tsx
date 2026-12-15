@@ -144,7 +144,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
             <p className="mt-1 font-body-md text-body-md">Apellidos del cliente: <strong>{factura.apellidos}</strong></p>
           )}
           <p className="mt-1 mb-space-sm font-body-sm text-body-sm text-on-surface-variant">Al aprobarla se acredita el monto y se emiten los tickets que correspondan.</p>
-          <div className="mb-space-md"><RevisionFactura fecha={fecha} apellidos={factura.apellidos} cambiar={setRevisada} /></div>
+          <div className="mb-space-md"><RevisionFactura fecha={fecha} apellidos={factura.apellidos} nit={nit} cuf={cuf} numero={numero} cambiar={setRevisada} /></div>
           <div className="flex flex-wrap gap-space-sm">
             <button type="button" onClick={() => setConfirmando(false)} disabled={guardando} className={botonSecundario}>Corregir datos</button>
             <button type="button" onClick={aprobar} disabled={guardando || !revisada} className={botonPrimario}>{guardando ? 'Aprobando…' : 'Confirmar aprobación'}</button>

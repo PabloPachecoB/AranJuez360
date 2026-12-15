@@ -203,3 +203,17 @@ export async function rechazarFacturaEnviada(id: number, motivo: string): Promis
     throw errorDeCaja(err);
   }
 }
+
+/** Dónde se emitió la factura, comparando NIT y sucursal (del CUF) con la lista de tiendas del Paseo. */
+export interface UbicacionFactura {
+  estado: "sin_lista" | "paseo" | "paseo_sin_sucursal" | "otra_sucursal" | "desconocida";
+  texto?: string;
+  tienda?: string;
+  sucursal?: number | null;
+}
+
+/** GET /api/v1/sorteo/recepcion/ubicacion/ — solo un aviso para recepción; si falla, no se muestra nada. */
+export async function ubicacionFactura(nit: string, cuf: string, numero: string): Promise<UbicacionFactura> {
+  const params = new URLSearchParams({ nit, cuf, numero });
+  return api<UbicacionFactura>(`/sorteo/recepcion/ubicacion/?${params}`);
+}

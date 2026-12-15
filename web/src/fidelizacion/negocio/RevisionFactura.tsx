@@ -2,6 +2,7 @@
 // lo comprueba una persona mirando la factura. Si algo no coincide, recepción aplica su política y se lo
 // explica al cliente; el sistema no decide por ella, pero no deja aprobar sin marcar la revisión.
 import { useEffect, useState } from "react";
+import { ubicacionFactura, type UbicacionFactura } from "./api";
 
 const PUNTOS = (fecha: string, apellidos?: string) => [
   {
@@ -21,12 +22,27 @@ const PUNTOS = (fecha: string, apellidos?: string) => [
 ];
 
 /** Tres casillas; avisa con `cambiar(true)` cuando están todas marcadas. */
-export function RevisionFactura({ fecha, apellidos, cambiar }: {
+export function RevisionFactura({ fecha, apellidos, nit, cuf, numero, cambiar }: {
   fecha: string;
   apellidos?: string;
+  /** Para ver si la factura es de una tienda del Paseo (NIT y sucursal del CUF). */
+  nit?: string;
+  cuf?: string;
+  numero?: string;
   cambiar: (lista: boolean) => void;
 }) {
   const [marcadas, setMarcadas] = useState<Record<string, boolean>>({});
+  const [ubicacion, setUbicacion] = useState<UbicacionFactura | null>(null);
+  useEffect(() => {
+    if (!nit) return;
+    let vigente = true;
+    ubicacionFactura(nit, cuf ?? "", numero ?? "")
+      .then((u) => vigente && setUbicacion(u))
+      .catch(() => undefined); // es solo una ayuda: sin ella se revisa mirando la factura
+    return () => {
+      vigente = false;
+    };
+  }, [nit, cuf, numero]);
   const puntos = PUNTOS(fecha, apellidos);
   const todas = puntos.every((p) => marcadas[p.id]);
   useEffect(() => cambiar(todas), [todas, cambiar]);
@@ -34,6 +50,22 @@ export function RevisionFactura({ fecha, apellidos, cambiar }: {
   return (
     <fieldset className="flex flex-col gap-2 rounded-lg border border-outline-variant p-space-sm">
       <legend className="px-1 font-label-md text-label-md text-on-surface font-semibold">Revisa la factura</legend>
+      {ubicacion && ubicacion.estado !== "sin_lista" && ubicacion.texto && (
+        <p
+          role="note"
+          aria-label="Tienda de la factura"
+          className={`flex items-start gap-2 rounded-md px-2 py-1.5 font-body-sm text-body-sm ${
+            ubicacion.estado === "paseo"
+              ? "bg-tertiary-fixed text-on-tertiary-fixed"
+              : "bg-error-container text-on-error-container"
+          }`}
+        >
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+            {ubicacion.estado === "paseo" ? "check_circle" : "warning"}
+          </span>
+          {ubicacion.texto}
+        </p>
+      )}
       {puntos.map((p) => (
         <label key={p.id} className="flex items-start gap-2 font-body-sm text-body-sm text-on-surface">
           <input

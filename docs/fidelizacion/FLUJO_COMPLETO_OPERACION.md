@@ -62,6 +62,11 @@ Antes de **Confirmar aprobación** hay que marcar tres casillas; sin ellas el bo
 1. **Fecha.** La fecha impresa en la factura está dentro de la campaña.
 2. **Tienda del Paseo.** La factura la emitió un local del Paseo Aranjuez: nombre de la tienda y dirección
    (sucursal) impresos en la factura. Una factura de la misma marca en otro lugar no vale.
+   Ayuda automática: si el admin cargó la lista **Tiendas del Paseo** (menú del panel: NIT y sucursal de cada
+   local), recepción ve en verde «Tienda del Paseo: …» o un aviso «Este NIT no está en la lista» / «Es de …, pero
+   de la sucursal N». El NIT y la sucursal salen del QR (el CUF de las facturas electrónicas trae la sucursal).
+   Es solo un aviso: decide recepción. En esa misma pantalla, el admin ve los NIT de facturas ya aprobadas que
+   no están en la lista, para completarla rápido.
 3. **Apellido.** El nombre de la factura («Nombre/Razón social») tiene el mismo apellido que la cuenta del cliente.
    Recepción ve los **apellidos completos** de la cuenta junto a la factura (la caja de un local sigue viendo
    solo «María G. P.»). Las facturas **sin nombre** («S/N», CI 0, 99001, 99002 o en blanco) no participan.

@@ -273,3 +273,14 @@ class RevocarSerializer(serializers.Serializer):
         min_length=3, max_length=200,
         error_messages={"blank": "Indica el motivo.", "required": "Indica el motivo.", "min_length": "Indica el motivo."},
     )
+
+
+class TiendaSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=120, error_messages={"blank": "Escribe el nombre de la tienda."})
+    nit = serializers.CharField(max_length=30, error_messages={"blank": "Escribe el NIT de la tienda."})
+    sucursal = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=0, max_value=9999,
+                                        error_messages={"invalid": "La sucursal es un número (0 = casa matriz)."})
+
+
+class TiendaActivaSerializer(serializers.Serializer):
+    activa = serializers.BooleanField()

@@ -45,6 +45,7 @@ const GRUPOS: GrupoNavegacion[] = [
       { label: "Cuentas registradas", icono: "contact_page", to: "/fidelizacion/cuentas" },
       { label: "Participantes y ranking", icono: "leaderboard", to: "/fidelizacion", salvo: ["/fidelizacion/cuentas", "/fidelizacion/campanias", "/fidelizacion/pases", "/fidelizacion/mensajes"] },
       { label: "Campañas del sorteo", icono: "event_available", to: "/fidelizacion/campanias" },
+      { label: "Tiendas del Paseo", icono: "store", to: "/tiendas-paseo" },
       { label: "Pases Wallet", icono: "wallet", to: "/fidelizacion/pases" },
       { label: "Mensajes a clientes", icono: "campaign", to: "/fidelizacion/mensajes" },
       { label: "Paseo Points", icono: "stars", to: "/monedas" },
