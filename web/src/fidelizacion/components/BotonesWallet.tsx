@@ -29,7 +29,8 @@ export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDe
       const { url } = plataforma === "google" ? await api.googleWallet() : await api.appleWallet();
       onPublicado?.();
       if (SIMULADO) return; // en simulación no hay a dónde ir
-      // Google: abre su página para guardar. Apple: Safari descarga el .pkpass y ofrece agregarlo.
+      // Google: abre su página para guardar (si ya está guardada, muestra la misma tarjeta, sin duplicarla).
+      // Apple: Safari descarga el .pkpass y ofrece agregarlo o abrir el que ya está.
       window.location.assign(url);
     } catch (err) {
       setError(err instanceof SorteoApiError ? err.message : "No pudimos preparar tu tarjeta. Prueba de nuevo.");
@@ -56,7 +57,7 @@ export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDe
         {cargando === "google"
           ? "Preparando…"
           : estadoGoogle === "SINCRONIZADO"
-            ? "Agregar otra vez a Google Wallet"
+            ? "Abrir mi tarjeta en Google Wallet"
             : "Agregar a Google Wallet"}
       </button>
       {appleDisponible ? (
@@ -73,7 +74,7 @@ export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDe
           {cargando === "apple"
             ? "Preparando…"
             : estadoApple === "SINCRONIZADO"
-              ? "Agregar otra vez a Apple Wallet"
+              ? "Abrir mi tarjeta en Apple Wallet"
               : "Agregar a Apple Wallet"}
         </button>
       ) : (
@@ -87,6 +88,11 @@ export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDe
           </span>
           Apple Wallet · pronto
         </button>
+      )}
+      {(estadoGoogle === "SINCRONIZADO" || estadoApple === "SINCRONIZADO") && (
+        <p className="font-body-sm text-body-sm text-on-surface-variant">
+          Ya la guardaste: también la abres directo desde la app Wallet de tu celular.
+        </p>
       )}
       {/* Siempre visible: hay celulares sin Wallet (Huawei sin Google, iPhone sin Apple Wallet activo). */}
       <div className="rounded-lg bg-surface-container-low px-3 py-2 font-body-sm text-body-sm text-on-surface-variant">
