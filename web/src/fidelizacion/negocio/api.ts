@@ -16,6 +16,7 @@ interface RespuestaResolver {
   nombre: string;
   campania_activa: boolean;
   faltan_datos_cupon?: ("cedula" | "fecha_nacimiento")[];
+  apellidos?: string;
 }
 
 interface CompraApi {
@@ -74,7 +75,7 @@ export async function resolverCodigo(valor: string): Promise<ClienteResuelto> {
   if (!FORMA_CODIGO.test(codigo)) throw new Error(MENSAJE_TARJETA_INVALIDA);
   try {
     const datos = await api<RespuestaResolver>(`/sorteo/resolver/${codigo}/`);
-    return { codigo, nombreReducido: datos.nombre, faltanDatosCupon: datos.faltan_datos_cupon };
+    return { codigo, nombreReducido: datos.nombre, faltanDatosCupon: datos.faltan_datos_cupon, apellidos: datos.apellidos };
   } catch (err) {
     throw errorDeCaja(err);
   }
@@ -105,6 +106,8 @@ export async function registrarCompra(datos: {
   foto: File | null;
   nitEmisor?: string;
   fechaFactura?: string;
+  /** Recepción marcó la revisión: fecha, tienda del Paseo y apellido del cliente. */
+  facturaRevisada?: boolean;
 }, modo: ModoEscaner = "caja"): Promise<CompraRegistrada> {
   const form = new FormData();
   form.append("codigo", datos.codigo);
@@ -114,6 +117,7 @@ export async function registrarCompra(datos: {
   form.append("clave", datos.clave);
   if (datos.nitEmisor) form.append("nit_emisor", datos.nitEmisor);
   if (datos.fechaFactura) form.append("fecha_factura", datos.fechaFactura);
+  if (datos.facturaRevisada) form.append("factura_revisada", "true");
   if (datos.foto) form.append("foto", datos.foto);
   try {
     return aCompra(await apiForm<CompraApi>(RUTA_COMPRAS[modo], form, "POST"));
@@ -154,6 +158,8 @@ export interface FacturaPorRevisar {
   motivo_rechazo: string;
   enviada_en: string;
   cliente: string;
+  /** Apellidos completos del cliente, para compararlos con el nombre de la factura. */
+  apellidos?: string;
   campania: string;
   tickets_nuevos: string[];
   /** Dato que ya no cumple las reglas (NIT o CUF): hay que corregirlo antes de aprobar. */
@@ -178,7 +184,7 @@ export async function fotoFacturaEnviada(id: number): Promise<Blob> {
 
 export async function aprobarFacturaEnviada(
   id: number,
-  correccion: { nit_emisor: string; comprobante: string; monto: string; fecha_factura: string; cuf?: string },
+  correccion: { nit_emisor: string; comprobante: string; monto: string; fecha_factura: string; cuf?: string; factura_revisada: boolean },
 ): Promise<FacturaPorRevisar> {
   try {
     return await api(`/sorteo/recepcion/bandeja/${id}/aprobar/`, {
@@ -196,4 +202,18 @@ export async function rechazarFacturaEnviada(id: number, motivo: string): Promis
   } catch (err) {
     throw errorDeCaja(err);
   }
+}
+
+/** Dónde se emitió la factura, comparando NIT y sucursal (del CUF) con la lista de tiendas del Paseo. */
+export interface UbicacionFactura {
+  estado: "sin_lista" | "paseo" | "paseo_sin_sucursal" | "otra_sucursal" | "desconocida";
+  texto?: string;
+  tienda?: string;
+  sucursal?: number | null;
+}
+
+/** GET /api/v1/sorteo/recepcion/ubicacion/ — solo un aviso para recepción; si falla, no se muestra nada. */
+export async function ubicacionFactura(nit: string, cuf: string, numero: string): Promise<UbicacionFactura> {
+  const params = new URLSearchParams({ nit, cuf, numero });
+  return api<UbicacionFactura>(`/sorteo/recepcion/ubicacion/?${params}`);
 }

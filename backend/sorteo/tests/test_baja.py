@@ -89,8 +89,8 @@ class DarDeBajaTests(SorteoBase):
         self.baja()
         datos = ranking.ranking(self.campania.pk)
         self.assertEqual(datos["total"], 1)
-        self.assertEqual(datos["ganador"]["nombre"], "Tarjeta dada de baja")
-        self.assertNotIn("maria", datos["ganador"]["correo"])
+        self.assertEqual(datos["resultados"][0]["nombre"], "Tarjeta dada de baja")
+        self.assertNotIn("maria", datos["resultados"][0]["correo"])
 
     def test_solo_el_titular_con_sesion(self):
         self.assertEqual(self.client.post(f"{self.URL}{RUTA}", {"confirmacion": "DAR DE BAJA"},

@@ -6,7 +6,7 @@ import { ApiError } from '../../../api/client'
 import { cargarRanking, cargarTicketsFuera, descargarCsv, type TicketsFuera } from '../datos/proveedor'
 import { actualizarParametroConsulta } from '../datos/consulta'
 import { ListaParticipantes } from '../components/ListaParticipantes'
-import type { ParticipanteFidelizacion, RankingParticipantes } from '../datos/tipos'
+import type { RankingParticipantes } from '../datos/tipos'
 import { boton, campo, Encabezado, Icono, Mensaje, panel, principal } from '../components/elementosPresentacion'
 
 type EstadoCarga =
@@ -56,7 +56,7 @@ function Exportar({ campaniaId, cerrada }: { campaniaId: string; cerrada: boolea
         setAviso('Lista oficial de tickets descargada. Anota la huella en el acta del sorteo; también quedó en el historial de la campaña.')
         setHuella(sha ?? '')
       } else {
-        setAviso(tipo === 'ranking' ? 'Ranking descargado.' : 'Compras descargadas.')
+        setAviso(tipo === 'ranking' ? 'Participantes descargados.' : 'Compras descargadas.')
       }
     } catch (err) {
       setAviso(err instanceof ApiError && err.status === 409 ? err.message : 'No se pudo descargar. Intenta de nuevo.')
@@ -71,7 +71,7 @@ function Exportar({ campaniaId, cerrada }: { campaniaId: string; cerrada: boolea
         Cada descarga queda registrada.
       </p>
       <button type="button" className={boton} disabled={bajando !== ''} onClick={() => bajar('ranking')}>
-        <Icono nombre="download" />{bajando === 'ranking' ? 'Descargando…' : 'Ranking (CSV)'}
+        <Icono nombre="download" />{bajando === 'ranking' ? 'Descargando…' : 'Participantes (CSV)'}
       </button>
       <button type="button" className={boton} disabled={bajando !== ''} onClick={() => bajar('compras')}>
         <Icono nombre="receipt_long" />{bajando === 'compras' ? 'Descargando…' : 'Compras (CSV)'}
@@ -103,42 +103,6 @@ function Exportar({ campaniaId, cerrada }: { campaniaId: string; cerrada: boolea
   )
 }
 
-/** Ganador (sorteo cerrado) o quien va primero (sorteo en curso). */
-function Podio({ datos, urlFicha }: { datos: RankingParticipantes; urlFicha: (id: string) => string }) {
-  const cerrado = datos.campania?.estado === 'CERRADA'
-  const primero: ParticipanteFidelizacion | undefined = cerrado
-    ? datos.ganador ?? undefined
-    : datos.participantes.find((p) => p.puesto === 1)
-  // Sin puntos no hay participación: nadie «va primero» ni gana con 0 puntos.
-  if (!primero || primero.puntos < 1) return null
-  return (
-    <section
-      aria-label={cerrado ? 'Ganador del sorteo' : 'Va primero'}
-      className="mb-space-md flex flex-wrap items-center gap-space-md rounded-xl bg-primary p-space-md text-on-primary"
-    >
-      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-tertiary-container text-on-tertiary-container">
-        <span className="material-symbols-outlined text-[28px]" aria-hidden="true">emoji_events</span>
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-label-sm text-label-sm uppercase tracking-[0.12em] text-on-primary/75">
-          {cerrado ? 'Ganador del sorteo' : 'Va primero (el sorteo sigue en curso)'}
-        </p>
-        <p className="font-headline-md text-headline-md">{primero.nombre}</p>
-        <p className="font-body-sm text-body-sm text-on-primary/85">
-          {num(primero.puntos)} punto{primero.puntos === 1 ? '' : 's'} · {bs(primero.montoAprobadoBs)} en compras · {primero.codigo}
-        </p>
-        {datos.empateEnPuntos && (
-          <p className="mt-1 font-body-sm text-body-sm text-on-primary/85">
-            Empate en puntos con el 2.º puesto: {datos.desempate.split('. ').slice(1).join('. ')}
-          </p>
-        )}
-      </div>
-      <Link to={urlFicha(primero.id)} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-white px-space-md font-label-md text-label-md text-primary hover:bg-white/90">
-        Ver ficha <Icono nombre="chevron_right" />
-      </Link>
-    </section>
-  )
-}
 
 export default function ParticipantesPage() {
   const [params, setParams] = useSearchParams()
@@ -210,8 +174,8 @@ export default function ParticipantesPage() {
   return (
     <>
       <Encabezado
-        titulo="Participantes y ranking"
-        descripcion="Quién tiene más puntos en el sorteo. El primero del ranking es el ganador."
+        titulo="Participantes"
+        descripcion="Quién participa y cuántos tickets tiene. Más tickets, más chances: el ganador sale al azar el día del sorteo."
         ejemplo={false}
       />
       {estado.estado === 'cargando' && <Mensaje titulo="Cargando participantes…" />}
@@ -240,7 +204,7 @@ export default function ParticipantesPage() {
               </select>
             </label>
             <div className="max-w-xl">
-              <p className="font-body-sm text-body-sm text-on-surface-variant">{datos.desempate}</p>
+              <p className="font-body-sm text-body-sm text-on-surface-variant">{datos.explicacion}</p>
               {actualizado && (
                 <p className="mt-1 flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant">
                   <span className="size-2 rounded-full bg-tertiary motion-safe:animate-pulse" aria-hidden="true" />
@@ -252,7 +216,6 @@ export default function ParticipantesPage() {
 
           <Exportar campaniaId={datos.campania.id} cerrada={datos.campania.estado === 'CERRADA'} />
 
-          <Podio datos={datos} urlFicha={ficha} />
 
           <div className="mb-space-md grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-space-md" aria-label="Resumen del sorteo">
             <StatTile label="Participantes" value={datos.resumen.participantes} formato={num} />

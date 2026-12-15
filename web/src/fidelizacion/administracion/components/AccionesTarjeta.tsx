@@ -17,12 +17,12 @@ const TEXTO_PASE: Record<EstadoPase, string> = {
 const ACCIONES: Record<Accion, { titulo: string; ayuda: string; boton: string }> = {
   bloquear: {
     titulo: 'Bloquear la tarjeta',
-    ayuda: 'La caja rechazará su QR, sale del ranking y no puede ganar. Su tarjeta en la Wallet queda inactiva.',
+    ayuda: 'La caja rechazará su QR y sus tickets salen del sorteo: no puede ganar. Su tarjeta en la Wallet queda inactiva.',
     boton: 'Bloquear',
   },
   desbloquear: {
     titulo: 'Desbloquear la tarjeta',
-    ayuda: 'Vuelve a sumar en caja y al ranking con sus compras aprobadas. Su tarjeta en la Wallet vuelve a estar activa.',
+    ayuda: 'Vuelve a sumar en caja y sus tickets vuelven al sorteo. Su tarjeta en la Wallet vuelve a estar activa.',
     boton: 'Desbloquear',
   },
   revocar: {

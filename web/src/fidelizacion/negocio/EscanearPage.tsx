@@ -3,7 +3,11 @@ import { devolverCompra, historialLocal, registrarCompra, resolverCodigo } from 
 import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet, type ModoEscaner } from "./tipos";
 import { leerQrFactura } from "./facturaQr";
 import { TIPOS_FOTO, prepararFotoTicket } from "./fotoTicket";
+import { ACEPTA_FACTURA, avisoLectura, leerArchivoFactura } from "./facturaArchivo";
+import { RevisionFactura } from "./RevisionFactura";
+import { nuevaClave } from "../clave";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
+import { VisorQr } from "./VisorQr";
 import { QrRegistroCliente } from "./QrRegistroCliente";
 import { DatosCuponRecepcion } from "./DatosCuponRecepcion";
 import { CampoCuf } from "../components/CampoCuf";
@@ -59,19 +63,6 @@ const MENSAJES_CAMARA: Partial<Record<EstadoCamara, string>> = {
 /** Estados en los que volver a intentar puede funcionar (si el permiso está bloqueado, no). */
 const CAMARA_REINTENTABLE: EstadoCamara[] = ["sin-camara", "ocupada", "error"];
 
-/**
- * Identifica un intento de compra (UUID: el servidor la usa para no registrarla dos veces).
- * Usa getRandomValues porque randomUUID no existe en http:// (LAN).
- */
-function nuevaClave(): string {
-  const c = globalThis.crypto as Crypto | undefined;
-  if (c?.randomUUID) return c.randomUUID();
-  const bytes = c?.getRandomValues
-    ? c.getRandomValues(new Uint8Array(16))
-    : Uint8Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 const TEXTO_WALLET: Record<EstadoWallet, { texto: string; clase: string }> = {
   sincronizado: { texto: "Tarjeta al día", clase: "text-secondary" },
   pendiente: { texto: "La tarjeta Wallet se actualiza sola en unos minutos", clase: "text-on-surface-variant" },
@@ -105,6 +96,8 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
   const [foto, setFoto] = useState<File | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
+  const [leyendoArchivo, setLeyendoArchivo] = useState(false);
+  const [revisada, setRevisada] = useState(false);
 
   const [registrando, setRegistrando] = useState(false);
   const [errorRegistro, setErrorRegistro] = useState<string | null>(null);
@@ -144,7 +137,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
     }
   }
 
-  const { videoRef, estado: estadoCamara, reintentar: reintentarCamara } = useEscanerQR(
+  const { videoRef, estado: estadoCamara, reintentar: reintentarCamara, lento, linterna, alternarLinterna } = useEscanerQR(
     paso === "buscar" && modoEntrada === "camara",
     (valor) => {
       if (yaDetectado.current) return;
@@ -155,12 +148,15 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
   );
 
   // Recepción: la cámara lee el QR impreso en la factura y llena NIT y número (y el monto si viene).
-  const { videoRef: videoFacturaRef, estado: estadoCamaraFactura } = useEscanerQR(
+  const camaraFactura = useEscanerQR(
     paso === "formulario" && leyendoFactura,
     (valor) => {
       const datos = leerQrFactura(valor);
       if (!datos) {
-        setAvisoFactura({ texto: "Ese QR no es de una factura. Escribe el NIT y el número a mano.", error: true });
+        setAvisoFactura({
+          texto: "Ese QR no es de una factura (¿es la tarjeta del cliente?). Apunta al QR impreso en la factura, o escribe el NIT y el número a mano.",
+          error: true,
+        });
         return;
       }
       setNit(datos.nit);
@@ -169,6 +165,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
       if (datos.monto) setMonto((m) => m || datos.monto!.replace(".", ","));
       if (datos.fecha) setFechaFactura(datos.fecha);
       setLeyendoFactura(false);
+      navigator.vibrate?.(80);
       setAvisoFactura({
         texto: datos.monto ? "Factura leída. Revisa que el monto coincida." : "Factura leída. Escribe el monto total de la factura.",
         error: false,
@@ -276,6 +273,35 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
     setFotoUrl(URL.createObjectURL(lista.archivo));
   }
 
+  // Recepción: el PDF de la factura (o una foto guardada) que el cliente trae en el celular o mandó por WhatsApp.
+  // Se lee el QR y, en los PDF, también el monto y la fecha; la primera página queda como foto de la factura.
+  async function leerArchivo(archivo: File | undefined) {
+    setErrorFoto(null);
+    if (!archivo) return;
+    setLeyendoArchivo(true);
+    try {
+      const leida = await leerArchivoFactura(archivo);
+      if ("error" in leida) {
+        setErrorFoto(leida.error);
+        return;
+      }
+      setFoto(leida.imagen);
+      setFotoUrl(URL.createObjectURL(leida.imagen));
+      if (leida.qr) {
+        setNit(leida.qr.nit);
+        setCuf(leida.qr.cuf ?? "");
+        setComprobante(leida.qr.numero);
+      }
+      const montoLeido = leida.qr?.monto?.replace(".", ",") ?? leida.monto;
+      if (montoLeido) setMonto((m) => m || montoLeido);
+      const fechaLeida = leida.qr?.fecha ?? leida.fecha;
+      if (fechaLeida) setFechaFactura(fechaLeida);
+      setAvisoFactura({ texto: avisoLectura(leida), error: !leida.qr });
+    } finally {
+      setLeyendoArchivo(false);
+    }
+  }
+
   const montoAnalizado = analizarMonto(monto);
   const comprobanteValido = comprobante.trim().length > 0;
   const nitValido = nit.replace(/\D/g, "").length >= 5;
@@ -298,6 +324,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
         foto,
         nitEmisor: recepcion ? nit.replace(/\D/g, "") : undefined,
         fechaFactura: recepcion ? fechaFactura : undefined,
+        facturaRevisada: recepcion ? revisada : undefined,
       }, modo);
       setResultado(compra);
       setPaso("resultado");
@@ -355,32 +382,27 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
           )}
 
           {modoEntrada === "camara" && (
-            <div className="rounded-xl overflow-hidden bg-black aspect-square flex flex-col items-center justify-center gap-space-sm">
-              {/* El video siempre está en la página para que la cámara pueda conectarse a él;
-                  solo se muestra cuando está activa. */}
-              {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-              <video
-                ref={videoRef}
-                className={estadoCamara === "activa" ? "w-full h-full object-cover" : "hidden"}
-                muted
-                playsInline
-              />
-              {estadoCamara !== "activa" && MENSAJES_CAMARA[estadoCamara] && (
-                <p role="status" className="font-body-sm text-body-sm text-white text-center px-space-md">
-                  {MENSAJES_CAMARA[estadoCamara]}
-                </p>
-              )}
+            <VisorQr
+              videoRef={videoRef}
+              estado={estadoCamara}
+              lento={lento}
+              linterna={linterna}
+              alternarLinterna={alternarLinterna}
+              indicacion="Pon el QR de la tarjeta del cliente dentro del cuadro"
+              consejo="¿No lo lee? Sube el brillo del celular del cliente y acércalo o aléjalo un poco. O usa «Escribir código»."
+              mensaje={MENSAJES_CAMARA[estadoCamara]}
+            >
               {CAMARA_REINTENTABLE.includes(estadoCamara) && (
                 <button type="button" onClick={reintentarCamara} className={botonSobreVideo}>
                   Reintentar cámara
                 </button>
               )}
-              {estadoCamara !== "activa" && estadoCamara !== "pidiendo-permiso" && (
+              {estadoCamara !== "pidiendo-permiso" && (
                 <button type="button" onClick={() => setModoEntrada("manual")} className={botonSobreVideo}>
                   Escribir código
                 </button>
               )}
-            </div>
+            </VisorQr>
           )}
 
           {modoEntrada === "manual" && (
@@ -523,6 +545,9 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
           <div className="p-space-sm bg-primary-fixed/20 rounded-lg">
             <p className="font-label-md text-label-md text-on-surface-variant">Cliente</p>
             <p className="font-headline-sm text-headline-sm text-on-surface">{cliente.nombreReducido}</p>
+            {recepcion && cliente.apellidos && (
+              <p className="font-body-md text-body-md text-on-surface">Apellidos: <strong>{cliente.apellidos}</strong></p>
+            )}
           </div>
           {recepcion && (
             <div className="flex flex-col gap-space-sm">
@@ -537,20 +562,22 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
                 {leyendoFactura ? "Cerrar cámara" : "Escanear QR de la factura"}
               </button>
               {leyendoFactura && (
-                <div className="rounded-xl overflow-hidden bg-black aspect-square flex items-center justify-center">
-                  {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-                  <video
-                    ref={videoFacturaRef}
-                    className={estadoCamaraFactura === "activa" ? "w-full h-full object-cover" : "hidden"}
-                    muted
-                    playsInline
-                  />
-                  {estadoCamaraFactura !== "activa" && MENSAJES_CAMARA[estadoCamaraFactura] && (
-                    <p role="status" className="font-body-sm text-body-sm text-white text-center px-space-md">
-                      {MENSAJES_CAMARA[estadoCamaraFactura]?.replace(/"Escribir código"/g, "los campos de abajo")}
-                    </p>
+                <VisorQr
+                  videoRef={camaraFactura.videoRef}
+                  estado={camaraFactura.estado}
+                  lento={camaraFactura.lento}
+                  linterna={camaraFactura.linterna}
+                  alternarLinterna={camaraFactura.alternarLinterna}
+                  indicacion="Pon el QR de la factura dentro del cuadro"
+                  consejo="¿No lo lee? Acerca la factura hasta que el QR llene el cuadro, estírala y evita el reflejo de la luz. Si no, escribe los datos abajo."
+                  mensaje={MENSAJES_CAMARA[camaraFactura.estado]?.replace(/"Escribir código"/g, "los campos de abajo")}
+                >
+                  {CAMARA_REINTENTABLE.includes(camaraFactura.estado) && (
+                    <button type="button" onClick={camaraFactura.reintentar} className={botonSobreVideo}>
+                      Reintentar cámara
+                    </button>
                   )}
-                </div>
+                </VisorQr>
               )}
               {avisoFactura && (
                 <p role={avisoFactura.error ? "alert" : "status"}
@@ -644,6 +671,30 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             </span>
             {errorFoto && <span role="alert" className={mensajeError}>{errorFoto}</span>}
           </label>
+          {recepcion && (
+            <label className={labelClase}>
+              <span className="sr-only">PDF o foto guardada de la factura</span>
+              <input
+                type="file"
+                accept={ACEPTA_FACTURA}
+                className="peer sr-only"
+                onChange={(e) => {
+                  void leerArchivo(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <span
+                aria-hidden="true"
+                className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-outline-variant px-space-md font-label-md text-label-md text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+              >
+                <span className="material-symbols-outlined">upload_file</span>
+                {leyendoArchivo ? "Leyendo la factura…" : "Subir PDF o foto guardada (lee el QR)"}
+              </span>
+              <span className="font-body-sm text-body-sm font-normal text-on-surface-variant">
+                Si el cliente tiene la factura en PDF (correo o WhatsApp): se leen el QR, el monto y la fecha.
+              </span>
+            </label>
+          )}
           {foto && fotoUrl && (
             <div className="flex items-center gap-space-sm">
               <img src={fotoUrl} alt="Foto elegida" className="h-16 w-16 rounded-lg object-cover" />
@@ -697,6 +748,9 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             </div>
             {fotoUrl && <img src={fotoUrl} alt="Comprobante" className="rounded-lg max-h-48 object-cover self-center" />}
           </div>
+          {recepcion && (
+            <RevisionFactura fecha={fechaFactura} apellidos={cliente.apellidos} nit={nit.replace(/\D/g, "")} cuf={cuf} numero={comprobante.trim()} cambiar={setRevisada} />
+          )}
           {errorRegistro && <p role="alert" className={mensajeError}>{errorRegistro}</p>}
           {fallaDeRed && (
             <p className="font-body-sm text-body-sm text-on-surface-variant">
@@ -718,7 +772,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             >
               Volver a corregir
             </button>
-            <button type="button" onClick={confirmarAprobacion} disabled={registrando} className={botonPrimario}>
+            <button type="button" onClick={confirmarAprobacion} disabled={registrando || (recepcion && !revisada)} className={botonPrimario}>
               {registrando ? "Aprobando..." : fallaDeRed ? "Reintentar" : "Confirmar aprobación"}
             </button>
           </div>

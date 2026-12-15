@@ -78,7 +78,7 @@ _MEMORIA_MAX = 8 * 1024 * 1024
 
 
 def ranking_csv(actor, campania_id):
-    """(generador de líneas, nombre del archivo). El orden es el del ranking: el primero es el ganador."""
+    """(generador de líneas, nombre del archivo). El orden es el de la lista de participantes (más tickets primero)."""
     campania = elegir_campania(campania_id)
     if campania is None:
         raise SorteoError("sin_campania", "Todavía no hay campañas lanzadas para exportar.", 404)

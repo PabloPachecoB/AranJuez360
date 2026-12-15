@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { iniciarSesion, USUARIOS } from '../utilidades/login';
-import { asegurarSorteo, crearTarjeta, enDias } from '../utilidades/sorteo';
+import { asegurarSorteo, crearTarjeta, enDias, marcarRevision } from '../utilidades/sorteo';
 
 const FOTO = path.join(__dirname, '..', 'fixtures', 'ticket.jpg');
 
@@ -57,7 +57,12 @@ test(cambiarCampania
   await expect(recepcion.getByRole('img', { name: `Factura ${numero}` })).toBeVisible();
   await recepcion.getByLabel('Monto total (Bs)').fill('500'); // el cliente escribió un cero de más
   await recepcion.getByRole('button', { name: 'Aprobar factura' }).click();
-  await recepcion.getByRole('button', { name: 'Confirmar aprobación', exact: true }).click();
+  // Sin revisar fecha, tienda y apellido no se puede aprobar; recepción ve los apellidos completos.
+  const confirmar = recepcion.getByRole('button', { name: 'Confirmar aprobación', exact: true });
+  await expect(confirmar).toBeDisabled();
+  await expect(recepcion.getByText(/Apellidos del cliente:/)).toBeVisible();
+  await marcarRevision(recepcion);
+  await confirmar.click();
   await expect(recepcion.getByText(/Aprobada\./)).toBeVisible();
 
   await cliente.reload();

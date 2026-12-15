@@ -1,9 +1,12 @@
-"""Ranking del sorteo: quién tiene más puntos en una campaña. El primero del ranking es el ganador.
+"""Participantes de una campaña, con sus tickets. Solo para mirar: el ganador NO es el primero de esta lista.
 
-Orden (en la base, estable):
-1. Más puntos. Como puntos = floor(monto / Bs por punto), ordenar por monto aprobado de mayor a menor ya deja
-   primero a quien tiene más puntos y, con los mismos puntos, a quien compró más.
-2. Mismo monto: gana quien llegó primero (su última compra aprobada es la más antigua).
+Es un sorteo: cada ticket válido es una oportunidad y el ganador sale al azar entre los tickets de la lista
+oficial (`exportar.py`). Quien tiene más tickets tiene más chances, nada más.
+
+Orden de la lista (en la base, estable; no decide nada):
+1. Más tickets. Como tickets = floor(monto / Bs por ticket), ordenar por monto aprobado de mayor a menor ya deja
+   primero a quien tiene más tickets y, con los mismos tickets, a quien compró más.
+2. Mismo monto: primero quien llegó antes (su última compra aprobada es la más antigua).
 3. Por último, la cuenta más antigua (orden fijo; nunca cambia entre recargas).
 
 Solo cuentan compras APROBADAS de esa campaña (las devueltas no). Solo para el admin del Paseo.
@@ -19,8 +22,8 @@ from .models import (Campania, CodigoTarjeta, CompraSorteo, CuentaFidelizacion, 
                      TicketSorteo)
 
 TAMANO_PAGINA = 10
-DESEMPATE = ("Gana quien tiene más puntos. Con los mismos puntos, quien compró más; con el mismo monto, "
-             "quien llegó primero.")
+EXPLICACION = ("Es un sorteo: cada ticket es una oportunidad. Quien tiene más tickets tiene más chances, pero el "
+               "ganador sale al azar el día del sorteo. Esta lista solo los ordena por tickets.")
 
 
 def campanias_con_ranking():
@@ -43,11 +46,11 @@ def elegir_campania(valor) -> Campania | None:
 def _base(campania: Campania):
     aprobadas = Q(compras__campania=campania, compras__estado=CompraSorteo.Estado.APROBADA)
     codigo = CodigoTarjeta.objects.filter(cuenta=OuterRef("pk"), activo=True).values("codigo")[:1]
-    # Tickets VÁLIDOS guardados (no calculados): así el ranking muestra lo que de verdad entra al sorteo.
+    # Tickets VÁLIDOS guardados (no calculados): así la lista muestra lo que de verdad entra al sorteo.
     tickets = (TicketSorteo.objects.filter(cuenta=OuterRef("pk"), campania=campania, estado=TicketSorteo.Estado.VALIDO)
                .order_by().values("cuenta").annotate(n=Count("pk")).values("n")[:1])
     orden = [F("total").desc(), F("ultima").asc(), F("pk").asc()]
-    # Una cuenta bloqueada (p. ej. por fraude) no compite: no aparece ni puede salir ganadora.
+    # Una cuenta bloqueada (p. ej. por fraude) no participa: no aparece (y sus tickets no van a la lista oficial).
     # Una dada de baja deja los sorteos en curso; en uno ya cerrado el resultado no cambia (sale sin sus datos).
     fuera = [CuentaFidelizacion.Estado.BLOQUEADA]
     if campania.estado != Campania.Estado.CERRADA:
@@ -119,8 +122,7 @@ def ranking(campania_id=None, q: str = "", pagina=1) -> dict:
     campanias = [datos_campania(c) for c in campanias_con_ranking()]
     if campania is None:
         return {"campanias": [], "campania": None, "resultados": [], "total": 0, "pagina": 1, "paginas": 1,
-                "resumen": {"participantes": 0, "puntos": 0, "monto": "0"}, "ganador": None,
-                "empate_en_puntos": False, "desempate": DESEMPATE}
+                "resumen": {"participantes": 0, "puntos": 0, "monto": "0"}, "explicacion": EXPLICACION}
 
     base = _base(campania)
     # Resumen de toda la campaña (no de la búsqueda): participantes, puntos y monto.
@@ -129,7 +131,6 @@ def ranking(campania_id=None, q: str = "", pagina=1) -> dict:
         participantes += 1
         puntos_totales += _puntos(total, campania.bs_por_punto)[0]
         monto += total
-    primeros = [fila(c, campania) for c in base[:2]]
 
     q = (q or "").strip()
     encontrados = _buscar(base, q) if q else None
@@ -158,12 +159,7 @@ def ranking(campania_id=None, q: str = "", pagina=1) -> dict:
         "pagina": pagina,
         "paginas": paginas,
         "resumen": {"participantes": participantes, "puntos": puntos_totales, "monto": _bs(monto)},
-        # El ganador es oficial cuando el sorteo cerró; mientras tanto es quien va primero.
-        # Sin puntos no hay participación: con 0 puntos nadie gana.
-        "ganador": (primeros[0] if primeros and primeros[0]["puntos"] >= 1
-                    and campania.estado == Campania.Estado.CERRADA else None),
-        "empate_en_puntos": len(primeros) == 2 and primeros[0]["puntos"] == primeros[1]["puntos"],
-        "desempate": DESEMPATE,
+        "explicacion": EXPLICACION,
     }
 
 

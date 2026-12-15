@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B1F3A" />
+  <title>Sin conexión · Paseo Aranjuez 360</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; padding: 24px; box-sizing: border-box; background: #0B1F3A; color: #fff; font-family: system-ui, sans-serif; text-align: center; }
+    h1 { font-size: 22px; margin: 0; }
+    p { margin: 0; max-width: 320px; line-height: 1.4; color: #d6e2f0; }
+    .qr { background: #fff; border-radius: 16px; padding: 16px; }
+    .qr img { display: block; width: 240px; height: 240px; }
+    .codigo { font-size: 26px; letter-spacing: 4px; font-weight: 700; color: #fff; }
+    button { min-height: 48px; padding: 0 24px; border: 0; border-radius: 12px; background: #fff; color: #0B1F3A; font-size: 16px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Sin conexión</h1>
+  <div id="tarjeta" hidden>
+    <div class="qr"><img id="qr" alt="QR de tu tarjeta" /></div>
+    <p class="codigo" id="codigo"></p>
+  </div>
+  <p id="mensaje">Muestra este QR en recepción. Tus tickets se ven cuando vuelvas a tener internet.</p>
+  <button type="button" onclick="location.reload()">Reintentar</button>
+  <script>
+    // Lo dejó guardado la tarjeta la última vez que se abrió con internet (solo el código y su QR).
+    try {
+      var g = JSON.parse(localStorage.getItem("paseo-tarjeta-sin-conexion") || "null");
+      if (g && /^PA-[A-Z0-9]{4,12}$/.test(g.codigo) && /^<svg[\s>]/.test(g.qr)) {
+        document.getElementById("qr").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(g.qr);
+        document.getElementById("codigo").textContent = g.codigo;
+        document.getElementById("tarjeta").hidden = false;
+      } else {
+        document.getElementById("mensaje").textContent = "Vuelve a intentar cuando tengas internet.";
+      }
+    } catch (e) {}
+  </script>
+</body>
+</html>

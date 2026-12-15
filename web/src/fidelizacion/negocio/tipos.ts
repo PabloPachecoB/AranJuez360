@@ -3,6 +3,8 @@ export interface ClienteResuelto {
   nombreReducido: string;
   /** Solo recepción y admin: datos del cupón que le faltan a la tarjeta (sin sus valores). */
   faltanDatosCupon?: ("cedula" | "fecha_nacimiento")[];
+  /** Solo recepción: apellidos completos, para compararlos con el nombre de la factura. */
+  apellidos?: string;
 }
 
 /**

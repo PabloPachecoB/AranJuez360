@@ -6,6 +6,9 @@ import { BarraProgreso } from "../components/BarraProgreso";
 import { BotonesWallet } from "../components/BotonesWallet";
 import { CompletarDatosCupon } from "../components/CompletarDatosCupon";
 import { DarDeBaja } from "../components/DarDeBaja";
+import { GuardarTarjetaImagen } from "../components/GuardarTarjetaImagen";
+import { InstalarApp } from "../components/InstalarApp";
+import { borrarTarjetaSinConexion, guardarTarjetaSinConexion } from "../appInstalable";
 import { SubirFactura } from "../components/SubirFactura";
 import { Alerta, Marco, botonClase } from "../components/Marco";
 import { fechaSorteo, formatearBs, mensajeSorteo } from "../formato";
@@ -31,6 +34,17 @@ export function MiTarjetaPage() {
   const [saliendo, setSaliendo] = useState(false);
   const [deBaja, setDeBaja] = useState(false);
   const saliendoRef = useRef(false);
+  const qrRef = useRef<HTMLDivElement>(null);
+  const codigo = tarjeta?.codigo;
+
+  // La app instalada muestra este QR aunque no haya internet (página «sin conexión»).
+  useEffect(() => {
+    const svg = qrRef.current?.querySelector("svg");
+    if (codigo && svg) guardarTarjetaSinConexion(codigo, new XMLSerializer().serializeToString(svg));
+  }, [codigo]);
+  useEffect(() => {
+    if (sinSesion) borrarTarjetaSinConexion();
+  }, [sinSesion]);
 
   useEffect(() => {
     if (sinSesion) return;
@@ -85,6 +99,7 @@ export function MiTarjetaPage() {
       // sin conexión o sesión ya vencida: igual se borra de este dispositivo
     }
     sesionTarjeta.borrar();
+    borrarTarjetaSinConexion();
     navegar("/tarjeta", { replace: true });
   }
 
@@ -167,7 +182,7 @@ export function MiTarjetaPage() {
 
         <section aria-label="Tu código" className="flex flex-col items-center gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest p-5">
           <p className="text-center text-on-surface-variant">Muéstralo en caja al pagar</p>
-          <div className="rounded-xl bg-white p-3">
+          <div ref={qrRef} className="rounded-xl bg-white p-3">
             <QRCodeSVG value={tarjeta.codigo} size={176} level="M" title={`Código ${tarjeta.codigo}`} />
           </div>
           <p className="font-headline-md text-headline-md tracking-widest text-on-surface">{tarjeta.codigo}</p>
@@ -182,11 +197,16 @@ export function MiTarjetaPage() {
 
         <BotonesWallet estadoGoogle={tarjeta.pases.google} estadoApple={tarjeta.pases.apple} onPublicado={recargar} motivoDeshabilitado={motivoSinWallet(campania.estado)} />
 
+        <InstalarApp />
+
+        <GuardarTarjetaImagen codigo={tarjeta.codigo} />
+
         {botonSalir}
 
         <DarDeBaja
           alTerminar={() => {
             sesionTarjeta.borrar();
+            borrarTarjetaSinConexion();
             setDeBaja(true);
           }}
         />
