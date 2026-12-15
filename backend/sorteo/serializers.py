@@ -284,3 +284,12 @@ class TiendaSerializer(serializers.Serializer):
 
 class TiendaActivaSerializer(serializers.Serializer):
     activa = serializers.BooleanField()
+
+
+class PapelSerializer(serializers.Serializer):
+    numero = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    mensaje = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+
+class ConfirmarPapelSerializer(serializers.Serializer):
+    numero = serializers.CharField(max_length=30, required=False, allow_blank=True)

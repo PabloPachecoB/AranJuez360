@@ -14,12 +14,14 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, cuentas_admin, envios, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets, tiendas
+from . import campanias, canales, compras, cuentas_admin, envios, exportar, historial_pdf, mensajes, papel, pase, pases_admin, ranking, services, tickets, tiendas
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
 from .permissions import EsCajaDelSorteo, EsTitular, EsValidador, PuedeDevolverCompra, PuedeResolverTarjeta, PuedeVerFacturaEnviada
 from .red import LimiteDiarioPorTarjeta, LimitePorTarjeta, LimiteSorteo, ip_cliente
 from .serializers import (
+    ConfirmarPapelSerializer,
+    PapelSerializer,
     TiendaActivaSerializer,
     TiendaSerializer,
     AprobarEnvioSerializer,
@@ -734,3 +736,59 @@ class TiendaAdminView(_SinCache):
         entrada = TiendaActivaSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         return Response(tiendas.datos(tiendas.cambiar_activa(pk, entrada.validated_data["activa"])))
+
+
+class MisTicketsPapelView(_ConLimite):
+    """El titular registra un ticket de papel suyo (o deja su duda si no recuerda el número) y ve los suyos."""
+
+    authentication_classes = [SesionTarjeta]
+    permission_classes = [EsTitular]
+    throttle_classes = [LimitePorTarjeta]
+    throttle_scope = "sorteo_papel"
+
+    def get_throttles(self):
+        return super().get_throttles() if self.request.method == "POST" else []
+
+    def get(self, request):
+        return Response({"results": [papel.datos_cliente(t) for t in papel.de_la_cuenta(request.user.cuenta)]})
+
+    def post(self, request):
+        entrada = PapelSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        ticket = papel.registrar(request.user.cuenta, **entrada.validated_data)
+        return Response(papel.datos_cliente(ticket), status=status.HTTP_201_CREATED)
+
+
+class TicketsPapelAdminView(_SinCache):
+    """Admin del Paseo: pedidos de tickets de papel (por confirmar, confirmados, rechazados)."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        return Response(papel.lista_admin(request.query_params.get("estado")))
+
+
+class TicketPapelAccionAdminView(_SinCache):
+    permission_classes = [EsAdmin]
+
+    def post(self, request, pk, accion):
+        if accion == "confirmar":
+            entrada = ConfirmarPapelSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            ticket = papel.confirmar(request.user, pk, entrada.validated_data.get("numero"))
+        elif accion == "rechazar":
+            entrada = RevocarSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            ticket = papel.rechazar(request.user, pk, entrada.validated_data["motivo"])
+        else:
+            raise SorteoError("accion_invalida", "Acción no válida.", 404)
+        return Response(papel.datos_cliente(ticket))
+
+
+class CargarPapelesAdminView(_SinCache):
+    """Admin del Paseo: sube la planilla CSV con lo que dicen los tickets de papel (hecha con las fotos)."""
+
+    permission_classes = [EsAdmin]
+
+    def post(self, request):
+        return Response(papel.cargar_csv(request.user, request.FILES.get("archivo")))

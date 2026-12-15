@@ -10,6 +10,7 @@ import { GuardarTarjetaImagen } from "../components/GuardarTarjetaImagen";
 import { InstalarApp } from "../components/InstalarApp";
 import { borrarTarjetaSinConexion, guardarTarjetaSinConexion } from "../appInstalable";
 import { SubirFactura } from "../components/SubirFactura";
+import { ListaTicketsPapel } from "../components/TicketsPapel";
 import { Alerta, Marco, botonClase } from "../components/Marco";
 import { fechaSorteo, formatearBs, mensajeSorteo } from "../formato";
 import { sesionTarjeta } from "../sesion";
@@ -190,6 +191,18 @@ export function MiTarjetaPage() {
             Si no lo pueden leer, dicta el código. No lo compartas.
           </p>
         </section>
+
+        {tarjeta.papel && tarjeta.papel.length > 0 && (
+          <section aria-label="Tickets de papel" className="flex flex-col gap-2">
+            <h2 className="font-label-md text-label-md font-semibold text-on-surface">Tus tickets de papel</h2>
+            <ListaTicketsPapel tickets={tarjeta.papel} />
+          </section>
+        )}
+        {campania.activa && (
+          <Link to="/tarjeta/papel" className="text-center text-primary underline">
+            ¿Llenaste un ticket de papel? Regístralo aquí
+          </Link>
+        )}
 
         {campania.activa && (
           <SubirFactura montoMinimo={Number(campania.monto_minimo_compra) > 0 ? campania.monto_minimo_compra : null} />

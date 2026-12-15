@@ -4,7 +4,7 @@ import { api, SorteoApiError } from "../api";
 import { CampoCodigo } from "../components/CampoCodigo";
 import { Alerta, Marco, botonClase } from "../components/Marco";
 import { TEXTO_CANAL } from "../formato";
-import { desafioPendiente, sesionTarjeta } from "../sesion";
+import { desafioPendiente, sesionTarjeta, volverAPapel } from "../sesion";
 
 const ESPERA_REENVIO_SEGUNDOS = 60;
 
@@ -36,7 +36,7 @@ export function VerificarPage() {
       const r = await api.verificar(pendiente.desafio, valor);
       sesionTarjeta.guardar(r.sesion);
       desafioPendiente.borrar();
-      navegar("/tarjeta/mi", { replace: true });
+      navegar(volverAPapel.pendiente() ? "/tarjeta/papel" : "/tarjeta/mi", { replace: true });
     } catch (err) {
       setCodigo("");
       setFoco((n) => n + 1); // el foco vuelve a la primera casilla: en el celular el teclado sigue abierto

@@ -38,6 +38,8 @@
 
 	# Enlace corto para compartir y para los carteles: paseoaranjuez360.tech/sorteo → registro de la tarjeta.
 	# (Las rutas de Caddy no distinguen mayúsculas: /Sorteo también sirve.)
+	# Enlace del WhatsApp a quienes llenaron un ticket de papel: registran su número desde su tarjeta.
+	redir /sorteo/papel /tarjeta/papel 302
 	redir /sorteo /tarjeta 302
 	redir /sorteo/ /tarjeta 302
 

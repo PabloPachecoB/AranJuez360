@@ -15,6 +15,8 @@ from .models import (
     EventoAuditoria,
     EventoCampania,
     PaseWallet,
+    PapelCargado,
+    TicketPapel,
     TiendaPaseo,
 )
 from .texto import limpiar_nombre
@@ -269,3 +271,25 @@ class TiendaPaseoAdmin(admin.ModelAdmin):
     search_fields = ("nombre", "nit")
     raw_id_fields = ("empresa",)
     readonly_fields = ("creada_en", "creada_por")
+
+
+@admin.register(PapelCargado)
+class PapelCargadoAdmin(admin.ModelAdmin):
+    list_display = ("numero", "nombre", "campania", "cargado_en")
+    list_filter = ("campania",)
+    search_fields = ("numero", "nombre")
+    readonly_fields = ("cargado_en", "cargado_por")
+
+
+@admin.register(TicketPapel)
+class TicketPapelAdmin(admin.ModelAdmin):
+    """Se confirman y rechazan desde el panel del sorteo (que avisa al cliente y cuida los números repetidos)."""
+
+    list_display = ("numero", "cuenta", "estado", "confirmado_solo", "creado_en", "revisado_en")
+    list_filter = ("estado", "campania")
+    search_fields = ("numero",)
+    raw_id_fields = ("cuenta",)
+    readonly_fields = [f.name for f in TicketPapel._meta.fields]
+
+    def has_add_permission(self, request):
+        return False

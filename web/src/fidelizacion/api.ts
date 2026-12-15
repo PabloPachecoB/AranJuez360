@@ -15,6 +15,7 @@ import type {
   RespuestaGoogleWallet,
   RespuestaVerificar,
   Tarjeta,
+  TicketPapel,
 } from "./tipos";
 
 const BACKEND = (import.meta.env.VITE_BACKEND_URL ?? "").replace(/\/$/, "");
@@ -150,4 +151,14 @@ export function subirFactura(datos: {
 /** Retira una factura que todavía nadie revisó (se borra con su foto). */
 export function retirarFactura(id: number): Promise<void> {
   return pedir(`/mi-tarjeta/facturas/${id}/`, { metodo: "DELETE", sesion: true });
+}
+
+// --- Tickets de papel (llenados a mano antes de la tarjeta digital) ---
+
+export function misTicketsPapel(): Promise<{ results: TicketPapel[] }> {
+  return pedir("/mi-tarjeta/papel/", { sesion: true });
+}
+
+export function registrarTicketPapel(datos: { numero: string; mensaje: string }): Promise<TicketPapel> {
+  return pedir("/mi-tarjeta/papel/", { metodo: "POST", cuerpo: datos, sesion: true });
 }

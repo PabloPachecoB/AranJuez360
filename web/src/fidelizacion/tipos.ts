@@ -59,6 +59,20 @@ export interface Tarjeta {
   pases: { google: EstadoPase; apple: EstadoPase | "NO_DISPONIBLE" };
   /** Datos del cupón que faltan (tarjetas creadas antes de pedirlos). Vacío si está completo. */
   faltan_datos_cupon?: DatoCupon[];
+  /** Tickets de papel que el titular registró en la campaña activa. */
+  papel?: TicketPapel[];
+}
+
+export type EstadoTicketPapel = "POR_CONFIRMAR" | "CONFIRMADO" | "RECHAZADO";
+
+export interface TicketPapel {
+  id: number;
+  /** Vacío si el cliente no recordaba el número y dejó un mensaje. */
+  numero: string;
+  estado: EstadoTicketPapel;
+  mensaje: string;
+  motivo: string;
+  creado_en: string;
 }
 
 export type DatoCupon = "cedula" | "fecha_nacimiento";

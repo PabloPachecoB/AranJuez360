@@ -709,3 +709,71 @@ class TiendaPaseo(models.Model):
 
     def __str__(self):
         return f"{self.nombre} (NIT {self.nit}" + (f", sucursal {self.sucursal})" if self.sucursal is not None else ")")
+
+
+class PapelCargado(models.Model):
+    """Lo que dice un ticket de papel del sorteo (llenado a mano), pasado por el Paseo desde la foto.
+
+    Sirve para comparar con quien reclama ese número desde su tarjeta, y para confirmarlo solo cuando el
+    correo o el celular escritos en el papel son los que esa persona verificó.
+    """
+
+    campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="papeles_cargados")
+    numero = models.CharField(max_length=20)
+    nombre = models.CharField(max_length=160, blank=True, default="")
+    correo = models.CharField(max_length=254, blank=True, default="")
+    celular = models.CharField(max_length=20, blank=True, default="")
+    cargado_en = models.DateTimeField(auto_now=True)
+    cargado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+
+    class Meta:
+        ordering = ["campania", "numero"]
+        verbose_name = "ticket de papel cargado"
+        verbose_name_plural = "tickets de papel cargados"
+        constraints = [
+            models.UniqueConstraint(fields=["campania", "numero"], name="sorteo_papel_cargado_unico"),
+        ]
+
+    def __str__(self):
+        return f"Papel {self.numero}"
+
+
+class TicketPapel(models.Model):
+    """Un cliente dice que un ticket de papel es suyo (o pide ayuda porque no recuerda el número).
+
+    Queda POR_CONFIRMAR hasta que el Paseo lo compara con el papel; se confirma solo si el papel cargado trae
+    el correo o el celular que la cuenta verificó. Un número confirmado es de una sola cuenta por campaña.
+    Es aparte de TicketSorteo (S-000001...): no cambia la numeración ni la revisión de integridad.
+    """
+
+    class Estado(models.TextChoices):
+        POR_CONFIRMAR = "POR_CONFIRMAR", "Por confirmar"
+        CONFIRMADO = "CONFIRMADO", "Confirmado"
+        RECHAZADO = "RECHAZADO", "Rechazado"
+
+    campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="tickets_papel")
+    cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.PROTECT, related_name="tickets_papel")
+    # Vacío: el cliente no recuerda su número y dejó un mensaje; el Paseo lo completa al confirmar.
+    numero = models.CharField(max_length=20, blank=True, default="")
+    mensaje = models.CharField(max_length=500, blank=True, default="")
+    estado = models.CharField(max_length=14, choices=Estado.choices, default=Estado.POR_CONFIRMAR, db_index=True)
+    motivo = models.CharField(max_length=200, blank=True, default="")
+    confirmado_solo = models.BooleanField(default=False, help_text="Coincidió con el correo o celular del papel.")
+    creado_en = models.DateTimeField(auto_now_add=True)
+    revisado_en = models.DateTimeField(null=True, blank=True)
+    revisado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="+")
+
+    class Meta:
+        ordering = ["creado_en"]
+        verbose_name = "ticket de papel"
+        verbose_name_plural = "tickets de papel"
+        constraints = [
+            models.UniqueConstraint(fields=["campania", "numero"], condition=Q(estado="CONFIRMADO"),
+                                    name="sorteo_papel_confirmado_unico",
+                                    violation_error_message="Ese ticket de papel ya está confirmado a otra persona."),
+        ]
+
+    def __str__(self):
+        return f"Papel {self.numero or '¿?'} · {self.estado}"

@@ -628,6 +628,8 @@ def estado_pases(cuenta: CuentaFidelizacion) -> dict:
 
 
 def datos_tarjeta(cuenta: CuentaFidelizacion) -> dict:
+    from . import papel
+
     campania = campania_activa()
     codigo = asegurar_codigo(cuenta)
     progreso = (
@@ -643,6 +645,8 @@ def datos_tarjeta(cuenta: CuentaFidelizacion) -> dict:
         "pases": estado_pases(cuenta),
         # Tarjetas creadas antes de pedir estos datos: la página le pide al titular completarlos para el cupón.
         "faltan_datos_cupon": faltan_datos_cupon(cuenta),
+        # Tickets de papel que el titular registró en la campaña activa (con su estado).
+        "papel": [papel.datos_cliente(t) for t in papel.de_la_cuenta(cuenta, campania)],
     }
 
 

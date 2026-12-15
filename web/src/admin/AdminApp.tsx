@@ -27,6 +27,7 @@ import CampaniasPage from "../fidelizacion/administracion/pages/CampaniasPage";
 import PasesWalletPage from "../fidelizacion/administracion/pages/PasesWalletPage";
 import MensajesClientesPage from "../fidelizacion/administracion/pages/MensajesClientesPage";
 import TiendasPaseoPage from "../fidelizacion/administracion/pages/TiendasPaseoPage";
+import TicketsPapelPage from "../fidelizacion/administracion/pages/TicketsPapelPage";
 import CuentasPage from "../fidelizacion/administracion/pages/CuentasPage";
 
 function Layout() {
@@ -71,6 +72,7 @@ export default function AdminApp() {
         <Route path="fidelizacion/pases" element={<PasesWalletPage />} />
         <Route path="fidelizacion/mensajes" element={<MensajesClientesPage />} />
         <Route path="tiendas-paseo" element={<TiendasPaseoPage />} />
+        <Route path="tickets-papel" element={<TicketsPapelPage />} />
         <Route path="fidelizacion/participantes/:id" element={<ParticipanteDetallePage />} />
         <Route path="fidelizacion/participantes/:id/compras/:compraId" element={<ComprobantePage />} />
         <Route path="clientes/:id" element={<ClienteHistorial />} />
