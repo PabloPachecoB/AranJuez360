@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { CARPETA_CORREOS } from '../playwright.config';
 import { iniciarSesion, USUARIOS } from '../utilidades/login';
-import { asegurarSorteo, crearTarjeta } from '../utilidades/sorteo';
+import { asegurarSorteo, crearTarjeta, marcarRevision } from '../utilidades/sorteo';
 
 async function llenarFactura(page: Page, nit: string, numero: string, monto: string) {
   await page.getByLabel('NIT de quien emitió la factura').fill(nit);
@@ -13,6 +13,7 @@ async function llenarFactura(page: Page, nit: string, numero: string, monto: str
   await page.getByLabel('Fecha de la factura').fill(new Date().toLocaleDateString('en-CA'));
   await page.getByLabel('Monto de la compra (Bs)').fill(monto);
   await page.getByRole('button', { name: 'Continuar' }).click();
+  await marcarRevision(page);
   await page.getByRole('button', { name: 'Confirmar aprobación' }).click();
 }
 

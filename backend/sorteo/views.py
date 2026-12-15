@@ -14,12 +14,14 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, cuentas_admin, envios, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets
+from . import campanias, canales, compras, cuentas_admin, envios, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets, tiendas
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
 from .permissions import EsCajaDelSorteo, EsTitular, EsValidador, PuedeDevolverCompra, PuedeResolverTarjeta, PuedeVerFacturaEnviada
 from .red import LimiteDiarioPorTarjeta, LimitePorTarjeta, LimiteSorteo, ip_cliente
 from .serializers import (
+    TiendaActivaSerializer,
+    TiendaSerializer,
     AprobarEnvioSerializer,
     DatosCuponRecepcionSerializer,
     DatosCuponSerializer,
@@ -224,6 +226,8 @@ class ResolverView(_ConLimite):
         if request.user.rol in (Usuario.Rol.ADMIN, Usuario.Rol.VALIDADOR):
             # Recepción ve si al cupón le faltan datos (no cuáles son) para pedírselos al cliente.
             datos["faltan_datos_cupon"] = services.faltan_datos_cupon(cuenta)
+            # La factura debe estar a nombre del cliente (mismo apellido): recepción necesita verlo completo.
+            datos["apellidos"] = cuenta.apellidos
         if request.user.rol == Usuario.Rol.ADMIN:
             datos.update({
                 "id": cuenta.pk,
@@ -288,6 +292,7 @@ class ComprasNegocioView(_ConLimite):
                               "Indica al cliente que pase por recepción.", 403)
         entrada = CompraSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
+        entrada.validated_data.pop("factura_revisada", None)  # la caja vende y factura al mismo cliente
         compra, nueva = compras.registrar(request.user, **entrada.validated_data)
         return _respuesta_compra(compra, nueva)
 
@@ -319,8 +324,20 @@ class ComprasRecepcionView(_ConLimite):
     def post(self, request):
         entrada = CompraSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
+        _exigir_revision(entrada.validated_data)
         compra, nueva = compras.registrar(request.user, **entrada.validated_data)
         return _respuesta_compra(compra, nueva)
+
+
+def _exigir_revision(datos: dict) -> None:
+    """Recepción marca que revisó la factura: fecha, tienda del Paseo y apellido del cliente.
+
+    El QR no trae al comprador ni la ubicación: lo verifica una persona. Si algo no coincide, recepción
+    aplica su política y se lo explica al cliente (el sistema no decide por ella).
+    """
+    if not datos.pop("factura_revisada", False):
+        raise SorteoError("factura_sin_revisar",
+                          "Marca la revisión de la factura: fecha, tienda del Paseo y apellido del cliente.", 400)
 
 
 # --- Facturas que sube el cliente (fase 2) ------------------------------------------------------------
@@ -376,6 +393,7 @@ class AprobarEnvioView(_ConLimite):
     def post(self, request, pk):
         entrada = AprobarEnvioSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
+        _exigir_revision(entrada.validated_data)
         return Response(envios.datos_bandeja(envios.aprobar(request.user, pk, **entrada.validated_data)))
 
 
@@ -679,3 +697,40 @@ class RevocarCodigoView(_SinCache):
         nuevo = services.revocar_codigo(cuenta.pk, request.user, entrada.validated_data["motivo"])
         pase.resincronizar_si_existe(cuenta)
         return Response({"codigo": nuevo.codigo, "pases": services.estado_pases(cuenta)})
+
+
+# --- Tiendas del Paseo (NIT y sucursal) ------------------------------------------------------------------
+
+class UbicacionFacturaView(_ConLimite):
+    """Recepción: ¿la factura es de una tienda del Paseo? Con el NIT y el CUF del QR. Solo un aviso."""
+
+    permission_classes = [EsValidador]
+    throttle_scope = "sorteo_resolver"
+
+    def get(self, request):
+        p = request.query_params
+        return Response(tiendas.ubicacion(p.get("nit", "")[:30], p.get("cuf", "")[:128], p.get("numero", "")[:40]))
+
+
+class TiendasAdminView(_SinCache):
+    """Admin del Paseo: lista de tiendas (NIT y sucursal) y NIT vistos en facturas que aún no están en ella."""
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request):
+        return Response({"results": tiendas.lista(), "fuera_de_lista": tiendas.vistas_fuera_de_lista()})
+
+    def post(self, request):
+        entrada = TiendaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        tienda = tiendas.crear(request.user, **entrada.validated_data)
+        return Response(tiendas.datos(tienda), status=status.HTTP_201_CREATED)
+
+
+class TiendaAdminView(_SinCache):
+    permission_classes = [EsAdmin]
+
+    def patch(self, request, pk):
+        entrada = TiendaActivaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return Response(tiendas.datos(tiendas.cambiar_activa(pk, entrada.validated_data["activa"])))

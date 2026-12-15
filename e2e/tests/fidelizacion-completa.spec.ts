@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { CARPETA_CORREOS } from '../playwright.config';
 import { iniciarSesion } from '../utilidades/login';
-import { cedulaUnica, asegurarSorteo, crearTarjeta, enDias } from '../utilidades/sorteo';
+import { cedulaUnica, asegurarSorteo, crearTarjeta, enDias, marcarRevision } from '../utilidades/sorteo';
 
 async function sinDesborde(page: Page) {
   const ancho = page.viewportSize()!.width;
@@ -107,6 +107,7 @@ test('alta del personal, registro del cliente, revisión, correo con PDF y segui
   await expect(recepcion.getByLabel(/CUF de la factura/)).toHaveValue(cuf);
   await recepcion.getByRole('button', { name: 'Aprobar factura', exact: true }).click();
   await expect(recepcion.getByRole('region', { name: 'Confirmar aprobación de factura' })).toContainText('600,75');
+  await marcarRevision(recepcion);
   await expect(recepcion.getByRole('button', { name: 'Confirmar aprobación', exact: true })).toHaveCSS('color', 'rgb(255, 255, 255)');
   await sinDesborde(recepcion);
   await recepcion.screenshot({ path: testInfo.outputPath('recepcion-confirmar-mobile.png'), fullPage: true });

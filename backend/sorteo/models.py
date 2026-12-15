@@ -679,3 +679,33 @@ class MensajeClientes(models.Model):
 
     def __str__(self):
         return f"{self.titulo} ({self.get_estado_display()})"
+
+
+class TiendaPaseo(models.Model):
+    """Tienda del Paseo que emite facturas: su NIT y, si se conoce, la sucursal del SIN que corresponde al Paseo.
+
+    Recepción ve si una factura es de una de estas tiendas (el CUF trae NIT y sucursal). Es una ayuda para la
+    revisión: quien decide es la persona de recepción.
+    """
+
+    nombre = models.CharField(max_length=120)
+    nit = models.CharField("NIT", max_length=20, db_index=True)
+    # Número de sucursal del SIN (0 = casa matriz). Vacío: cualquier sucursal de ese NIT cuenta como del Paseo.
+    sucursal = models.PositiveIntegerField(null=True, blank=True)
+    empresa = models.ForeignKey("empresas.Empresa", null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="tiendas_sorteo")
+    activa = models.BooleanField(default=True)
+    creada_en = models.DateTimeField(auto_now_add=True)
+    creada_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+
+    class Meta:
+        ordering = ["nombre", "sucursal"]
+        verbose_name = "tienda del Paseo"
+        verbose_name_plural = "tiendas del Paseo"
+        constraints = [
+            models.UniqueConstraint(fields=["nit", "sucursal"], name="sorteo_tienda_nit_sucursal_unica"),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre} (NIT {self.nit}" + (f", sucursal {self.sucursal})" if self.sucursal is not None else ")")

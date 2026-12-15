@@ -15,6 +15,7 @@ from .models import (
     EventoAuditoria,
     EventoCampania,
     PaseWallet,
+    TiendaPaseo,
 )
 from .texto import limpiar_nombre
 from .identidad import normalizar_cedula
@@ -259,3 +260,12 @@ class EventoAuditoriaAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False  # la auditoría no se borra
+
+
+@admin.register(TiendaPaseo)
+class TiendaPaseoAdmin(admin.ModelAdmin):
+    list_display = ("nombre", "nit", "sucursal", "activa")
+    list_filter = ("activa",)
+    search_fields = ("nombre", "nit")
+    raw_id_fields = ("empresa",)
+    readonly_fields = ("creada_en", "creada_por")

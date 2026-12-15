@@ -3,6 +3,8 @@ import { devolverCompra, historialLocal, registrarCompra, resolverCodigo } from 
 import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet, type ModoEscaner } from "./tipos";
 import { leerQrFactura } from "./facturaQr";
 import { TIPOS_FOTO, prepararFotoTicket } from "./fotoTicket";
+import { ACEPTA_FACTURA, avisoLectura, leerArchivoFactura } from "./facturaArchivo";
+import { RevisionFactura } from "./RevisionFactura";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 import { VisorQr } from "./VisorQr";
 import { QrRegistroCliente } from "./QrRegistroCliente";
@@ -106,6 +108,8 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
   const [foto, setFoto] = useState<File | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
+  const [leyendoArchivo, setLeyendoArchivo] = useState(false);
+  const [revisada, setRevisada] = useState(false);
 
   const [registrando, setRegistrando] = useState(false);
   const [errorRegistro, setErrorRegistro] = useState<string | null>(null);
@@ -281,6 +285,35 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
     setFotoUrl(URL.createObjectURL(lista.archivo));
   }
 
+  // Recepción: el PDF de la factura (o una foto guardada) que el cliente trae en el celular o mandó por WhatsApp.
+  // Se lee el QR y, en los PDF, también el monto y la fecha; la primera página queda como foto de la factura.
+  async function leerArchivo(archivo: File | undefined) {
+    setErrorFoto(null);
+    if (!archivo) return;
+    setLeyendoArchivo(true);
+    try {
+      const leida = await leerArchivoFactura(archivo);
+      if ("error" in leida) {
+        setErrorFoto(leida.error);
+        return;
+      }
+      setFoto(leida.imagen);
+      setFotoUrl(URL.createObjectURL(leida.imagen));
+      if (leida.qr) {
+        setNit(leida.qr.nit);
+        setCuf(leida.qr.cuf ?? "");
+        setComprobante(leida.qr.numero);
+      }
+      const montoLeido = leida.qr?.monto?.replace(".", ",") ?? leida.monto;
+      if (montoLeido) setMonto((m) => m || montoLeido);
+      const fechaLeida = leida.qr?.fecha ?? leida.fecha;
+      if (fechaLeida) setFechaFactura(fechaLeida);
+      setAvisoFactura({ texto: avisoLectura(leida), error: !leida.qr });
+    } finally {
+      setLeyendoArchivo(false);
+    }
+  }
+
   const montoAnalizado = analizarMonto(monto);
   const comprobanteValido = comprobante.trim().length > 0;
   const nitValido = nit.replace(/\D/g, "").length >= 5;
@@ -303,6 +336,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
         foto,
         nitEmisor: recepcion ? nit.replace(/\D/g, "") : undefined,
         fechaFactura: recepcion ? fechaFactura : undefined,
+        facturaRevisada: recepcion ? revisada : undefined,
       }, modo);
       setResultado(compra);
       setPaso("resultado");
@@ -523,6 +557,9 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
           <div className="p-space-sm bg-primary-fixed/20 rounded-lg">
             <p className="font-label-md text-label-md text-on-surface-variant">Cliente</p>
             <p className="font-headline-sm text-headline-sm text-on-surface">{cliente.nombreReducido}</p>
+            {recepcion && cliente.apellidos && (
+              <p className="font-body-md text-body-md text-on-surface">Apellidos: <strong>{cliente.apellidos}</strong></p>
+            )}
           </div>
           {recepcion && (
             <div className="flex flex-col gap-space-sm">
@@ -646,6 +683,30 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             </span>
             {errorFoto && <span role="alert" className={mensajeError}>{errorFoto}</span>}
           </label>
+          {recepcion && (
+            <label className={labelClase}>
+              <span className="sr-only">PDF o foto guardada de la factura</span>
+              <input
+                type="file"
+                accept={ACEPTA_FACTURA}
+                className="peer sr-only"
+                onChange={(e) => {
+                  void leerArchivo(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <span
+                aria-hidden="true"
+                className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-outline-variant px-space-md font-label-md text-label-md text-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+              >
+                <span className="material-symbols-outlined">upload_file</span>
+                {leyendoArchivo ? "Leyendo la factura…" : "Subir PDF o foto guardada (lee el QR)"}
+              </span>
+              <span className="font-body-sm text-body-sm font-normal text-on-surface-variant">
+                Si el cliente tiene la factura en PDF (correo o WhatsApp): se leen el QR, el monto y la fecha.
+              </span>
+            </label>
+          )}
           {foto && fotoUrl && (
             <div className="flex items-center gap-space-sm">
               <img src={fotoUrl} alt="Foto elegida" className="h-16 w-16 rounded-lg object-cover" />
@@ -699,6 +760,9 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             </div>
             {fotoUrl && <img src={fotoUrl} alt="Comprobante" className="rounded-lg max-h-48 object-cover self-center" />}
           </div>
+          {recepcion && (
+            <RevisionFactura fecha={fechaFactura} apellidos={cliente.apellidos} nit={nit.replace(/\D/g, "")} cuf={cuf} numero={comprobante.trim()} cambiar={setRevisada} />
+          )}
           {errorRegistro && <p role="alert" className={mensajeError}>{errorRegistro}</p>}
           {fallaDeRed && (
             <p className="font-body-sm text-body-sm text-on-surface-variant">
@@ -720,7 +784,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             >
               Volver a corregir
             </button>
-            <button type="button" onClick={confirmarAprobacion} disabled={registrando} className={botonPrimario}>
+            <button type="button" onClick={confirmarAprobacion} disabled={registrando || (recepcion && !revisada)} className={botonPrimario}>
               {registrando ? "Aprobando..." : fallaDeRed ? "Reintentar" : "Confirmar aprobación"}
             </button>
           </div>

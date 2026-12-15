@@ -222,6 +222,7 @@ def datos_bandeja(envio: FacturaEnviada) -> dict:
     return {
         **datos_cliente(envio),
         "cliente": envio.cuenta.nombre_reducido,
+        "apellidos": envio.cuenta.apellidos,  # para comparar con el nombre de la factura
         "campania": envio.campania.nombre,
         "tickets_nuevos": getattr(envio, "tickets_nuevos", []),
         "aviso": _aviso_datos(envio),
