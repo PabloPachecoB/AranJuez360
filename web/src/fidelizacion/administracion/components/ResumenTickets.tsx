@@ -28,7 +28,7 @@ export function ResumenTickets({ limite = 5 }: { limite?: number }) {
     <section className={tarjeta} aria-label="Tickets del sorteo">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-headline-sm text-headline-sm text-on-surface">Sorteo: quién tiene más tickets</h2>
-        {ranking.data?.campania && <Link className="text-body-sm text-primary underline" to="/fidelizacion">Ver ranking completo</Link>}
+        {ranking.data?.campania && <Link className="text-body-sm text-primary underline" to="/fidelizacion">Ver todos los participantes</Link>}
       </div>
       <p className="mb-space-sm text-body-sm text-on-surface-variant">
         {ranking.data?.campania ? `${ranking.data.campania.nombre} · ${num(ranking.data.resumen.participantes)} participantes` : 'Sin campaña lanzada'}

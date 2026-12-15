@@ -56,12 +56,13 @@ test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({
   await cliente.reload();
   await expect(cliente.getByRole('region', { name: 'Tu progreso' }).getByText('1', { exact: true })).toBeVisible();
 
-  // El admin ve el ranking real: el cliente va primero, con su ficha y la foto del ticket.
-  await page.getByRole('link', { name: 'Participantes y ranking' }).click();
-  const primero = page.getByRole('region', { name: 'Va primero' });
-  await expect(primero.getByText('Lucía Prueba Compras')).toBeVisible();
-  await expect(primero.getByText(/^1 punto · Bs/)).toBeVisible();
-  await primero.getByRole('link', { name: 'Ver ficha' }).click();
+  // El admin ve la lista real de participantes (sin «ganador»: es un sorteo), con su ficha y la foto del ticket.
+  await page.getByRole('link', { name: 'Participantes', exact: true }).click();
+  await expect(page.getByText(/el ganador sale al azar el día del sorteo/).first()).toBeVisible();
+  await expect(page.getByText(/Ganador del sorteo|Va primero/)).toHaveCount(0);
+  const lista = page.getByRole('region', { name: 'Participantes', exact: true });
+  await expect(lista.getByText('Lucía Prueba Compras').first()).toBeVisible();
+  await lista.getByRole('link', { name: 'Ver ficha de Lucía Prueba Compras' }).click();
   await expect(page.getByRole('heading', { name: 'Lucía Prueba Compras' })).toBeVisible();
   // El historial se descarga en PDF (compras, quién las registró y las fotos de los tickets).
   const descarga = page.waitForEvent('download');
@@ -86,12 +87,12 @@ test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({
   await expect(tarjeta.getByText('Activa', { exact: true })).toBeVisible();
   await page.getByRole('row').filter({ hasText: 'E2E-150' }).getByRole('link', { name: 'Ver comprobante' }).click();
   await expect(page.getByRole('img', { name: /Comprobante E2E-150/ })).toBeVisible();
-  await page.getByRole('link', { name: 'Participantes y ranking' }).click();
-  await expect(page.getByRole('region', { name: 'Va primero' })).toBeVisible();
+  await page.getByRole('link', { name: 'Participantes', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Participantes', exact: true }).getByText('Lucía Prueba Compras').first()).toBeVisible();
   // Respaldo del día del sorteo: ranking y compras en CSV, sin el correo completo del cliente.
   const exportar = page.getByRole('region', { name: 'Exportar a Excel' });
   const bajaRanking = page.waitForEvent('download');
-  await exportar.getByRole('button', { name: 'Ranking (CSV)' }).click();
+  await exportar.getByRole('button', { name: 'Participantes (CSV)' }).click();
   const csvRanking = (await fs.readFile((await (await bajaRanking).path())!)).toString('utf-8');
   expect(csvRanking).toContain('Puesto;Código;Nombre');
   expect(csvRanking).toContain(`${codigo};Lucía Prueba Compras`);
@@ -109,8 +110,8 @@ test('el local aprueba compras y el cliente ve su punto en la tarjeta', async ({
   await fila.getByLabel('Motivo de la devolución').fill('El cliente devolvió el producto');
   await fila.getByRole('button', { name: 'Confirmar devolución' }).click();
   await expect(fila.getByText('Devuelta', { exact: true })).toBeVisible();
-  // El ranking del admin se actualiza solo (sin recargar): con 0 puntos ya nadie «va primero».
-  await expect(page.getByRole('region', { name: 'Va primero' })).toBeHidden({ timeout: 20_000 });
+  // La lista del admin se actualiza sola (sin recargar): con Bs 150 queda con 0 tickets.
+  await expect(page.getByRole('region', { name: 'Participantes', exact: true }).getByRole('cell', { name: /^Bs 150/ }).first()).toBeVisible({ timeout: 20_000 });
   await cliente.reload();
   await expect(cliente.getByRole('region', { name: 'Tu progreso' }).getByText('0', { exact: true })).toBeVisible();
 });

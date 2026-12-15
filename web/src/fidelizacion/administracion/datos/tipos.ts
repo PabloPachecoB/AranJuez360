@@ -59,11 +59,8 @@ export interface RankingParticipantes {
   pagina: number;
   paginas: number;
   resumen: { participantes: number; puntos: number; montoBs: number };
-  /** Solo cuando el sorteo cerró: el primero del ranking. */
-  ganador: ParticipanteFidelizacion | null;
-  /** El primero y el segundo tienen los mismos puntos: decidió el desempate. */
-  empateEnPuntos: boolean;
-  desempate: string;
+  /** Es un sorteo: la lista no elige ganador (sale al azar entre los tickets). Texto para el admin. */
+  explicacion: string;
 }
 
 export type EstadoTarjeta = "ACTIVA" | "BLOQUEADA" | "PENDIENTE" | "BAJA";
