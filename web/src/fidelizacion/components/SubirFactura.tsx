@@ -262,6 +262,11 @@ export function SubirFactura({ montoMinimo, escanearAlAbrir = false }: { montoMi
             className={escaneando ? "h-12 w-full rounded-lg border border-outline-variant px-4 font-label-md text-label-md text-primary" : botonClase}>
             {escaneando ? "Cerrar cámara" : borradores.length ? "Escanear otra factura" : "Escanear QR de la factura"}
           </button>
+          {!escaneando && (
+            <p className="-mt-1 font-body-sm text-body-sm text-on-surface-variant">
+              ¿Tienes la factura de papel? Es lo más rápido: apunta la cámara al QR.
+            </p>
+          )}
           {escaneando && (
             <VisorQr
               videoRef={camara.videoRef}
@@ -287,7 +292,10 @@ export function SubirFactura({ montoMinimo, escanearAlAbrir = false }: { montoMi
               {avisoEscaner.texto}
             </p>
           )}
-          <p className="font-body-sm text-body-sm text-on-surface-variant">O sube una foto o el PDF:</p>
+          <p className="font-body-sm text-body-sm text-on-surface-variant">
+            ¿La factura te llegó al celular? Sube el PDF o una captura de pantalla donde se vea el QR. También puedes
+            subir una foto de la factura de papel (sin dedos encima del QR):
+          </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label className={etiqueta}>
               <span className="sr-only">Foto de la factura completa (que se lea y se vea el QR)</span>
