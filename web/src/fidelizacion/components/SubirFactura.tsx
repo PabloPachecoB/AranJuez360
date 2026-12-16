@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { misFacturas, retirarFactura, subirFactura, SorteoApiError, type FacturaEnviada } from "../api";
 import { ACEPTA_FACTURA, avisoLectura, leerArchivoFactura } from "../negocio/facturaArchivo";
-import { leerQrFactura } from "../negocio/facturaQr";
+import { leerQrDeFoto, leerQrFactura } from "../negocio/facturaQr";
 import { useEscanerQR, type EstadoCamara } from "../negocio/useEscanerQR";
 import { VisorQr } from "../negocio/VisorQr";
 import { formatearBs } from "../formato";
@@ -156,8 +156,10 @@ export function SubirFactura({ montoMinimo, escanearAlAbrir = false }: { montoMi
         const fotoUrl = URL.createObjectURL(leida.imagen);
         urls.current.add(fotoUrl);
         const monto = leida.qr?.monto?.replace(".", ",") ?? leida.monto ?? "";
+        const id = nuevaClave();
+        const buscarAFondo = !leida.qr && !leida.esPdf;
         setBorradores((bs) => [...bs, {
-          id: nuevaClave(),
+          id,
           nombre: archivo.name,
           foto: leida.imagen,
           fotoUrl,
@@ -167,11 +169,30 @@ export function SubirFactura({ montoMinimo, escanearAlAbrir = false }: { montoMi
           cuf: leida.qr?.cuf ?? "",
           monto,
           fecha: leida.qr?.fecha ?? leida.fecha ?? "",
-          aviso: avisoLectura(leida),
+          aviso: buscarAFondo ? "Buscando el QR en la foto… mientras, puedes escribir los datos." : avisoLectura(leida),
           error: null,
           enviando: false,
           clave: nuevaClave(),
         }]);
+        // La foto ya se ve; si la lectura rápida no halló el QR (chico, torcido o borroso) se sigue buscando a
+        // fondo sin hacer esperar. Lo que encuentre llena solo los campos que el cliente todavía no escribió.
+        if (buscarAFondo) {
+          void leerQrDeFoto(archivo, { aFondo: true }).catch(() => null).then((qr) => {
+            setBorradores((bs) => bs.map((b) => {
+              if (b.id !== id) return b;
+              if (!qr) return { ...b, aviso: avisoLectura(leida) };
+              return {
+                ...b,
+                nit: b.nit || qr.nit,
+                numero: b.numero || qr.numero,
+                cuf: b.cuf || (qr.cuf ?? ""),
+                monto: b.monto || (qr.monto?.replace(".", ",") ?? ""),
+                fecha: b.fecha || (qr.fecha ?? ""),
+                aviso: qr.monto ? "Leímos la factura. Revisa que los datos coincidan." : "Leímos el QR de la factura. Escribe el monto total.",
+              };
+            }));
+          });
+        }
       } catch {
         fallas.push(`${archivo.name}: no pudimos leerlo. Prueba de nuevo o con una foto.`);
       } finally {
