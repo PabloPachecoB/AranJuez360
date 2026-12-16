@@ -126,6 +126,17 @@ chmod 600 secretos/*.json secretos/apple/* 2>/dev/null || true
 Sin estos archivos el sistema funciona igual: el botón de cada Wallet responde «aún no está
 disponible» y nada más falla.
 
+**Clase del pase de Google:** cada vez que el backend arranca (`up -d --build`) corre
+`python manage.py publicar_clase_wallet`, que publica o actualiza en Google lo común a todas las
+tarjetas (logo, banner fijo, colores y enlaces). Si cambias `GOOGLE_WALLET_LOGO_URL`,
+`GOOGLE_WALLET_HERO_URL`, `GOOGLE_WALLET_SITIO_URL` o `GOOGLE_WALLET_REGLAS_URL`, reinicia el backend
+o córrelo a mano. Nunca impide arrancar: sin llave o sin respuesta de Google solo deja un aviso en
+`logs backend`. Para comprobarlo:
+
+```bash
+sudo docker compose -f docker-compose.yml exec backend python manage.py publicar_clase_wallet --estricto
+```
+
 ### Cuentas de administrador
 
 **No ejecutes `cargar_demo` en producción**: crea cuentas con una contraseña que está publicada en
