@@ -1,11 +1,11 @@
 // Service worker de la tarjeta instalada como app (solo /tarjeta/). No guarda datos de la cuenta ni respuestas
 // de la API: siempre va a la red. Solo guarda una página «sin conexión» que muestra el QR que la tarjeta dejó
 // guardado en este celular, para mostrarlo en recepción aunque no haya internet.
-const CACHE = "tarjeta-v1";
+const CACHE = "tarjeta-v2"; // v2: ícono con el emblema del Paseo
 const SIN_CONEXION = "/tarjeta/sin-conexion.html";
 
 self.addEventListener("install", (evento) => {
-  evento.waitUntil(caches.open(CACHE).then((c) => c.addAll([SIN_CONEXION, "/tarjeta-icono-192.png"])));
+  evento.waitUntil(caches.open(CACHE).then((c) => c.addAll([SIN_CONEXION, "/paseo-icono-192.png"])));
   self.skipWaiting();
 });
 
