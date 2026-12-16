@@ -302,7 +302,7 @@ class WalletGoogleTests(SimpleTestCase):
     def test_tickets_en_el_pase(self):
         from dataclasses import replace
 
-        from .wallet_google import TICKETS_EN_EL_PASE, texto_tickets
+        from .wallet_google import texto_tickets
 
         estado = replace(ESTADO, puntos=2, tickets=("N-000003", "N-000007"), pendientes=1)
         objeto = objeto_lealtad(self.cfg(), estado)
@@ -315,8 +315,16 @@ class WalletGoogleTests(SimpleTestCase):
         self.assertEqual(textos["pendientes"], ("Por revisar", "1 factura"))
         visibles = " ".join(f"{h} {b}" for h, b in textos.values()).lower()
         self.assertNotIn("punto", visibles)
-        muchos = tuple(f"N-{n:06d}" for n in range(1, TICKETS_EN_EL_PASE + 6))
-        self.assertTrue(texto_tickets(muchos).endswith("y 5 más (los ves todos en tu tarjeta web)."))
+        # Aparecen todos: los seguidos se agrupan para que el pase siga liviano.
+        cien = tuple(f"N-{n:06d}" for n in range(501, 601))
+        self.assertEqual(texto_tickets(cien), "N-000501 al N-000600")
+        mezcla = ("S-000003", "N-000501", "N-000502", "N-000510", "N-000511", "N-000512", "N-000520")
+        self.assertEqual(texto_tickets(mezcla), "S-000003, N-000501, N-000502, N-000510 al N-000512, N-000520")
+        sueltos = tuple(f"N-{n:06d}" for n in range(1, 401, 2))  # 200 tickets sin ninguno seguido
+        texto = texto_tickets(sueltos)
+        self.assertIn("N-000001, N-000003", texto)
+        self.assertLessEqual(len(texto), 1600)
+        self.assertTrue(texto.endswith("más (los ves todos en tu tarjeta web)."))
         self.assertEqual(texto_tickets(()), "Todavía no tienes tickets.")
 
     def test_el_boton_sube_tus_facturas_va_en_los_enlaces_del_pase(self):
