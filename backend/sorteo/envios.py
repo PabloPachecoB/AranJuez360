@@ -8,6 +8,7 @@
 """
 import logging
 from datetime import date
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core.cache import caches
@@ -18,6 +19,7 @@ from django.utils import timezone
 from usuarios.models import Usuario
 
 from . import compras, identidad_factura, services
+from . import cuf as lector_cuf
 from .errores import SorteoError
 from .models import Campania, CompraSorteo, CuentaFidelizacion, EventoAuditoria, FacturaEnviada
 
@@ -52,8 +54,9 @@ def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, mon
     if not comprobante:
         raise SorteoError("comprobante_requerido", "Escribe el número de la factura.", 400)
     monto = compras._monto(monto)
-    if not foto:
-        raise SorteoError("foto_requerida", "Sube una foto de la factura donde se lea completa.", 400)
+    if not foto and not (cuf and lector_cuf.decodificar(cuf, nit=nit, numero=comprobante)):
+        # Sin foto solo con el QR escaneado: el CUF cuadra con el NIT y el número, y recepción la ve en Impuestos.
+        raise SorteoError("foto_requerida", "Escanea el QR de la factura o sube una foto donde se lea completa.", 400)
     campania = compras.sorteo_que_acepta_compras()
     compras.validar_fecha_factura(fecha_factura, campania)
     if campania.monto_minimo_compra and monto < campania.monto_minimo_compra:
@@ -84,7 +87,7 @@ def enviar(cuenta: CuentaFidelizacion, *, nit_emisor: str, comprobante: str, mon
                                   "Ya tienes muchas facturas esperando revisión. Espera a que recepción las revise.", 429)
             envio = FacturaEnviada.objects.create(
                 cuenta=cuenta, campania=campania, nit_emisor=nit, cuf=cuf, comprobante=comprobante, monto=monto,
-                fecha_factura=fecha_factura, foto=foto, clave_idempotencia=clave,
+                fecha_factura=fecha_factura, foto=foto or "", clave_idempotencia=clave,
             )
             cuenta.pases.encolar()
             transaction.on_commit(avisar_a_recepcion)
@@ -214,6 +217,7 @@ def datos_cliente(envio: FacturaEnviada) -> dict:
         "estado": envio.estado,
         "motivo_rechazo": envio.motivo_rechazo,
         "enviada_en": envio.enviada_en.isoformat(),
+        "tiene_foto": bool(envio.foto),
     }
 
 
@@ -226,7 +230,16 @@ def datos_bandeja(envio: FacturaEnviada) -> dict:
         "campania": envio.campania.nombre,
         "tickets_nuevos": getattr(envio, "tickets_nuevos", []),
         "aviso": _aviso_datos(envio),
+        # La factura oficial en Impuestos (muestra nombre del cliente, fecha, tienda y monto): sirve aunque no haya foto.
+        "enlace_sin": enlace_sin(envio.nit_emisor, envio.cuf, envio.comprobante),
     }
+
+
+def enlace_sin(nit: str, cuf: str, numero: str) -> str:
+    """Consulta pública de la factura en el SIAT, la misma dirección que trae su QR. Vacío sin CUF."""
+    if not (nit and cuf and numero):
+        return ""
+    return f"https://siat.impuestos.gob.bo/consulta/QR?{urlencode({'nit': nit, 'cuf': cuf, 'numero': numero, 't': 1})}"
 
 
 def _aviso_datos(envio: FacturaEnviada) -> str:

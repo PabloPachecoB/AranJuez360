@@ -263,3 +263,14 @@ class PaseAppleTicketsTests(SimpleTestCase):
         reverso = {c["key"]: c["value"] for c in tarjeta["backFields"]}
         self.assertEqual(reverso["tickets"], "N-000003, N-000007")
         self.assertIn("tickets para el sorteo", tarjeta["headerFields"][0]["changeMessage"])
+
+
+class BotonSubirFacturasAppleTests(SimpleTestCase):
+    def test_el_boton_va_primero_en_el_reverso_como_enlace(self):
+        from dataclasses import replace
+        reverso = contenido_pase(config_de_prueba(), replace(ESTADO, enlace_subir="https://ejemplo.bo/tarjeta/entrar#k"))["storeCard"]["backFields"]
+        self.assertEqual(reverso[0]["key"], "subir")
+        self.assertIn('href="https://ejemplo.bo/tarjeta/entrar#k"', reverso[0]["attributedValue"])
+        sin = contenido_pase(config_de_prueba(), ESTADO)["storeCard"]["backFields"]
+        self.assertNotIn("subir", [c["key"] for c in sin])
+

@@ -34,6 +34,7 @@ from fidelizacion.wallet_google import (
 
 from . import services, tickets
 from .codigos import nuevo_pase_id
+from .sesion import llave_wallet
 from .errores import SorteoError
 from .models import CuentaFidelizacion, DispositivoApple, EventoAuditoria, FacturaEnviada, MensajeClientes, PaseWallet
 
@@ -144,8 +145,13 @@ def estado_tarjeta(cuenta: CuentaFidelizacion, campania, pase_id: str) -> Estado
         fecha, aviso = _SORTEO_EN_PAUSA
     elif campania.estado == campania.Estado.CERRADA:
         fecha, aviso = _SORTEO_TERMINADO
+    codigo = services.asegurar_codigo(cuenta).codigo
+    enlace = ""
+    if campania.estado == campania.Estado.ACTIVA and cuenta.estado == CuentaFidelizacion.Estado.ACTIVA:
+        enlace = f"{settings.SORTEO_TARJETA_URL.rstrip('/')}/entrar#{llave_wallet(cuenta, codigo)}"
     return EstadoTarjeta(
-        codigo=services.asegurar_codigo(cuenta).codigo,
+        codigo=codigo,
+        enlace_subir=enlace,
         pase_id=pase_id,
         puntos=progreso["puntos"],
         participaciones=progreso["participaciones"],

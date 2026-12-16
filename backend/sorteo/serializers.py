@@ -228,7 +228,7 @@ class CompraSerializer(serializers.Serializer):
 
 
 class FacturaEnviadaSerializer(serializers.Serializer):
-    """Factura que sube el cliente desde su tarjeta. La foto es obligatoria: recepción revisa con ella."""
+    """Factura que sube el cliente desde su tarjeta. La foto es opcional solo si escaneó el QR (envios.enviar)."""
 
     nit_emisor = serializers.CharField(max_length=30, error_messages={"blank": "Escribe el NIT de quien emitió la factura."})
     cuf = serializers.CharField(max_length=128, required=False, allow_blank=True,
@@ -242,6 +242,7 @@ class FacturaEnviadaSerializer(serializers.Serializer):
     foto = _FotoFactura(
         validators=[FileExtensionValidator(["jpg", "jpeg", "png"], message=_FOTO_JPG_PNG),
                     validar_imagen_subida],
+        required=False, allow_null=True, default=None,
         error_messages={"required": "Sube una foto de la factura.", "invalid_image": "La foto no es una imagen válida."},
     )
 
@@ -251,6 +252,8 @@ class AprobarEnvioSerializer(serializers.Serializer):
 
     # Recepción marca que revisó fecha, tienda del Paseo y apellido del cliente: sin eso no se aprueba.
     factura_revisada = serializers.BooleanField(required=False, default=False)
+    # Obligatorio si el cliente no subió foto (escaneó el QR): recepción abrió la factura en el SIN y coincide.
+    verificada_en_sin = serializers.BooleanField(required=False, default=False)
 
     nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     cuf = serializers.CharField(max_length=128, required=False, allow_blank=True,

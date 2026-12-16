@@ -142,6 +142,8 @@ class EstadoTarjeta:
     tickets: tuple = ()
     # Mínimo por factura de la campaña (0 = sin mínimo); no es la meta por ticket.
     monto_minimo_compra: str = "0"
+    # Botón «Sube tus facturas»: abre la tarjeta ya iniciada (solo para ver y subir facturas). Vacío = sin botón.
+    enlace_subir: str = ""
 
     @property
     def id_pase(self) -> str:
@@ -246,20 +248,50 @@ def clase_lealtad(cfg: ConfigWallet) -> dict:
     return clase
 
 
-# Cuántos números de ticket se listan en el detalle del pase (el resto se resume): el pase tiene que seguir liviano.
-TICKETS_EN_EL_PASE = 30
+# Tope de seguridad del texto «Tus tickets»: con los seguidos agrupados («N-000501 al N-000510») entran todos los de
+# una cuenta normal; solo si alguien tuviera cientos de tickets sueltos se resume el final (Google recomienda textos
+# cortos y el pase tiene que seguir liviano).
+TEXTO_TICKETS_MAXIMO = 1500
 
 
 def plural(n: int, singular: str, plural_: str) -> str:
     return f"{n} {singular if n == 1 else plural_}"
 
 
+def _grupos_seguidos(tickets: tuple) -> list[tuple[str, int]]:
+    """Agrupa los números seguidos: («N-000001 al N-000004», 4). Dos seguidos se escriben uno por uno."""
+    grupos: list[list[str]] = []
+    anterior = None
+    for t in tickets:
+        prefijo, _, numero = t.rpartition("-")
+        actual = (prefijo, len(numero), int(numero)) if numero.isdigit() else None
+        if grupos and actual and anterior and actual[:2] == anterior[:2] and actual[2] == anterior[2] + 1:
+            grupos[-1].append(t)
+        else:
+            grupos.append([t])
+        anterior = actual
+    salida: list[tuple[str, int]] = []
+    for g in grupos:
+        if len(g) >= 3:
+            salida.append((f"{g[0]} al {g[-1]}", len(g)))
+        else:
+            salida.extend((t, 1) for t in g)
+    return salida
+
+
 def texto_tickets(tickets: tuple) -> str:
-    """«N-000001, N-000007» o, si son muchos, los primeros y «y 12 más»."""
+    """Todos los tickets de la cuenta: «N-000001 al N-000004, N-000009»."""
     if not tickets:
         return "Todavía no tienes tickets."
-    visibles = ", ".join(tickets[:TICKETS_EN_EL_PASE])
-    resto = len(tickets) - TICKETS_EN_EL_PASE
+    partes: list[str] = []
+    mostrados = 0
+    for texto, cuantos in _grupos_seguidos(tickets):
+        if partes and len(", ".join(partes + [texto])) > TEXTO_TICKETS_MAXIMO:
+            break
+        partes.append(texto)
+        mostrados += cuantos
+    resto = len(tickets) - mostrados
+    visibles = ", ".join(partes)
     return f"{visibles} y {resto} más (los ves todos en tu tarjeta web)." if resto > 0 else visibles
 
 
@@ -291,6 +323,9 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
     }
     if estado.aviso:
         objeto["textModulesData"].insert(0, {"id": "aviso", "header": "Aviso", "body": estado.aviso})
+    if estado.enlace_subir:
+        objeto["linksModuleData"] = {"uris": [{"id": "subir", "uri": estado.enlace_subir,
+                                               "description": "Sube tus facturas"}]}
     if estado.mensajes:
         # Sin sonido: el aviso con sonido lo da `agregar_mensaje` una sola vez. Van en cada publicación porque
         # actualizar el pase reemplaza la lista de mensajes.

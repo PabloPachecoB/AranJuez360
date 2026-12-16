@@ -1,9 +1,13 @@
-// El cliente sube sus facturas desde la tarjeta (llega con el QR del tótem). Recepción las revisa con la foto:
-// hasta entonces no suman. Acepta fotos y el PDF de la factura electrónica, varias a la vez: cada una se lee
-// (QR y, en los PDF, también el monto) y queda como borrador para revisar antes de enviarla.
+// El cliente sube sus facturas desde la tarjeta (llega con el QR del tótem o el botón del Wallet). Lo más rápido:
+// escanear el QR de la factura con la cámara (como recepción); la foto es opcional y recepción la revisa en
+// Impuestos. También acepta fotos y el PDF de la factura electrónica, varias a la vez, que se leen y quedan como
+// borrador para revisar antes de enviar. Hasta que recepción las aprueba no suman.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { misFacturas, retirarFactura, subirFactura, SorteoApiError, type FacturaEnviada } from "../api";
 import { ACEPTA_FACTURA, avisoLectura, leerArchivoFactura } from "../negocio/facturaArchivo";
+import { leerQrFactura } from "../negocio/facturaQr";
+import { useEscanerQR, type EstadoCamara } from "../negocio/useEscanerQR";
+import { VisorQr } from "../negocio/VisorQr";
 import { formatearBs } from "../formato";
 import { Alerta, botonClase } from "./Marco";
 import { CampoCuf } from "./CampoCuf";
@@ -21,12 +25,25 @@ const ESTADO: Record<FacturaEnviada["estado"], { texto: string; clase: string }>
   RECHAZADA: { texto: "No aceptada", clase: "bg-error-container text-on-error-container" },
 };
 
+const MENSAJES_CAMARA: Partial<Record<EstadoCamara, string>> = {
+  "pidiendo-permiso": "Pidiendo permiso de cámara…",
+  "permiso-denegado": "No diste permiso de cámara. Dale permiso desde el candado junto a la dirección, o toma una foto de la factura.",
+  "sin-https": "La cámara solo funciona en una página segura (https). Toma una foto de la factura.",
+  "sin-soporte": "Este navegador no permite usar la cámara en vivo. Toma una foto de la factura.",
+  "sin-camara": "No encontramos una cámara. Elige una foto o el PDF de la factura.",
+  ocupada: "La cámara está en uso por otra aplicación. Ciérrala y reintenta.",
+  error: "No se pudo abrir la cámara. Reintenta o toma una foto de la factura.",
+};
+const CAMARA_REINTENTABLE: EstadoCamara[] = ["sin-camara", "ocupada", "error"];
+
 /** Una factura elegida y leída, todavía sin enviar. */
 interface Borrador {
   id: string;
   nombre: string;
-  foto: File;
+  /** Null si se escaneó el QR en vivo y el cliente no agregó foto (opcional en ese caso). */
+  foto: File | null;
   fotoUrl: string;
+  escaneada: boolean;
   nit: string;
   numero: string;
   cuf: string;
@@ -39,10 +56,15 @@ interface Borrador {
   clave: string;
 }
 
-const completo = (b: Borrador) => b.nit.length >= 5 && !!b.numero.trim() && !!b.monto.trim() && !!b.fecha;
+const completo = (b: Borrador) =>
+  b.nit.length >= 5 && !!b.numero.trim() && !!b.monto.trim() && !!b.fecha && (!!b.foto || (b.escaneada && !!b.cuf));
 
-export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
-  const [abierto, setAbierto] = useState(() => window.location.hash === "#subir-factura");
+const hoy = () => new Date().toLocaleDateString("en-CA");
+
+export function SubirFactura({ montoMinimo, escanearAlAbrir = false }: { montoMinimo?: string | null; escanearAlAbrir?: boolean }) {
+  const [abierto, setAbierto] = useState(() => escanearAlAbrir || window.location.hash === "#subir-factura");
+  const [escaneando, setEscaneando] = useState(escanearAlAbrir);
+  const [avisoEscaner, setAvisoEscaner] = useState<{ texto: string; error: boolean } | null>(null);
   const [borradores, setBorradores] = useState<Borrador[]>([]);
   const [leyendo, setLeyendo] = useState(0);
   // «Enviar las N facturas»: mientras dura, no se editan los borradores (se envía lo que se ve).
@@ -60,13 +82,55 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
   useEffect(cargar, [cargar]);
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
+  const camara = useEscanerQR(abierto && escaneando, (valor) => {
+    const datos = leerQrFactura(valor);
+    if (!datos) {
+      setAvisoEscaner({ texto: "Ese QR no es de una factura. Apunta al QR impreso en la factura.", error: true });
+      return;
+    }
+    setEscaneando(false);
+    navigator.vibrate?.(80);
+    setBorradores((bs) => {
+      if (bs.some((b) => b.nit === datos.nit && b.numero === datos.numero)) {
+        setAvisoEscaner({ texto: `La factura ${datos.numero} ya está en la lista.`, error: false });
+        return bs;
+      }
+      const falta = [datos.monto ? "" : "el monto total", datos.fecha ? "" : "la fecha"].filter(Boolean).join(" y ");
+      setAvisoEscaner({ texto: falta ? `Factura ${datos.numero} leída. Completa ${falta} y envíala.` : `Factura ${datos.numero} leída. Revisa y envíala.`, error: false });
+      return [...bs, {
+        id: nuevaClave(),
+        nombre: `Factura ${datos.numero} (QR escaneado)`,
+        foto: null,
+        fotoUrl: "",
+        escaneada: true,
+        nit: datos.nit,
+        numero: datos.numero,
+        cuf: datos.cuf ?? "",
+        monto: datos.monto?.replace(".", ",") ?? "",
+        // Las electrónicas no traen la fecha en el QR: se propone hoy (lo más común) y se puede cambiar.
+        fecha: datos.fecha ?? hoy(),
+        aviso: datos.fecha ? "QR leído." : "QR leído. Revisa la fecha (pusimos la de hoy).",
+        error: null,
+        enviando: false,
+        clave: nuevaClave(),
+      }];
+    });
+  });
+
+  function agregarFoto(id: string, archivo: File | undefined) {
+    if (!archivo) return;
+    const fotoUrl = URL.createObjectURL(archivo);
+    urls.current.add(fotoUrl);
+    cambiar(id, { foto: archivo, fotoUrl });
+  }
+
   const cambiar = (id: string, cambios: Partial<Borrador>) =>
     setBorradores((bs) => bs.map((b) => (b.id === id ? { ...b, ...cambios } : b)));
 
   function quitar(id: string) {
     setBorradores((bs) => {
       const b = bs.find((x) => x.id === id);
-      if (b) {
+      if (b?.fotoUrl) {
         URL.revokeObjectURL(b.fotoUrl);
         urls.current.delete(b.fotoUrl);
       }
@@ -97,6 +161,7 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
           nombre: archivo.name,
           foto: leida.imagen,
           fotoUrl,
+          escaneada: false,
           nit: leida.qr?.nit ?? "",
           numero: leida.qr?.numero ?? "",
           cuf: leida.qr?.cuf ?? "",
@@ -159,8 +224,8 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
         <div>
           <h2 className="font-headline-sm text-headline-sm text-on-surface">Sube tus facturas</h2>
           <p className="font-body-sm text-body-sm text-on-surface-variant">
-            Compraste en el Paseo{montoMinimo ? ` (desde Bs ${Number(montoMinimo).toLocaleString("es-BO")})` : ""}? Toma una foto de la
-            factura o sube el PDF que te llegó al correo. Puedes subir varias.
+            Compraste en el Paseo{montoMinimo ? ` (desde Bs ${Number(montoMinimo).toLocaleString("es-BO")})` : ""}? Escanea el QR de
+            la factura, o sube una foto o el PDF que te llegó al correo. Puedes subir varias.
           </p>
         </div>
         {!abierto && (
@@ -172,6 +237,36 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
 
       {abierto && (
         <div className="flex flex-col gap-3">
+          <button type="button" onClick={() => { setAvisoEscaner(null); setEscaneando((v) => !v); }}
+            className={escaneando ? "h-12 w-full rounded-lg border border-outline-variant px-4 font-label-md text-label-md text-primary" : botonClase}>
+            {escaneando ? "Cerrar cámara" : borradores.length ? "Escanear otra factura" : "Escanear QR de la factura"}
+          </button>
+          {escaneando && (
+            <VisorQr
+              videoRef={camara.videoRef}
+              estado={camara.estado}
+              lento={camara.lento}
+              linterna={camara.linterna}
+              alternarLinterna={camara.alternarLinterna}
+              indicacion="Pon el QR de la factura dentro del cuadro"
+              consejo="¿No lo lee? Acerca la factura hasta que el QR llene el cuadro, estírala y evita el reflejo. Si no, toma una foto."
+              mensaje={MENSAJES_CAMARA[camara.estado]}
+            >
+              {CAMARA_REINTENTABLE.includes(camara.estado) && (
+                <button type="button" onClick={camara.reintentar}
+                  className="h-11 rounded-lg border-2 border-white bg-black/40 px-4 font-label-md text-label-md text-white">
+                  Reintentar cámara
+                </button>
+              )}
+            </VisorQr>
+          )}
+          {avisoEscaner && (
+            <p role={avisoEscaner.error ? "alert" : "status"}
+              className={avisoEscaner.error ? "font-body-sm text-body-sm text-error" : "font-body-sm text-body-sm text-secondary"}>
+              {avisoEscaner.texto}
+            </p>
+          )}
+          <p className="font-body-sm text-body-sm text-on-surface-variant">O sube una foto o el PDF:</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label className={etiqueta}>
               <span className="sr-only">Foto de la factura completa (que se lea y se vea el QR)</span>
@@ -217,7 +312,13 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
             >
               <fieldset disabled={b.enviando || enviandoLote} className="flex min-w-0 flex-col gap-3">
               <div className="flex items-start gap-3">
-                <img src={b.fotoUrl} alt="Factura elegida" className="h-24 w-20 shrink-0 rounded-md bg-white object-contain" />
+                {b.fotoUrl ? (
+                  <img src={b.fotoUrl} alt="Factura elegida" className="h-24 w-20 shrink-0 rounded-md bg-white object-contain" />
+                ) : (
+                  <span aria-hidden="true" className="flex h-24 w-20 shrink-0 items-center justify-center rounded-md bg-surface-container-high">
+                    <span className="material-symbols-outlined text-primary">qr_code_scanner</span>
+                  </span>
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-label-md text-label-md text-on-surface">
                     {borradores.length > 1 ? `Factura ${i + 1} · ` : ""}{b.nombre}
@@ -244,12 +345,26 @@ export function SubirFactura({ montoMinimo }: { montoMinimo?: string | null }) {
                 <input className={campo} type="date" max={new Date().toLocaleDateString("en-CA")} value={b.fecha}
                   onChange={(e) => cambiar(b.id, { fecha: e.target.value })} />
               </label>
-              <CampoCuf valor={b.cuf} cambiar={(cuf) => cambiar(b.id, { cuf })} />
+              {!b.escaneada && <CampoCuf valor={b.cuf} cambiar={(cuf) => cambiar(b.id, { cuf })} />}
               <label className={etiqueta}>
                 Monto total (Bs)
                 <input className={campo} inputMode="decimal" autoComplete="off" placeholder="Ej.: 150,50" value={b.monto}
                   onChange={(e) => cambiar(b.id, { monto: e.target.value })} />
               </label>
+              {b.escaneada && (
+                <label className={etiqueta}>
+                  <span className="sr-only">Agregar foto de la factura (opcional)</span>
+                  <input type="file" accept="image/jpeg,image/png" capture="environment" className="peer sr-only"
+                    onChange={(e) => {
+                      agregarFoto(b.id, e.target.files?.[0]);
+                      e.target.value = "";
+                    }} />
+                  <span aria-hidden="true" className={selector}>
+                    <span className="material-symbols-outlined">add_a_photo</span>
+                    {b.foto ? "Cambiar la foto (opcional)" : "Agregar foto (opcional)"}
+                  </span>
+                </label>
+              )}
               {b.error && <Alerta>{b.error}</Alerta>}
               <button type="submit" disabled={b.enviando || enviandoLote || !completo(b)} className={botonClase}>
                 {b.enviando ? "Enviando…" : "Enviar factura"}
