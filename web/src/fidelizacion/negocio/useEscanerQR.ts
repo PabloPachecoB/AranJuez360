@@ -27,7 +27,11 @@ const AVISO_LENTO_MS = 6000;
  */
 const RECORTES_JSQR: [number, number, boolean][] = [
   [0.7, 1000, false], // el cuadro guía, casi sin achicar
+  // El cuadro guía achicado: con facturas térmicas reales (puntos y rayas de la impresión) es lo que mejor lee,
+  // porque achicar suaviza la impresión. Medido con fotos reales de locales del Paseo.
+  [0.7, 450, false],
   [1, 1100, false], // todo el cuadro
+  [0.5, 400, false], // QR más chico, también achicado
   [0.45, 800, false], // QR chico (factura lejos)
   [0.7, 1000, true], // QR claro sobre fondo oscuro
 ];
@@ -51,6 +55,8 @@ export function leerRecorte(
   const escala = Math.min(1, ladoMaximo / Math.max(w, h));
   lienzo.width = Math.max(1, Math.round(w * escala));
   lienzo.height = Math.max(1, Math.round(h * escala));
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(fuente, x, y, w, h, 0, 0, lienzo.width, lienzo.height);
   const cuadro = ctx.getImageData(0, 0, lienzo.width, lienzo.height);
   try {

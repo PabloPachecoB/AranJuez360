@@ -90,10 +90,31 @@ async function leerConLectorNativo(imagen: ImageBitmap): Promise<DatosFactura | 
 
 type Intento = [x: number, y: number, ancho: number, alto: number, lado: number, realzado: boolean];
 
+/**
+ * Cuadros que recorren la foto (se solapan a la mitad y llegan hasta el borde), de `fraccion` del lado corto,
+ * analizados chicos. Con las fotos reales de facturas térmicas es lo que mejor funciona: achicar suaviza los
+ * puntos y rayas de la impresión, y el cuadro deja afuera el teclado, la mano y el resto de la factura.
+ */
+function cuadros(W: number, H: number, fraccion: number, salida: number): Intento[] {
+  const lado = Math.min(W, H) * fraccion;
+  const posiciones = (total: number) => {
+    const lista: number[] = [];
+    for (let p = 0; p + lado < total; p += lado / 2) lista.push(p);
+    lista.push(Math.max(0, total - lado));
+    return lista;
+  };
+  // Primero las filas de abajo: el QR suele ir al pie de la factura.
+  return posiciones(H).reverse().flatMap((y) => posiciones(W).map((x): Intento => [x, y, lado, lado, salida, false]));
+}
+
 /** Lectura rápida (la foto aparece enseguida): la foto reducida, la mitad de abajo y, por partes, más grande. */
 function intentosRapidos(W: number, H: number): Intento[] {
   return [
     [0, 0, W, H, 1400, false],
+    ...cuadros(W, H, 0.7, 450),
+    ...cuadros(W, H, 0.5, 450),
+    ...cuadros(W, H, 0.7, 300),
+    ...cuadros(W, H, 0.5, 300),
     [0, H / 2, W, H / 2, 1800, false],
     [0, 0, W, H, 2400, false],
     [W * 0.15, H * 0.15, W * 0.7, H * 0.7, 2000, false],
@@ -142,6 +163,9 @@ export async function leerQrDeFoto(archivo: File, { aFondo = false }: { aFondo?:
     imagen.close();
     return null;
   }
+  // Al achicar, promedia bien los píxeles (suaviza la impresión térmica en vez de saltarse puntos).
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   const intentos = (aFondo ? intentosAFondo : intentosRapidos)(imagen.width, imagen.height);
   const inicio = Date.now();
   try {
