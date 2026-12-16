@@ -43,6 +43,8 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
   const [revisada, setRevisada] = useState(false);
 
   const sinFoto = factura.tiene_foto === false;
+  // Sin foto, lo único que prueba que la factura existe es la consulta del SIN: el servidor exige esta casilla.
+  const [verificadaSin, setVerificadaSin] = useState(false);
 
   useEffect(() => {
     let url: string | null = null;
@@ -65,7 +67,8 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
     setGuardando(true);
     setError(null);
     try {
-      const r = await aprobarFacturaEnviada(factura.id, { nit_emisor: nit, comprobante: numero, cuf, monto, fecha_factura: fecha, factura_revisada: revisada });
+      const r = await aprobarFacturaEnviada(factura.id, { nit_emisor: nit, comprobante: numero, cuf, monto, fecha_factura: fecha, factura_revisada: revisada,
+        verificada_en_sin: sinFoto ? verificadaSin : undefined });
       alTerminar(
         r.tickets_nuevos.length
           ? `Aprobada. ${factura.cliente} recibió: ${r.tickets_nuevos.join(", ")}.`
@@ -158,9 +161,16 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
           )}
           <p className="mt-1 mb-space-sm font-body-sm text-body-sm text-on-surface-variant">Al aprobarla se acredita el monto y se emiten los tickets que correspondan.</p>
           <div className="mb-space-md"><RevisionFactura fecha={fecha} apellidos={factura.apellidos} nit={nit} cuf={cuf} numero={numero} cambiar={setRevisada} /></div>
+          {sinFoto && (
+            <label className="mb-space-md flex items-start gap-2 font-body-sm text-body-sm text-on-surface">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={verificadaSin}
+                onChange={(e) => setVerificadaSin(e.target.checked)} />
+              <span>Sin foto: abrí la factura en Impuestos (SIN) y el número, la fecha y el monto coinciden.</span>
+            </label>
+          )}
           <div className="flex flex-wrap gap-space-sm">
             <button type="button" onClick={() => setConfirmando(false)} disabled={guardando} className={botonSecundario}>Corregir datos</button>
-            <button type="button" onClick={aprobar} disabled={guardando || !revisada} className={botonPrimario}>{guardando ? 'Aprobando…' : 'Confirmar aprobación'}</button>
+            <button type="button" onClick={aprobar} disabled={guardando || !revisada || (sinFoto && !verificadaSin)} className={botonPrimario}>{guardando ? 'Aprobando…' : 'Confirmar aprobación'}</button>
           </div>
         </section>
       ) : !rechazando ? (

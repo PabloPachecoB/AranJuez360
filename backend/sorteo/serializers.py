@@ -252,6 +252,8 @@ class AprobarEnvioSerializer(serializers.Serializer):
 
     # Recepción marca que revisó fecha, tienda del Paseo y apellido del cliente: sin eso no se aprueba.
     factura_revisada = serializers.BooleanField(required=False, default=False)
+    # Obligatorio si el cliente no subió foto (escaneó el QR): recepción abrió la factura en el SIN y coincide.
+    verificada_en_sin = serializers.BooleanField(required=False, default=False)
 
     nit_emisor = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     cuf = serializers.CharField(max_length=128, required=False, allow_blank=True,

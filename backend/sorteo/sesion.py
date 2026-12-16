@@ -21,6 +21,8 @@ ESQUEMA = "Tarjeta"
 # (no para cambiar datos ni dar de baja). Ver `EsTitularCompleto`.
 ALCANCE_FACTURAS = "f"
 SAL_WALLET = "sorteo.wallet"
+# Cuánto dura la sesión que da el botón «Sube tus facturas» del Wallet (la completa dura SORTEO_SESION_DIAS).
+SESION_WALLET_HORAS = 24
 
 
 def emitir_sesion(cuenta: CuentaFidelizacion, alcance: str = "") -> str:
@@ -39,7 +41,14 @@ def _datos_de_token(token: str) -> tuple[CuentaFidelizacion | None, str]:
         return None, ""
     if cuenta.version_sesion != datos["v"]:
         return None, ""
-    return cuenta, str(datos.get("a", ""))
+    alcance = str(datos.get("a", ""))
+    if alcance:
+        # La sesión limitada del Wallet dura poco: el botón la vuelve a pedir cuando haga falta.
+        try:
+            signing.loads(token, salt=SAL, max_age=SESION_WALLET_HORAS * 3600)
+        except signing.BadSignature:
+            return None, ""
+    return cuenta, alcance
 
 
 def _cuenta_de_token(token: str) -> CuentaFidelizacion | None:

@@ -199,7 +199,7 @@ export function MiTarjetaPage() {
             escanearAlAbrir={escanear} />
         )}
 
-        <BotonesWallet estadoGoogle={tarjeta.pases.google} estadoApple={tarjeta.pases.apple} onPublicado={recargar} motivoDeshabilitado={motivoSinWallet(campania.estado)} />
+        <BotonesWallet estadoApple={tarjeta.pases.apple} onPublicado={recargar} motivoDeshabilitado={motivoSinWallet(campania.estado)} />
 
         <InstalarApp />
 

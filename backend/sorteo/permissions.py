@@ -6,19 +6,19 @@ from .sesion import TitularTarjeta
 
 
 class EsTitular(BasePermission):
-    """Persona con una sesión de tarjeta válida (no un usuario de los paneles)."""
+    """Persona con una sesión de tarjeta válida (no un usuario de los paneles).
 
-    def has_permission(self, request, view):
-        return isinstance(request.user, TitularTarjeta)
-
-
-class EsTitularCompleto(EsTitular):
-    """Titular que entró con su correo o celular. Quien entró con el botón del Wallet solo ve y sube facturas."""
+    La sesión limitada del botón «Sube tus facturas» del Wallet queda fuera por defecto: solo entra a las vistas
+    que la aceptan a propósito (`acepta_sesion_wallet = True`: ver la tarjeta y subir, listar o retirar facturas).
+    Así una vista nueva queda cerrada para ella sin tener que acordarse.
+    """
 
     message = "Para esto entra a tu tarjeta con tu correo."
 
     def has_permission(self, request, view):
-        return super().has_permission(request, view) and not getattr(request.user, "alcance", "")
+        if not isinstance(request.user, TitularTarjeta):
+            return False
+        return not request.user.alcance or getattr(view, "acepta_sesion_wallet", False)
 
 
 class PuedeResolverTarjeta(BasePermission):

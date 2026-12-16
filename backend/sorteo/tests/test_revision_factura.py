@@ -48,7 +48,7 @@ class RevisionFacturaTests(SorteoBase):
             r = self.sin_revisar("recepcion/compras/", datos)
             self.assertEqual(r.status_code, 400, r.data)
             self.assertEqual(r.data["codigo"], "factura_sin_revisar")
-            self.assertIn("apellido", r.data["detail"])
+            self.assertIn("fecha", r.data["detail"])  # el apellido es opcional desde 2026-12-15
             self.assertIn("tienda del Paseo", r.data["detail"])
         self.assertFalse(CompraSorteo.objects.exists())
         r = self.sin_revisar("recepcion/compras/", self.datos_mostrador(factura_revisada=True))

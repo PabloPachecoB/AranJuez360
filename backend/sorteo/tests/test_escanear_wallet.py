@@ -67,7 +67,11 @@ class SinFotoTests(Base):
         self.assertEqual(enlace.netloc, "siat.impuestos.gob.bo")
         self.assertEqual(parse_qs(enlace.query)["cuf"], [cuf])
         self.assertEqual(self.client.get(f"{self.URL}recepcion/bandeja/{fila['id']}/foto/").status_code, 404)
+        # Sin foto, recepción tiene que confirmar que la abrió en el SIN (el CUF se puede calcular sin la factura).
         r = self.post(f"recepcion/bandeja/{fila['id']}/aprobar/")
+        self.assertEqual(r.data["codigo"], "verifica_en_sin")
+        self.assertEqual(FacturaEnviada.objects.get().estado, "PENDIENTE")
+        r = self.post(f"recepcion/bandeja/{fila['id']}/aprobar/", {"verificada_en_sin": True})
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(FacturaEnviada.objects.get().estado, "APROBADA")
 
@@ -95,6 +99,43 @@ class BotonWalletTests(Base):
         self.assertEqual(self.post("mi-tarjeta/dar-de-baja/", {"confirmacion": "DAR DE BAJA"}, **self.auth(sesion)).status_code, 403)
         self.assertEqual(self.post("mi-tarjeta/datos-cupon/", {"cedula": "999"}, **self.auth(sesion)).status_code, 403)
         self.assertEqual(CuentaFidelizacion.objects.get().estado, "ACTIVA")
+
+    def test_con_el_boton_no_cierra_la_sesion_del_dueno_ni_toca_el_wallet(self):
+        sesion = self.entrar(self.llave()).data["sesion"]
+        self.assertEqual(self.post("mi-tarjeta/cerrar-sesion/", **self.auth(sesion)).status_code, 204)
+        self.assertEqual(self.get("mi-tarjeta/", **self.auth(self.sesion)).status_code, 200)  # el dueño sigue
+        self.assertEqual(self.get("mi-tarjeta/", **self.auth(sesion)).status_code, 200)
+        self.assertEqual(self.post("mi-tarjeta/google-wallet/", **self.auth(sesion)).status_code, 403)
+        self.assertEqual(self.post("mi-tarjeta/apple-wallet/", **self.auth(sesion)).status_code, 403)
+        # La sesión completa sí puede cerrar todas.
+        self.assertEqual(self.post("mi-tarjeta/cerrar-sesion/", **self.auth(self.sesion)).status_code, 204)
+        self.assertEqual(self.get("mi-tarjeta/", **self.auth(self.sesion)).status_code, 401)
+
+    def test_toda_vista_de_titular_rechaza_la_sesion_limitada_salvo_las_marcadas(self):
+        from django.urls import get_resolver
+
+        from sorteo.permissions import EsTitular
+        abiertas = set()
+
+        def recorrer(patrones):
+            for p in patrones:
+                if hasattr(p, "url_patterns"):
+                    recorrer(p.url_patterns)
+                    continue
+                vista = getattr(p.callback, "view_class", None)
+                if vista and EsTitular in getattr(vista, "permission_classes", []) and getattr(vista, "acepta_sesion_wallet", False):
+                    abiertas.add(vista.__name__)
+        recorrer(get_resolver().url_patterns)
+        self.assertEqual(abiertas, {"MiTarjetaView", "MisFacturasView", "RetirarFacturaView", "CerrarSesionView"})
+
+    def test_la_sesion_del_boton_dura_un_dia(self):
+        import time
+        from unittest import mock
+        sesion = self.entrar(self.llave()).data["sesion"]
+        ahora = time.time()
+        with mock.patch("django.core.signing.time.time", return_value=ahora + 25 * 3600):
+            self.assertEqual(self.get("mi-tarjeta/", **self.auth(sesion)).status_code, 401)
+            self.assertEqual(self.get("mi-tarjeta/", **self.auth(self.sesion)).status_code, 200)
 
     def test_revocar_el_codigo_anula_la_llave_y_una_llave_falsa_no_sirve(self):
         llave = self.llave()

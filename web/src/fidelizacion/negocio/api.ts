@@ -188,7 +188,7 @@ export async function fotoFacturaEnviada(id: number): Promise<Blob> {
 
 export async function aprobarFacturaEnviada(
   id: number,
-  correccion: { nit_emisor: string; comprobante: string; monto: string; fecha_factura: string; cuf?: string; factura_revisada: boolean },
+  correccion: { nit_emisor: string; comprobante: string; monto: string; fecha_factura: string; cuf?: string; factura_revisada: boolean; verificada_en_sin?: boolean },
 ): Promise<FacturaPorRevisar> {
   try {
     return await api(`/sorteo/recepcion/bandeja/${id}/aprobar/`, {
