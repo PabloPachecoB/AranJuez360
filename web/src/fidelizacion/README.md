@@ -38,7 +38,7 @@ sin esa variable se usa el banner fijo de `GOOGLE_WALLET_HERO_URL`.
 ```
 GOOGLE_WALLET_ISSUER_ID=...
 GOOGLE_WALLET_KEY_PATH=/ruta/a/llave-wallet.json
-GOOGLE_WALLET_LOGO_URL=https://.../logo-360-sello-wallet.png
+GOOGLE_WALLET_LOGO_URL=https://.../logo-paseo-sello-wallet.png
 GOOGLE_WALLET_LOGO_ANCHO_URL=https://.../logo-360-ancho-wallet.png
 ```
 Mientras no haya VPS con dominio, sirve una URL de `raw.githubusercontent.com`
