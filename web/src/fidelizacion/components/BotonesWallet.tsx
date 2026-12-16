@@ -3,6 +3,7 @@ import { api, SIMULADO, SorteoApiError } from "../api";
 import type { EstadoPase } from "../tipos";
 
 interface Props {
+  /** Ya no cambia el texto (ver el comentario de abajo); se deja para no tocar a quien lo pasa. */
   estadoGoogle: EstadoPase;
   /** «NO_DISPONIBLE» mientras el servidor no tenga los certificados de Apple. */
   estadoApple: EstadoPase | "NO_DISPONIBLE";
@@ -14,7 +15,7 @@ interface Props {
 
 type Plataforma = "google" | "apple";
 
-export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDeshabilitado }: Props) {
+export function BotonesWallet({ estadoApple, onPublicado, motivoDeshabilitado }: Props) {
   const deshabilitado = !!motivoDeshabilitado;
   const [cargando, setCargando] = useState<Plataforma | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +30,8 @@ export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDe
       const { url } = plataforma === "google" ? await api.googleWallet() : await api.appleWallet();
       onPublicado?.();
       if (SIMULADO) return; // en simulación no hay a dónde ir
-      // Google: abre su página para guardar. Apple: Safari descarga el .pkpass y ofrece agregarlo.
+      // Google: abre su página para guardar (si ya está guardada, muestra la misma tarjeta, sin duplicarla).
+      // Apple: Safari descarga el .pkpass y ofrece agregarlo o abrir el que ya está.
       window.location.assign(url);
     } catch (err) {
       setError(err instanceof SorteoApiError ? err.message : "No pudimos preparar tu tarjeta. Prueba de nuevo.");
@@ -55,9 +57,7 @@ export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDe
         </span>
         {cargando === "google"
           ? "Preparando…"
-          : estadoGoogle === "SINCRONIZADO"
-            ? "Agregar otra vez a Google Wallet"
-            : "Agregar a Google Wallet"}
+          : "Agregar o abrir en Google Wallet"}
       </button>
       {appleDisponible ? (
         <button
@@ -72,9 +72,7 @@ export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDe
           </span>
           {cargando === "apple"
             ? "Preparando…"
-            : estadoApple === "SINCRONIZADO"
-              ? "Agregar otra vez a Apple Wallet"
-              : "Agregar a Apple Wallet"}
+            : "Agregar o abrir en Apple Wallet"}
         </button>
       ) : (
         <button
@@ -88,6 +86,11 @@ export function BotonesWallet({ estadoGoogle, estadoApple, onPublicado, motivoDe
           Apple Wallet · pronto
         </button>
       )}
+      {/* Texto neutro: «SINCRONIZADO» solo dice que el servidor publicó el pase, no que el cliente lo guardó
+          (puede haber cancelado en Google) y vuelve a PENDIENTE tras cada compra. */}
+      <p className="font-body-sm text-body-sm text-on-surface-variant">
+        Si ya la guardaste, también la abres directo desde la app Wallet de tu celular.
+      </p>
       {/* Siempre visible: hay celulares sin Wallet (Huawei sin Google, iPhone sin Apple Wallet activo). */}
       <div className="rounded-lg bg-surface-container-low px-3 py-2 font-body-sm text-body-sm text-on-surface-variant">
         <p className="font-semibold text-on-surface">¿Sin Wallet? Tu tarjeta funciona igual:</p>
