@@ -80,6 +80,7 @@ def _respuesta_desafio(desafio, codigo_http=status.HTTP_200_OK) -> Response:
         "canal": desafio.canal,
         "destino": canales.enmascarar(desafio.canal, desafio.destino),
         "vence_en_minutos": settings.CODIGO_VERIFICACION_MINUTOS,
+        "reenviar_en_segundos": services.espera_tras(desafio),
     }, status=codigo_http)
 
 

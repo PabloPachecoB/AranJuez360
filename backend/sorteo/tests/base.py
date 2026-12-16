@@ -43,7 +43,7 @@ class SorteoBase(TestCase):
     def get(self, ruta, **extra):
         return self.client.get(f"{self.URL}{ruta}", **extra)
 
-    def envejecer(self, destino, segundos=120):
+    def envejecer(self, destino, segundos=3600):
         """Adelanta el reloj de los desafíos de un contacto para saltar la espera de reenvío."""
         DesafioContacto.objects.filter(destino=destino).update(
             creado_en=timezone.now() - timedelta(seconds=segundos),

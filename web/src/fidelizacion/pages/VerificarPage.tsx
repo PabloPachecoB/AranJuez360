@@ -6,7 +6,7 @@ import { Alerta, Marco, botonClase } from "../components/Marco";
 import { TEXTO_CANAL } from "../formato";
 import { desafioPendiente, sesionTarjeta } from "../sesion";
 
-const ESPERA_REENVIO_SEGUNDOS = 60;
+const ESPERA_REENVIO_SEGUNDOS = 60; // si el servidor no la dice (versiones anteriores)
 
 export function VerificarPage() {
   const navegar = useNavigate();
@@ -16,13 +16,13 @@ export function VerificarPage() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [verificando, setVerificando] = useState(false);
   const [foco, setFoco] = useState(0);
-  const [segundos, setSegundos] = useState(() => restantes(pendiente?.creado_en));
+  const [segundos, setSegundos] = useState(() => restantes(pendiente?.creado_en, pendiente?.reenviar_en_segundos));
   const enCurso = useRef(false); // frena dos verificaciones simultáneas (el código autoenvía al llegar a 6 dígitos)
 
   useEffect(() => {
-    const t = setInterval(() => setSegundos(restantes(pendiente?.creado_en)), 1000);
+    const t = setInterval(() => setSegundos(restantes(pendiente?.creado_en, pendiente?.reenviar_en_segundos)), 1000);
     return () => clearInterval(t);
-  }, [pendiente?.creado_en]);
+  }, [pendiente?.creado_en, pendiente?.reenviar_en_segundos]);
 
   if (!pendiente) return <Navigate to="/tarjeta" replace />;
 
@@ -92,7 +92,7 @@ export function VerificarPage() {
           disabled={segundos > 0}
           className="font-semibold text-secondary underline disabled:text-on-surface-variant disabled:no-underline"
         >
-          {segundos > 0 ? `Pedir otro código en ${segundos} s` : "Pedir otro código"}
+          {segundos > 0 ? `Pedir otro código en ${reloj(segundos)}` : "Pedir otro código"}
         </button>
         <p className="rounded-lg bg-surface-container-low px-3 py-2 text-on-surface-variant">
           ¿No llega? {pendiente.canal === "CORREO" ? "Revisa el spam. " : ""}
@@ -106,7 +106,14 @@ export function VerificarPage() {
   );
 }
 
-function restantes(creadoEn?: number): number {
+function restantes(creadoEn?: number, espera = ESPERA_REENVIO_SEGUNDOS): number {
   if (!creadoEn) return 0;
-  return Math.max(0, ESPERA_REENVIO_SEGUNDOS - Math.floor((Date.now() - creadoEn) / 1000));
+  return Math.max(0, espera - Math.floor((Date.now() - creadoEn) / 1000));
+}
+
+/** 45 → «45 s»; 125 → «2:05 min». */
+function reloj(segundos: number): string {
+  if (segundos < 60) return `${segundos} s`;
+  const m = Math.floor(segundos / 60);
+  return `${m}:${String(segundos % 60).padStart(2, "0")} min`;
 }
