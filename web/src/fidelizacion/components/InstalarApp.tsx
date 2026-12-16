@@ -30,7 +30,7 @@ export function InstalarApp() {
   return (
     <section aria-label="Tener la tarjeta como app" className="flex flex-col gap-2 rounded-2xl border border-outline-variant bg-surface-container-lowest p-4">
       <div className="flex items-center gap-3">
-        <img src="/tarjeta-icono-192.png" alt="" className="h-12 w-12 rounded-xl" />
+        <img src="/paseo-icono-192.png" alt="" className="h-12 w-12 rounded-xl" />
         <div>
           <h2 className="font-label-lg text-label-lg text-on-surface">Tenla como app en tu celular</h2>
           <p className="font-body-sm text-body-sm text-on-surface-variant">
