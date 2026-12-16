@@ -1,6 +1,6 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, SorteoApiError } from "../api";
 import { BarraProgreso } from "../components/BarraProgreso";
 import { BotonesWallet } from "../components/BotonesWallet";
@@ -24,6 +24,9 @@ function motivoSinWallet(estado: EstadoCampania): string | undefined {
 
 export function MiTarjetaPage() {
   const navegar = useNavigate();
+  // Desde el botón «Sube tus facturas» del Wallet: abre directo el escáner del QR de la factura.
+  const [params] = useSearchParams();
+  const escanear = params.get("escanear") === "1";
   const [tarjeta, setTarjeta] = useState<Tarjeta | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [bloqueada, setBloqueada] = useState<string | null>(null);
@@ -192,7 +195,8 @@ export function MiTarjetaPage() {
         </section>
 
         {campania.activa && (
-          <SubirFactura montoMinimo={Number(campania.monto_minimo_compra) > 0 ? campania.monto_minimo_compra : null} />
+          <SubirFactura montoMinimo={Number(campania.monto_minimo_compra) > 0 ? campania.monto_minimo_compra : null}
+            escanearAlAbrir={escanear} />
         )}
 
         <BotonesWallet estadoGoogle={tarjeta.pases.google} estadoApple={tarjeta.pases.apple} onPublicado={recargar} motivoDeshabilitado={motivoSinWallet(campania.estado)} />

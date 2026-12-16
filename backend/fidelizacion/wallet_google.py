@@ -142,6 +142,8 @@ class EstadoTarjeta:
     tickets: tuple = ()
     # Mínimo por factura de la campaña (0 = sin mínimo); no es la meta por ticket.
     monto_minimo_compra: str = "0"
+    # Botón «Sube tus facturas»: abre la tarjeta ya iniciada (solo para ver y subir facturas). Vacío = sin botón.
+    enlace_subir: str = ""
 
     @property
     def id_pase(self) -> str:
@@ -291,6 +293,9 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
     }
     if estado.aviso:
         objeto["textModulesData"].insert(0, {"id": "aviso", "header": "Aviso", "body": estado.aviso})
+    if estado.enlace_subir:
+        objeto["linksModuleData"] = {"uris": [{"id": "subir", "uri": estado.enlace_subir,
+                                               "description": "Sube tus facturas"}]}
     if estado.mensajes:
         # Sin sonido: el aviso con sonido lo da `agregar_mensaje` una sola vez. Van en cada publicación porque
         # actualizar el pase reemplaza la lista de mensajes.

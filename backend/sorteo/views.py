@@ -17,7 +17,7 @@ from usuarios.permissions import EsAdmin
 from . import campanias, canales, compras, cuentas_admin, envios, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets, tiendas
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion
-from .permissions import EsCajaDelSorteo, EsTitular, EsValidador, PuedeDevolverCompra, PuedeResolverTarjeta, PuedeVerFacturaEnviada
+from .permissions import EsCajaDelSorteo, EsTitular, EsTitularCompleto, EsValidador, PuedeDevolverCompra, PuedeResolverTarjeta, PuedeVerFacturaEnviada
 from .red import LimiteDiarioPorTarjeta, LimitePorTarjeta, LimiteSorteo, ip_cliente
 from .serializers import (
     TiendaActivaSerializer,
@@ -38,7 +38,7 @@ from .serializers import (
     RevocarSerializer,
     VerificarSerializer,
 )
-from .sesion import SesionTarjeta, emitir_sesion
+from .sesion import ALCANCE_FACTURAS, SesionTarjeta, cuenta_de_llave_wallet, emitir_sesion
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +134,18 @@ class RecuperarView(_Publica):
         return _respuesta_desafio(services.recuperar(entrada.validated_data["contacto"], ip=ip_cliente(request)))
 
 
+class EntrarWalletView(_Publica):
+    """Botón «Sube tus facturas» del pase: cambia la llave del pase por una sesión que solo ve y sube facturas."""
+
+    throttle_scope = "sorteo_verificar"
+
+    def post(self, request):
+        cuenta = cuenta_de_llave_wallet(str(request.data.get("llave", ""))[:400])
+        if cuenta is None:
+            raise SorteoError("enlace_vencido", "Este enlace ya no sirve. Entra a tu tarjeta con tu correo.", 400)
+        return Response({"sesion": emitir_sesion(cuenta, ALCANCE_FACTURAS), "alcance": "facturas"})
+
+
 class _Titular(_SinCache):
     authentication_classes = [SesionTarjeta]
     permission_classes = [EsTitular]
@@ -146,6 +158,8 @@ class MiTarjetaView(_Titular):
 
 class DatosCuponTitularView(_Titular):
     """El titular completa la cédula y la fecha de nacimiento de su cupón (solo lo que falta)."""
+
+    permission_classes = [EsTitularCompleto]
 
     def post(self, request):
         entrada = DatosCuponSerializer(data=request.data)
@@ -165,6 +179,8 @@ class CerrarSesionView(_Titular):
 
 class DarDeBajaView(_Titular):
     """El titular da de baja su tarjeta: borra sus datos, anula el QR y el pase. Pide escribir «DAR DE BAJA»."""
+
+    permission_classes = [EsTitularCompleto]
 
     def post(self, request):
         services.dar_de_baja(request.user.cuenta.pk, request.data.get("confirmacion", ""))

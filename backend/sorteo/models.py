@@ -569,8 +569,9 @@ class FacturaEnviada(models.Model):
     comprobante = models.CharField(max_length=40)
     fecha_factura = models.DateField()
     monto = models.DecimalField(max_digits=10, decimal_places=2)
+    # Vacía solo si el cliente escaneó el QR (CUF válido para ese NIT y número): recepción la ve en Impuestos.
     foto = models.ImageField(
-        upload_to=ruta_factura_enviada, storage=almacen_comprobantes,
+        upload_to=ruta_factura_enviada, storage=almacen_comprobantes, blank=True,
         validators=[FileExtensionValidator(["jpg", "jpeg", "png"]), validar_imagen_subida],
     )
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE, db_index=True)

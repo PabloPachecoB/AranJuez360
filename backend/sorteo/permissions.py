@@ -12,6 +12,15 @@ class EsTitular(BasePermission):
         return isinstance(request.user, TitularTarjeta)
 
 
+class EsTitularCompleto(EsTitular):
+    """Titular que entró con su correo o celular. Quien entró con el botón del Wallet solo ve y sube facturas."""
+
+    message = "Para esto entra a tu tarjeta con tu correo."
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and not getattr(request.user, "alcance", "")
+
+
 class PuedeResolverTarjeta(BasePermission):
     """Quien puede resolver un código de tarjeta: el admin o la caja de un negocio con empresa activa."""
 

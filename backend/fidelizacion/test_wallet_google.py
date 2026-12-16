@@ -319,6 +319,14 @@ class WalletGoogleTests(SimpleTestCase):
         self.assertTrue(texto_tickets(muchos).endswith("y 5 más (los ves todos en tu tarjeta web)."))
         self.assertEqual(texto_tickets(()), "Todavía no tienes tickets.")
 
+    def test_el_boton_sube_tus_facturas_va_en_los_enlaces_del_pase(self):
+        from dataclasses import replace
+        objeto = objeto_lealtad(cargar_config(self.entorno), replace(ESTADO, enlace_subir="https://ejemplo.bo/tarjeta/entrar#k"))
+        self.assertEqual(objeto["linksModuleData"]["uris"],
+                         [{"id": "subir", "uri": "https://ejemplo.bo/tarjeta/entrar#k", "description": "Sube tus facturas"}])
+        self.assertNotIn("linksModuleData", objeto_lealtad(cargar_config(self.entorno), ESTADO))
+
+
 
 class BannerProgresoTests(SimpleTestCase):
     def test_tamano_recomendado_por_google(self):
@@ -496,3 +504,4 @@ class LimiteBannerTests(SimpleTestCase):
             codigos = [self.client.get(url).status_code for _ in range(5)]
         self.assertEqual(codigos, [200, 200, 200, 429, 429])
         self.assertEqual(dibujo.call_count, 1)  # la misma imagen se dibuja una sola vez
+

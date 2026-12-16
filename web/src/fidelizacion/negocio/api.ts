@@ -164,6 +164,10 @@ export interface FacturaPorRevisar {
   tickets_nuevos: string[];
   /** Dato que ya no cumple las reglas (NIT o CUF): hay que corregirlo antes de aprobar. */
   aviso?: string;
+  /** False si el cliente escaneó el QR y no subió foto: se revisa en Impuestos con `enlace_sin`. */
+  tiene_foto?: boolean;
+  /** La factura oficial en la consulta pública del SIN (muestra nombre del cliente, fecha, tienda y monto). */
+  enlace_sin?: string;
 }
 
 export async function bandejaRecepcion(): Promise<{ total: number; results: FacturaPorRevisar[] }> {

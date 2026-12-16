@@ -1,6 +1,7 @@
 // Lo que recepción revisa en cada factura antes de aprobarla. El QR no trae al comprador ni dónde se compró:
 // lo comprueba una persona mirando la factura. Si algo no coincide, recepción aplica su política y se lo
-// explica al cliente; el sistema no decide por ella, pero no deja aprobar sin marcar la revisión.
+// explica al cliente; el sistema no decide por ella, pero no deja aprobar sin marcar fecha y tienda. El apellido
+// es opcional (decisión del Paseo, 2026-12-15): se muestra como recordatorio y no frena la aprobación.
 import { useEffect, useState } from "react";
 import { ubicacionFactura, type UbicacionFactura } from "./api";
 
@@ -15,13 +16,14 @@ const PUNTOS = (fecha: string, apellidos?: string) => [
   },
   {
     id: "apellido",
+    opcional: true,
     texto: apellidos
-      ? `Apellido: la factura está a nombre de alguien con apellido «${apellidos}» (no «S/N», 0 ni 99001).`
-      : "Apellido: el de la factura coincide con el del cliente (no «S/N», 0 ni 99001).",
+      ? `Apellido (opcional): la factura está a nombre de alguien con apellido «${apellidos}».`
+      : "Apellido (opcional): el de la factura coincide con el del cliente.",
   },
 ];
 
-/** Tres casillas; avisa con `cambiar(true)` cuando están todas marcadas. */
+/** Tres casillas; avisa con `cambiar(true)` cuando están marcadas las obligatorias (fecha y tienda). */
 export function RevisionFactura({ fecha, apellidos, nit, cuf, numero, cambiar }: {
   fecha: string;
   apellidos?: string;
@@ -44,7 +46,7 @@ export function RevisionFactura({ fecha, apellidos, nit, cuf, numero, cambiar }:
     };
   }, [nit, cuf, numero]);
   const puntos = PUNTOS(fecha, apellidos);
-  const todas = puntos.every((p) => marcadas[p.id]);
+  const todas = puntos.every((p) => ("opcional" in p && p.opcional) || marcadas[p.id]);
   useEffect(() => cambiar(todas), [todas, cambiar]);
 
   return (
