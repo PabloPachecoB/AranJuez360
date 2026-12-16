@@ -300,6 +300,8 @@ CACHES = {
 # la terminal del backend; solo desarrollo) o el proveedor que se elija más adelante.
 SORTEO_CANAL_CELULAR = env("SORTEO_CANAL_CELULAR", default="consola" if DEBUG else "ninguno").strip().lower()
 SORTEO_SESION_DIAS = env.int("SORTEO_SESION_DIAS", default=30)
+# Página pública de la tarjeta: el botón «Sube tus facturas» del Wallet abre {esta}/entrar#<llave>.
+SORTEO_TARJETA_URL = env("SORTEO_TARJETA_URL", default="https://paseoaranjuez360.tech/tarjeta")
 # Códigos que se pueden pedir a un mismo contacto en 24 horas (el límite se guarda en la base de datos).
 SORTEO_ENVIOS_DIA = env.int("SORTEO_ENVIOS_DIA", default=10)
 # De esos, los que puede pedir una misma IP para un mismo contacto: así un tercero no agota el cupo de otra persona.

@@ -36,7 +36,7 @@ test('el admin carga una tienda y recepción ve si la factura es de esa sucursal
   await alta.getByLabel('NIT').fill(nit);
   await alta.getByLabel('Sucursal (opcional)').fill('35');
   await alta.getByRole('button', { name: 'Agregar' }).click();
-  await expect(page.getByRole('status')).toHaveText(`${nombre} agregada.`);
+  await expect(page.getByRole('status').filter({ hasText: 'agregada' })).toHaveText(`${nombre} agregada.`);
   await expect(page.getByRole('table', { name: 'Tiendas del Paseo' }).getByRole('row', { name: new RegExp(nombre) })).toContainText('35');
 
   const cliente = await browser.newPage();

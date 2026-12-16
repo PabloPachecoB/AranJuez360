@@ -3,8 +3,6 @@ import { api, SIMULADO, SorteoApiError } from "../api";
 import type { EstadoPase } from "../tipos";
 
 interface Props {
-  /** Ya no cambia el texto (ver el comentario de abajo); se deja para no tocar a quien lo pasa. */
-  estadoGoogle: EstadoPase;
   /** «NO_DISPONIBLE» mientras el servidor no tenga los certificados de Apple. */
   estadoApple: EstadoPase | "NO_DISPONIBLE";
   /** Se llama tras publicar el pase para refrescar el estado de la tarjeta. */

@@ -89,7 +89,7 @@ Total: **~6–8 semanas de desarrollo**, con los trámites corriendo en paralelo
   1. **Banner de progreso por cliente** (aprobado; diseño final aprobado el mismo día, se mantienen también las filas de puntos y «te faltan» arriba): puntos acumulados en grande + barra hacia el siguiente punto («Bs 130 / 200 · te faltan Bs 70») + participaciones. Se regenera en cada compra validada. Código: `backend/fidelizacion/wallet_banner.py` (Pillow + Manrope OFL en `fidelizacion/fuentes/`).
   2. **Banners por momento** de la campaña (lanzamiento, «faltan 3 días», ganador), cambiando la clase.
   3. Animaciones de verdad en la página de registro y, después, en la app.
-- **Logo (aprobado):** el logo 360. `web/public/logo-360-sello-wallet.png` (sello dorado, para el círculo y para iPhone) y `web/public/logo-360-ancho-wallet.png` (360 completo, encabezado en Android, variable `GOOGLE_WALLET_LOGO_ANCHO_URL`).
+- **Logo del círculo (cambiado 2026-12-15):** el oficial de Paseo Aranjuez, `web/public/logo-paseo-sello-wallet.png` (660×660; antes el sello 360 `logo-360-sello-wallet.png`) y `web/public/logo-360-ancho-wallet.png` (360 completo, encabezado en Android, variable `GOOGLE_WALLET_LOGO_ANCHO_URL`).
 - **Maqueta aprobada** de frente y reverso en Android e iPhone. iPhone: banner como franja, reverso con socio, últimas compras (fecha, monto y estado, sin local), «Cómo sumar» y enlaces.
 - Para el banner por cliente hace falta publicar las imágenes en una URL pública **imposible de adivinar** y sin datos personales.
 - Probado en Google Wallet el 2026-11-13: la tarjeta se actualiza sola en el teléfono al cambiarla por la API (`ClienteWallet` en `wallet_google.py`).

@@ -16,7 +16,7 @@ from usuarios.permissions import EsAdmin
 
 from . import campanias, canales, compras, cuentas_admin, envios, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets, tiendas
 from .errores import SorteoError
-from .models import Campania, CuentaFidelizacion
+from .models import Campania, CuentaFidelizacion, FacturaEnviada
 from .permissions import EsCajaDelSorteo, EsTitular, EsValidador, PuedeDevolverCompra, PuedeResolverTarjeta, PuedeVerFacturaEnviada
 from .red import LimiteDiarioPorTarjeta, LimitePorTarjeta, LimiteSorteo, ip_cliente
 from .serializers import (
@@ -38,7 +38,7 @@ from .serializers import (
     RevocarSerializer,
     VerificarSerializer,
 )
-from .sesion import SesionTarjeta, emitir_sesion
+from .sesion import ALCANCE_FACTURAS, SesionTarjeta, cuenta_de_llave_wallet, emitir_sesion
 
 logger = logging.getLogger(__name__)
 
@@ -134,12 +134,26 @@ class RecuperarView(_Publica):
         return _respuesta_desafio(services.recuperar(entrada.validated_data["contacto"], ip=ip_cliente(request)))
 
 
+class EntrarWalletView(_Publica):
+    """Botón «Sube tus facturas» del pase: cambia la llave del pase por una sesión que solo ve y sube facturas."""
+
+    throttle_scope = "sorteo_verificar"
+
+    def post(self, request):
+        cuenta = cuenta_de_llave_wallet(str(request.data.get("llave", ""))[:400])
+        if cuenta is None:
+            raise SorteoError("enlace_vencido", "Este enlace ya no sirve. Entra a tu tarjeta con tu correo.", 400)
+        return Response({"sesion": emitir_sesion(cuenta, ALCANCE_FACTURAS), "alcance": "facturas"})
+
+
 class _Titular(_SinCache):
     authentication_classes = [SesionTarjeta]
     permission_classes = [EsTitular]
 
 
 class MiTarjetaView(_Titular):
+    acepta_sesion_wallet = True
+
     def get(self, request):
         return Response(services.datos_tarjeta(request.user.cuenta))
 
@@ -156,9 +170,17 @@ class DatosCuponTitularView(_Titular):
 
 
 class CerrarSesionView(_Titular):
-    """Cierra la sesión del titular en todos sus dispositivos."""
+    """Cierra la sesión del titular en todos sus dispositivos.
+
+    Con la sesión limitada del Wallet no cierra nada en el servidor (si no, quien vea el pase podría sacar al dueño
+    de todos sus celulares): la web solo la borra de ese celular.
+    """
+
+    acepta_sesion_wallet = True
 
     def post(self, request):
+        if request.user.alcance:
+            return Response(status=status.HTTP_204_NO_CONTENT)
         services.cerrar_sesiones(request.user.cuenta)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -330,14 +352,14 @@ class ComprasRecepcionView(_ConLimite):
 
 
 def _exigir_revision(datos: dict) -> None:
-    """Recepción marca que revisó la factura: fecha, tienda del Paseo y apellido del cliente.
+    """Recepción marca que revisó la factura: fecha y tienda del Paseo (el apellido es opcional desde 2026-12-15).
 
     El QR no trae al comprador ni la ubicación: lo verifica una persona. Si algo no coincide, recepción
     aplica su política y se lo explica al cliente (el sistema no decide por ella).
     """
     if not datos.pop("factura_revisada", False):
         raise SorteoError("factura_sin_revisar",
-                          "Marca la revisión de la factura: fecha, tienda del Paseo y apellido del cliente.", 400)
+                          "Marca la revisión de la factura: fecha y tienda del Paseo.", 400)
 
 
 # --- Facturas que sube el cliente (fase 2) ------------------------------------------------------------
@@ -345,6 +367,7 @@ def _exigir_revision(datos: dict) -> None:
 class MisFacturasView(_ConLimite):
     """El titular sube una factura (queda por revisar) y ve las que subió con su estado."""
 
+    acepta_sesion_wallet = True
     authentication_classes = [SesionTarjeta]
     permission_classes = [EsTitular]
     throttle_classes = [LimitePorTarjeta, LimiteDiarioPorTarjeta]
@@ -367,6 +390,7 @@ class MisFacturasView(_ConLimite):
 class RetirarFacturaView(_SinCache):
     """El titular retira una factura suya que todavía nadie revisó."""
 
+    acepta_sesion_wallet = True
     authentication_classes = [SesionTarjeta]
     permission_classes = [EsTitular]
 
@@ -394,6 +418,13 @@ class AprobarEnvioView(_ConLimite):
         entrada = AprobarEnvioSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         _exigir_revision(entrada.validated_data)
+        # Sin foto, lo único que prueba que la factura existe es la consulta del SIN (el CUF se puede calcular
+        # sin tenerla): recepción tiene que confirmar que la abrió y coincide.
+        verificada_en_sin = entrada.validated_data.pop("verificada_en_sin", False)
+        sin_foto = FacturaEnviada.objects.filter(pk=pk, foto="").exists()
+        if sin_foto and not verificada_en_sin:
+            raise SorteoError("verifica_en_sin", "Esta factura no tiene foto: ábrela en Impuestos (SIN), "
+                              "revisa que coincida y marca que la verificaste.", 400)
         return Response(envios.datos_bandeja(envios.aprobar(request.user, pk, **entrada.validated_data)))
 
 

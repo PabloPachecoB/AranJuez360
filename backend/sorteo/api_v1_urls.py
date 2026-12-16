@@ -19,6 +19,7 @@ urlpatterns = [
     path("reenviar/", views.ReenviarView.as_view(), name="sorteo-reenviar"),
     path("recuperar/", views.RecuperarView.as_view(), name="sorteo-recuperar"),
     path("mi-tarjeta/", views.MiTarjetaView.as_view(), name="sorteo-mi-tarjeta"),
+    path("entrar-wallet/", views.EntrarWalletView.as_view(), name="sorteo-entrar-wallet"),
     path("mi-tarjeta/cerrar-sesion/", views.CerrarSesionView.as_view(), name="sorteo-cerrar-sesion"),
     path("mi-tarjeta/datos-cupon/", views.DatosCuponTitularView.as_view(), name="sorteo-datos-cupon"),
     path("recepcion/datos-cupon/", views.DatosCuponRecepcionView.as_view(), name="sorteo-recepcion-datos-cupon"),

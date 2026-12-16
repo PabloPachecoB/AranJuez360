@@ -121,6 +121,7 @@ export interface FacturaEnviada {
   estado: EstadoFacturaEnviada;
   motivo_rechazo: string;
   enviada_en: string;
+  tiene_foto?: boolean;
 }
 
 export function misFacturas(): Promise<{ results: FacturaEnviada[] }> {
@@ -133,7 +134,8 @@ export function subirFactura(datos: {
   cuf?: string;
   monto: string;
   fecha: string;
-  foto: File;
+  /** Opcional solo si el QR se escaneó (el servidor comprueba el CUF con el NIT y el número). */
+  foto: File | null;
   clave: string;
 }): Promise<FacturaEnviada & { ya_enviada: boolean }> {
   const form = new FormData();
@@ -143,11 +145,16 @@ export function subirFactura(datos: {
   form.append("monto", datos.monto.replace(",", "."));
   form.append("fecha_factura", datos.fecha);
   form.append("clave", datos.clave);
-  form.append("foto", datos.foto);
+  if (datos.foto) form.append("foto", datos.foto);
   return pedir("/mi-tarjeta/facturas/", { metodo: "POST", cuerpo: form, sesion: true });
 }
 
 /** Retira una factura que todavía nadie revisó (se borra con su foto). */
 export function retirarFactura(id: number): Promise<void> {
   return pedir(`/mi-tarjeta/facturas/${id}/`, { metodo: "DELETE", sesion: true });
+}
+
+/** Botón «Sube tus facturas» del Wallet: cambia la llave del pase por una sesión que solo ve y sube facturas. */
+export function entrarDesdeWallet(llave: string): Promise<{ sesion: string; alcance: string }> {
+  return pedir("/entrar-wallet/", { metodo: "POST", cuerpo: { llave } });
 }
