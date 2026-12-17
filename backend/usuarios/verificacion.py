@@ -9,12 +9,14 @@ import hashlib
 import hmac
 import secrets
 from datetime import timedelta
+from smtplib import SMTPException
 
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 from django.utils.html import escape
+from rest_framework.exceptions import APIException
 
 from paseo_erp.correo import conexion_prioritaria, remitente_verificacion
 
@@ -25,6 +27,14 @@ REENVIO_ESPERA_SEGUNDOS = 60
 
 class CodigoError(Exception):
     """Error de verificación que se devuelve al cliente como 400."""
+
+
+class CodigoNoEnviado(APIException):
+    """El correo con el código no salió (servidor de correo caído o cupo de envíos agotado)."""
+
+    status_code = 503
+    default_detail = "No pudimos enviarte el código por correo. Intenta de nuevo en unos minutos."
+    default_code = "codigo_no_enviado"
 
 
 def _hash(codigo: str) -> str:
@@ -93,7 +103,12 @@ def emitir_codigo(usuario: Usuario, proposito: str) -> CodigoVerificacion:
         codigo_hash=_hash(codigo),
         expira_en=timezone.now() + timedelta(minutes=settings.CODIGO_VERIFICACION_MINUTOS),
     )
-    _enviar(usuario, codigo, proposito)
+    try:
+        _enviar(usuario, codigo, proposito)
+    except (SMTPException, OSError):
+        # La transacción revierte el código nuevo (y lo que la vista creó con él, como un registro): sin detalles
+        # del proveedor en la respuesta. Los códigos anteriores siguen valiendo.
+        raise CodigoNoEnviado() from None
     return registro
 
 

@@ -119,3 +119,43 @@ class CupoTicketsTests(SorteoBase):
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(TicketSorteo.objects.count(), 2)  # el ticket vale aunque su correo espere
         self.assertFalse([m for m in mail.outbox if "ticket" in m.subject.lower()])
+
+
+@override_settings(EMAIL_BACKEND=BACKEND, EMAIL_CUPO_24H=10, EMAIL_CUPO_HORA=0, EMAIL_CUPO_RESERVA=20)
+class CupoAgotadoPanelTests(SorteoBase):
+    """Sin cupo ni para los prioritarios: el panel responde 503 claro (no 500) y no deja nada a medias."""
+
+    def setUp(self):
+        super().setUp()
+        from usuarios.models import CodigoVerificacion
+
+        self.CodigoVerificacion = CodigoVerificacion
+        self.usuario = Usuario.objects.create_user("ana@ejemplo.com", email="ana@ejemplo.com", password="PaseoSeguro9",
+                                                   rol=Usuario.Rol.CLIENTE, email_verificado=True)
+        ya_enviados(10)
+
+    def test_reenviar_acceso_sin_cupo_avisa_y_no_cambia_la_contrasena(self):
+        from usuarios import services as cuentas
+
+        with self.assertRaises(cuentas.AccesoNoEnviado):
+            cuentas.reenviar_acceso(self.usuario, "Ana")
+        self.usuario.refresh_from_db()
+        self.assertTrue(self.usuario.check_password("PaseoSeguro9"))
+
+    def test_login_del_panel_sin_cupo_responde_503(self):
+        r = self.client.post("/api/v1/auth/login/", {"email": "ana@ejemplo.com", "password": "PaseoSeguro9"},
+                             format="json")
+        self.assertEqual((r.status_code, r.data["detail"].code), (503, "codigo_no_enviado"))
+        self.assertFalse(self.CodigoVerificacion.objects.exists())  # el código que no salió no queda guardado
+
+    def test_si_el_reenvio_no_sale_el_codigo_anterior_sigue_valiendo(self):
+        from usuarios import verificacion
+
+        EnvioCorreo.objects.all().delete()
+        anterior = verificacion.emitir_codigo(self.usuario, self.CodigoVerificacion.Proposito.LOGIN)
+        ya_enviados(10)
+        with self.assertRaises(verificacion.CodigoNoEnviado):
+            verificacion.emitir_codigo(self.usuario, self.CodigoVerificacion.Proposito.LOGIN)
+        anterior.refresh_from_db()
+        self.assertFalse(anterior.usado)
+        self.assertEqual(self.CodigoVerificacion.objects.count(), 1)
