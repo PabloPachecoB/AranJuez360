@@ -95,7 +95,7 @@ export function VerificarPage() {
           {segundos > 0 ? `Pedir otro código en ${segundos} s` : "Pedir otro código"}
         </button>
         <p className="rounded-lg bg-surface-container-low px-3 py-2 text-on-surface-variant">
-          ¿No llega? {pendiente.canal === "CORREO" ? "Revisa el spam. " : ""}
+          ¿No llega? {pendiente.canal === "CORREO" ? "Revisa «Correo no deseado» o spam (en Hotmail y Outlook suele caer ahí). " : ""}
           Si ya tenías tarjeta, usa el mismo correo o celular de tu registro.
         </p>
         <Link to="/tarjeta" onClick={() => desafioPendiente.borrar()} className="text-center text-on-surface-variant underline">

@@ -327,5 +327,8 @@ SORTEO_REGISTRO_EN_CAJA = env.bool("SORTEO_REGISTRO_EN_CAJA", default=False)
 # Sin fotos, nombres ni montos; uno cada SORTEO_AVISO_RECEPCION_MINUTOS como mucho.
 SORTEO_CORREO_RECEPCION = [c.strip() for c in env("SORTEO_CORREO_RECEPCION", default="").split(",") if c.strip()]
 SORTEO_AVISO_RECEPCION_MINUTOS = env.int("SORTEO_AVISO_RECEPCION_MINUTOS", default=10)
+# Correos de tickets por cola (servicio «correos»: enviar_correos_pendientes --continuo), con reintentos.
+# False = se envían al momento, dentro de la petición, sin reintentos (como antes).
+SORTEO_TICKETS_EN_COLA = env.bool("SORTEO_TICKETS_EN_COLA", default=False)
 if SORTEO_TERMINOS_URL and not SORTEO_TERMINOS_URL.startswith("https://"):
     SORTEO_TERMINOS_URL = ""

@@ -71,6 +71,22 @@ services:
       backend:
         condition: service_started
 
+  # Trabajador de correos: envía los correos de tickets en cola (SORTEO_TICKETS_EN_COLA=True), con reintentos,
+  # para que la recepción no espere al servidor de correo. Misma imagen que el backend; sin puertos.
+  correos:
+    logging: *logs
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    command: ["python", "manage.py", "enviar_correos_pendientes", "--continuo"]
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+
   web:
     logging: *logs
     build: ../web
