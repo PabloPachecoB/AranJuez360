@@ -256,6 +256,12 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Paseo Aranjuez 360 <no-r
 # Remitente por tipo de correo: alias del mismo buzón (ver paseo_erp/correo.py). Vacío = DEFAULT_FROM_EMAIL.
 EMAIL_VERIFICACION_FROM = env("EMAIL_VERIFICACION_FROM", default="").strip()
 EMAIL_TICKETS_FROM = env("EMAIL_TICKETS_FROM", default="").strip()
+# Cupo de envíos que la app se pone (con SmtpSinDemoBackend), por debajo del tope del proveedor
+# (Hostinger: 3000 cada 24 h móviles por buzón, contando también lo que se manda a mano desde el webmail).
+# 0 = sin tope. Al llegar al (100 - EMAIL_CUPO_RESERVA) % se frenan tickets y avisos; el resto queda para códigos.
+EMAIL_CUPO_24H = env.int("EMAIL_CUPO_24H", default=0)
+EMAIL_CUPO_HORA = env.int("EMAIL_CUPO_HORA", default=0)
+EMAIL_CUPO_RESERVA = min(max(env.int("EMAIL_CUPO_RESERVA", default=20), 0), 90)
 
 # --- Enlaces de la plataforma ----------------------------------------------------
 # Autorregistro de negocios (rama reto3-paseoya). Apagado: las empresas entran por invitación.
