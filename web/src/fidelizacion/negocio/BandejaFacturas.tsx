@@ -22,6 +22,7 @@ const MOTIVOS = [
   "La foto no se lee bien",
   "La factura es de antes del inicio de la campaña",
   "La factura no es de un local del Paseo",
+  "El monto no coincide con la factura",
   "La factura no está a tu nombre (el apellido no coincide)",
   "La factura no tiene nombre (S/N)",
   "Los datos no coinciden con la factura",
@@ -33,7 +34,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
   const [nit, setNit] = useState(factura.nit_emisor);
   const [numero, setNumero] = useState(factura.comprobante);
   const [cuf, setCuf] = useState(factura.cuf ?? "");
-  const [monto, setMonto] = useState(factura.monto.replace(".", ","));
+  const monto = factura.monto.replace(".", ","); // el que escribió el cliente: si no coincide, se rechaza
   const [fecha, setFecha] = useState(factura.fecha_factura);
   const [rechazando, setRechazando] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
@@ -128,7 +129,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
         </p>
       )}
       <p className="font-body-sm text-body-sm text-on-surface-variant">
-        {sinFoto ? "Compara con la factura en Impuestos." : "Revisa la foto."} Si el cliente escribió algo mal, corrígelo antes de aprobar.
+        {sinFoto ? "Compara con la factura en Impuestos." : "Revisa la foto."} Si el NIT, el número o la fecha están mal escritos, corrígelos; si el monto no coincide, recházala.
       </p>
       <fieldset disabled={guardando || confirmando} className="flex min-w-0 flex-col gap-space-md">
       <legend className="sr-only">Datos de la factura</legend>
@@ -145,8 +146,9 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
         <input className={inputClase} type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
       </label>
       <label className={labelClase}>
-        Monto total (Bs)
-        <input className={inputClase} inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} />
+        Monto total (Bs), el que escribió el cliente
+        <input className={`${inputClase} bg-surface-container-low`} value={monto} readOnly aria-readonly="true" />
+        <span className="font-body-sm text-body-sm text-on-surface-variant">No se puede cambiar: si no coincide con la factura, recházala.</span>
       </label>
       </fieldset>
       <fieldset disabled={guardando || confirmando}><CampoCuf valor={cuf} cambiar={setCuf} /></fieldset>
@@ -160,7 +162,7 @@ function Revision({ factura, alTerminar }: { factura: FacturaPorRevisar; alTermi
             <p className="mt-1 font-body-md text-body-md">Apellidos del cliente: <strong>{factura.apellidos}</strong></p>
           )}
           <p className="mt-1 mb-space-sm font-body-sm text-body-sm text-on-surface-variant">Al aprobarla se acredita el monto y se emiten los tickets que correspondan.</p>
-          <div className="mb-space-md"><RevisionFactura fecha={fecha} apellidos={factura.apellidos} nit={nit} cuf={cuf} numero={numero} cambiar={setRevisada} /></div>
+          <div className="mb-space-md"><RevisionFactura fecha={fecha} monto={`Bs ${monto}`} nit={nit} cuf={cuf} numero={numero} cambiar={setRevisada} /></div>
           {sinFoto && (
             <label className="mb-space-md flex items-start gap-2 font-body-sm text-body-sm text-on-surface">
               <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={verificadaSin}

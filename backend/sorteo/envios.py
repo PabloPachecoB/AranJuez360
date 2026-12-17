@@ -126,7 +126,11 @@ def _bloquear_pendiente(pk: int) -> FacturaEnviada:
 
 def aprobar(usuario: Usuario, pk: int, *, nit_emisor: str = "", comprobante: str = "", monto=None,
             fecha_factura: date | None = None, cuf: str | None = None) -> FacturaEnviada:
-    """Recepción aprueba (puede corregir NIT, número y monto mirando la foto). Crea la compra y sus tickets."""
+    """Recepción aprueba (puede corregir NIT y número mirando la foto). Crea la compra y sus tickets.
+
+    El monto no se corrige: se acredita el que escribió el cliente. Si no coincide con la factura, recepción la
+    rechaza («El monto no coincide con la factura»). Un monto distinto en la petición se responde con 400.
+    """
     with transaction.atomic():
         # Campaña -> cuenta -> envío: la campaña original se fija y bloquea antes de revisar los datos.
         original = FacturaEnviada.objects.filter(pk=pk).values("campania_id", "cuf", "nit_emisor", "comprobante").first()
@@ -146,7 +150,10 @@ def aprobar(usuario: Usuario, pk: int, *, nit_emisor: str = "", comprobante: str
             raise SorteoError("estado_invalido", "Esa factura ya fue rechazada.", 409)
         nit = compras.normalizar_nit(nit_emisor) or envio.nit_emisor
         numero = compras.normalizar_comprobante(comprobante) or envio.comprobante
-        importe = compras._monto(monto) if monto not in (None, "") else envio.monto
+        importe = envio.monto
+        if monto not in (None, "") and compras._monto(monto) != envio.monto:
+            raise SorteoError("monto_no_editable",
+                              "El monto no se puede cambiar. Si no coincide con la factura, recházala.", 400)
         fecha = fecha_factura or envio.fecha_factura
         compra, _ = compras.registrar_envio(
             usuario, envio, comprobante=numero, monto=importe, nit_emisor=nit, cuf=cuf_revisado, fecha_factura=fecha,

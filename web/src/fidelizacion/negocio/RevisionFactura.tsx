@@ -1,11 +1,11 @@
 // Lo que recepción revisa en cada factura antes de aprobarla. El QR no trae al comprador ni dónde se compró:
 // lo comprueba una persona mirando la factura. Si algo no coincide, recepción aplica su política y se lo
-// explica al cliente; el sistema no decide por ella, pero no deja aprobar sin marcar fecha y tienda. El apellido
-// es opcional (decisión del Paseo, 2026-12-15): se muestra como recordatorio y no frena la aprobación.
+// explica al cliente; el sistema no decide por ella, pero no deja aprobar sin marcar fecha, tienda y monto.
+// El monto reemplazó a la casilla opcional del apellido: si el de la factura no coincide, la factura se rechaza.
 import { useEffect, useState } from "react";
 import { ubicacionFactura, type UbicacionFactura } from "./api";
 
-const PUNTOS = (fecha: string, apellidos?: string) => [
+const PUNTOS = (fecha: string, monto: string) => [
   {
     id: "fecha",
     texto: `Fecha: ${fecha ? fecha.split("-").reverse().join("/") : "la de la factura"}, dentro de la campaña.`,
@@ -15,25 +15,25 @@ const PUNTOS = (fecha: string, apellidos?: string) => [
     texto: "Tienda: la emitió un local del Paseo Aranjuez (nombre y dirección impresos en la factura).",
   },
   {
-    id: "apellido",
-    opcional: true,
-    texto: apellidos
-      ? `Apellido (opcional): la factura está a nombre de alguien con apellido «${apellidos}».`
-      : "Apellido (opcional): el de la factura coincide con el del cliente.",
+    id: "monto",
+    texto: `Monto: ${monto || "el escrito"}, igual al total impreso en la factura. Si no coincide, recházala.`,
   },
 ];
 
-/** Tres casillas; avisa con `cambiar(true)` cuando están marcadas las obligatorias (fecha y tienda). */
-export function RevisionFactura({ fecha, apellidos, nit, cuf, numero, cambiar }: {
+/** Tres casillas obligatorias (fecha, tienda y monto); avisa con `cambiar(true)` cuando están todas marcadas. */
+export function RevisionFactura({ fecha, monto, nit, cuf, numero, cambiar }: {
   fecha: string;
-  apellidos?: string;
+  /** El monto que se acreditará, ya con «Bs» (p. ej. «Bs 56,00»). */
+  monto: string;
   /** Para ver si la factura es de una tienda del Paseo (NIT y sucursal del CUF). */
   nit?: string;
   cuf?: string;
   numero?: string;
   cambiar: (lista: boolean) => void;
 }) {
-  const [marcadas, setMarcadas] = useState<Record<string, boolean>>({});
+  // Cada casilla guarda lo que se confirmó al marcarla. La del monto guarda el monto: si después cambia, queda
+  // desmarcada sola y hay que volver a compararlo con la factura.
+  const [marcadas, setMarcadas] = useState<Record<string, string>>({});
   const [ubicacion, setUbicacion] = useState<UbicacionFactura | null>(null);
   useEffect(() => {
     if (!nit) return;
@@ -45,8 +45,10 @@ export function RevisionFactura({ fecha, apellidos, nit, cuf, numero, cambiar }:
       vigente = false;
     };
   }, [nit, cuf, numero]);
-  const puntos = PUNTOS(fecha, apellidos);
-  const todas = puntos.every((p) => ("opcional" in p && p.opcional) || marcadas[p.id]);
+  const puntos = PUNTOS(fecha, monto);
+  const valor = (id: string) => (id === "monto" ? monto : "si");
+  const marcada = (id: string) => !!marcadas[id] && marcadas[id] === valor(id);
+  const todas = puntos.every((p) => marcada(p.id));
   useEffect(() => cambiar(todas), [todas, cambiar]);
 
   return (
@@ -73,8 +75,8 @@ export function RevisionFactura({ fecha, apellidos, nit, cuf, numero, cambiar }:
           <input
             type="checkbox"
             className="mt-0.5 h-5 w-5 shrink-0"
-            checked={!!marcadas[p.id]}
-            onChange={(e) => setMarcadas((m) => ({ ...m, [p.id]: e.target.checked }))}
+            checked={marcada(p.id)}
+            onChange={(e) => setMarcadas((m) => ({ ...m, [p.id]: e.target.checked ? valor(p.id) : "" }))}
           />
           <span>{p.texto}</span>
         </label>
