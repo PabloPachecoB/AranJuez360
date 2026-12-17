@@ -751,7 +751,7 @@ export function EscanearPage({ modo = "caja", visible = true }: { modo?: ModoEsc
             {fotoUrl && <img src={fotoUrl} alt="Comprobante" className="rounded-lg max-h-48 object-cover self-center" />}
           </div>
           {recepcion && (
-            <RevisionFactura fecha={fechaFactura} apellidos={cliente.apellidos} nit={nit.replace(/\D/g, "")} cuf={cuf} numero={comprobante.trim()} cambiar={setRevisada} />
+            <RevisionFactura fecha={fechaFactura} monto={montoAnalizado.valor !== null ? formatearMonto(montoAnalizado.valor) : ""} nit={nit.replace(/\D/g, "")} cuf={cuf} numero={comprobante.trim()} cambiar={setRevisada} />
           )}
           {errorRegistro && <p role="alert" className={mensajeError}>{errorRegistro}</p>}
           {fallaDeRed && (

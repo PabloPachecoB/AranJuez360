@@ -150,12 +150,23 @@ class EnviosTests(SorteoBase):
         self.assertEqual(CompraSorteo.objects.count(), 1)
         self.assertEqual(TicketSorteo.objects.count(), 1)
 
-    def test_recepcion_corrige_el_monto_mirando_la_foto(self):
+    def test_recepcion_no_puede_cambiar_el_monto(self):
         envio_id = self.subir("1001", "3500").data["id"]  # el cliente escribió un cero de más
         self.como(self.validador)
         r = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {"monto": "350"})
-        self.assertEqual(r.data["monto"], "350.00")
-        self.assertEqual(str(CompraSorteo.objects.get().monto), "350.00")
+        self.assertEqual((r.status_code, r.data["codigo"]), (400, "monto_no_editable"))
+        self.assertFalse(CompraSorteo.objects.exists())
+        self.assertEqual(FacturaEnviada.objects.get().estado, FacturaEnviada.Estado.PENDIENTE)
+        # Lo que corresponde es rechazarla con el motivo; el cliente puede volver a subirla con el monto real.
+        r = self.post(f"recepcion/bandeja/{envio_id}/rechazar/", {"motivo": "El monto no coincide con la factura"})
+        self.assertEqual(r.data["estado"], "RECHAZADA")
+
+    def test_recepcion_aprueba_con_el_mismo_monto_escrito_con_coma(self):
+        envio_id = self.subir("1001", "350.50").data["id"]
+        self.como(self.validador)
+        r = self.post(f"recepcion/bandeja/{envio_id}/aprobar/", {"monto": "350,50"})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(str(CompraSorteo.objects.get().monto), "350.50")
 
     def test_rechazo_con_motivo_avisa_al_cliente(self):
         envio_id = self.subir("1001").data["id"]
