@@ -4,11 +4,11 @@ import secrets
 from smtplib import SMTPException
 
 from django.conf import settings
-from django.core.mail import get_connection, send_mail
+from django.core.mail import send_mail
 from django.db import transaction
 from rest_framework.exceptions import APIException
 
-from paseo_erp.correo import remitente_verificacion
+from paseo_erp.correo import conexion_prioritaria, remitente_verificacion
 
 from .models import Usuario
 
@@ -57,7 +57,7 @@ def _correo_credenciales(usuario: Usuario, nombre: str, password: str):
         ),
         from_email=remitente_verificacion(),
         recipient_list=[usuario.email],
-        connection=get_connection(timeout=12),
+        connection=conexion_prioritaria(timeout=12),
     )
 
 

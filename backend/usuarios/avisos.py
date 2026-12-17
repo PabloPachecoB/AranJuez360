@@ -12,7 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.html import escape
 
-from paseo_erp.correo import remitente_verificacion
+from paseo_erp.correo import conexion_prioritaria, remitente_verificacion
 from sorteo.red import ip_cliente
 
 from .models import Usuario
@@ -53,6 +53,7 @@ def _enviar(destinatarios: list[Usuario], titulo: str, lineas: list[str]):
                     + "\n\nSi no fuiste tú, cambia tu contraseña y avisa a la administración del Paseo de inmediato.\n",
                     html_message=_html(nombre, titulo, lineas),
                     from_email=remitente_verificacion(),
+                    connection=conexion_prioritaria(),
                     recipient_list=[persona.email],
                 )
             except Exception:  # un aviso que no sale no debe impedir el cambio

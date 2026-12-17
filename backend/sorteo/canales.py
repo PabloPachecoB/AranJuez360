@@ -10,7 +10,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.utils.html import escape
 
-from paseo_erp.correo import remitente_verificacion
+from paseo_erp.correo import conexion_prioritaria, remitente_verificacion
 
 from .errores import SorteoError
 from .models import DesafioContacto
@@ -84,6 +84,7 @@ def enviar_codigo(canal: str, destino: str, nombre: str, codigo: str, proposito:
                 ),
                 html_message=_html(nombre or "cliente", intro, codigo),
                 from_email=remitente_verificacion(),
+                connection=conexion_prioritaria(),
                 recipient_list=[destino],
             )
         except Exception as exc:  # SMTP caído, credenciales, red: el cliente debe poder reintentar

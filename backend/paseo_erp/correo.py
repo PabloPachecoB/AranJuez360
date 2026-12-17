@@ -7,9 +7,12 @@ correos se omiten o, si EMAIL_DEMO_REDIRIGIR tiene un correo, se le reenvían a 
 """
 
 import logging
+from datetime import timedelta
 
 from django.conf import settings
+from django.core.mail import get_connection
 from django.core.mail.backends.smtp import EmailBackend
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +23,75 @@ def _es_demo(direccion: str) -> bool:
     return any(dominio == d or dominio.endswith(f".{d}") for d in settings.EMAIL_DOMINIOS_DEMO)
 
 
-class SmtpSinDemoBackend(EmailBackend):
+class CupoCorreoAgotado(Exception):
+    """El buzón llegó al tope que la app se puso (EMAIL_CUPO_24H / EMAIL_CUPO_HORA): no se envió."""
+
+
+def _uso_actual():
+    from usuarios.models import EnvioCorreo
+
+    ahora = timezone.now()
+    envios = EnvioCorreo.objects.filter(enviado_en__gte=ahora - timedelta(hours=24))
+    return envios.count(), envios.filter(enviado_en__gte=ahora - timedelta(hours=1)).count()
+
+
+def cupo_activo() -> bool:
+    """Sin EMAIL_CUPO_24H ni EMAIL_CUPO_HORA no se cuenta ni se frena nada (como antes)."""
+    return bool(settings.EMAIL_CUPO_24H or settings.EMAIL_CUPO_HORA)
+
+
+def hay_cupo(prioritario: bool) -> bool:
+    """Los correos que pueden esperar (tickets, avisos) se frenan al llegar al EMAIL_CUPO_RESERVA % del tope;
+    lo que queda es solo para los prioritarios (códigos y accesos), que pueden usar el 100 %."""
+    tope_dia, tope_hora = settings.EMAIL_CUPO_24H, settings.EMAIL_CUPO_HORA
+    if not cupo_activo():
+        return True
+    usados_dia, usados_hora = _uso_actual()
+    fraccion = 1 if prioritario else (100 - settings.EMAIL_CUPO_RESERVA) / 100
+    return not ((tope_dia and usados_dia >= tope_dia * fraccion) or (tope_hora and usados_hora >= tope_hora * fraccion))
+
+
+def _registrar_envios(cantidad: int, prioritario: bool) -> None:
+    from usuarios.models import EnvioCorreo
+
+    if cantidad <= 0:
+        return
+    EnvioCorreo.objects.bulk_create([EnvioCorreo(prioritario=prioritario) for _ in range(cantidad)])
+    EnvioCorreo.objects.filter(enviado_en__lt=timezone.now() - timedelta(days=2)).delete()
+
+
+class ConCupoMixin:
+    """Cuenta cada correo enviado y no manda más del cupo configurado.
+
+    `get_connection(prioritario=True)` marca la conexión de los correos que no pueden esperar.
+    Si no hay cupo lanza CupoCorreoAgotado (o devuelve 0 con fail_silently), así quien llama se entera
+    igual que si el servidor hubiera rechazado el correo.
+    """
+
+    def __init__(self, *args, prioritario: bool = False, **kwargs):
+        self.prioritario = prioritario
+        super().__init__(*args, **kwargs)
+
+    def send_messages(self, email_messages):
+        if not email_messages or not cupo_activo():
+            return super().send_messages(email_messages)
+        if not hay_cupo(self.prioritario):
+            logger.warning("Cupo de correo agotado: no se envió un correo %s",
+                           "prioritario" if self.prioritario else "que puede esperar")
+            if self.fail_silently:
+                return 0
+            raise CupoCorreoAgotado("Se alcanzó el tope de envíos de correo configurado.")
+        enviados = super().send_messages(email_messages) or 0
+        _registrar_envios(enviados, self.prioritario)
+        return enviados
+
+
+def conexion_prioritaria(**opciones):
+    """Conexión para códigos y accesos: sigue enviando con el cupo reservado."""
+    return get_connection(prioritario=True, **opciones)
+
+
+class SmtpSinDemoBackend(ConCupoMixin, EmailBackend):
     def send_messages(self, email_messages):
         redirigir = settings.EMAIL_DEMO_REDIRIGIR
         reales = []

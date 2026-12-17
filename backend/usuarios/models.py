@@ -138,3 +138,20 @@ class CodigoVerificacion(models.Model):
 
     class Meta:
         ordering = ["-creado_en"]
+
+
+class EnvioCorreo(models.Model):
+    """Un correo que salió por el buzón del sistema. Sirve para contar el cupo diario del proveedor.
+
+    El proveedor (Hostinger) corta el envío al pasar su tope de 24 h móviles; contando aquí la app deja de
+    mandar lo que puede esperar (tickets, avisos) antes de llegar, y reserva el resto para los códigos.
+    Se borran solos a los 2 días (ver paseo_erp/correo.py).
+    """
+
+    enviado_en = models.DateTimeField(auto_now_add=True, db_index=True)
+    prioritario = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "envío de correo"
+        verbose_name_plural = "envíos de correo"
+
