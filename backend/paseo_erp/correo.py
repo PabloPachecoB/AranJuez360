@@ -8,6 +8,7 @@ correos se omiten o, si EMAIL_DEMO_REDIRIGIR tiene un correo, se le reenvían a 
 
 import logging
 from datetime import timedelta
+from smtplib import SMTPException
 
 from django.conf import settings
 from django.core.mail import get_connection
@@ -23,8 +24,11 @@ def _es_demo(direccion: str) -> bool:
     return any(dominio == d or dominio.endswith(f".{d}") for d in settings.EMAIL_DOMINIOS_DEMO)
 
 
-class CupoCorreoAgotado(Exception):
-    """El buzón llegó al tope que la app se puso (EMAIL_CUPO_24H / EMAIL_CUPO_HORA): no se envió."""
+class CupoCorreoAgotado(SMTPException):
+    """El buzón llegó al tope que la app se puso (EMAIL_CUPO_24H / EMAIL_CUPO_HORA): no se envió.
+
+    Hereda de SMTPException: quien ya maneja un correo que no salió (p. ej. el envío de accesos) lo trata igual.
+    """
 
 
 def _uso_actual():
