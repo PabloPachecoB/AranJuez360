@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.core import mail
+from django.db.models import F
 from django.test import override_settings
 from django.utils import timezone
 
@@ -98,3 +99,56 @@ class VerificacionTests(SorteoBase):
         self.assertEqual((r.status_code, r.data["codigo"]), (409, "contacto_en_uso"))
         self.assertEqual(CuentaFidelizacion.objects.filter(correo_verificado_en__isnull=False).count(), 1)
         self.assertEqual(CuentaFidelizacion.objects.get(nombres="Otra").estado, CuentaFidelizacion.Estado.PENDIENTE)
+
+
+class EsperaReenvioProgresivaTests(SorteoBase):
+    """Cada código del día obliga a esperar más para pedir el siguiente: 30 s, 1 min, 2 min, 5 min, 10 min, 15 min."""
+
+    def ultimo_hace(self, segundos):
+        """Corre hacia atrás todos los códigos del contacto (conservando su orden) hasta que el último tenga esa edad."""
+        codigos = DesafioContacto.objects.filter(destino="maria@ejemplo.com")
+        corrimiento = codigos.latest("creado_en").creado_en - (timezone.now() - timedelta(seconds=segundos))
+        codigos.update(creado_en=F("creado_en") - corrimiento)
+
+    def test_la_espera_crece_con_cada_codigo(self):
+        resp = self.registrar()
+        self.assertEqual(resp.data["reenviar_en_segundos"], 30)
+        d = resp.data["desafio"]
+        for espera_actual, siguiente in [(30, 60), (60, 120), (120, 300), (300, 600)]:
+            self.ultimo_hace(espera_actual - 2)  # aún no
+            antes = self.post("reenviar/", {"desafio": d})
+            self.assertEqual((antes.status_code, antes.data["codigo"]), (429, "espera_reenvio"))
+            self.ultimo_hace(espera_actual + 1)  # ya se puede
+            r = self.post("reenviar/", {"desafio": d})
+            self.assertEqual(r.status_code, 200, r.data)
+            self.assertEqual(r.data["reenviar_en_segundos"], siguiente)
+            d = r.data["desafio"]
+
+    @override_settings(SORTEO_ENVIOS_DIA_POR_IP=10)
+    def test_la_espera_se_queda_en_15_minutos(self):
+        d = self.registrar().data["desafio"]
+        for _ in range(6):
+            self.ultimo_hace(901)
+            r = self.post("reenviar/", {"desafio": d})
+            d = r.data["desafio"]
+        self.assertEqual(r.data["reenviar_en_segundos"], 900)
+
+    def test_el_mensaje_de_espera_habla_en_minutos(self):
+        d = self.registrar().data["desafio"]
+        for _ in range(2):
+            self.ultimo_hace(200)
+            d = self.post("reenviar/", {"desafio": d}).data["desafio"]
+        r = self.post("reenviar/", {"desafio": d})  # tercer código: hay que esperar 2 minutos
+        self.assertEqual(r.status_code, 429)
+        self.assertIn("2 minutos", str(r.data["detail"]))
+        self.assertTrue(0 < int(r["Retry-After"]) <= 120)
+
+    @override_settings(SORTEO_ENVIOS_DIA=3)
+    def test_el_tope_diario_sigue_mandando(self):
+        d = self.registrar().data["desafio"]
+        for _ in range(2):
+            self.ultimo_hace(901)
+            d = self.post("reenviar/", {"desafio": d}).data["desafio"]
+        self.ultimo_hace(901)
+        r = self.post("reenviar/", {"desafio": d})
+        self.assertEqual((r.status_code, r.data["codigo"]), (429, "limite_envios"))
