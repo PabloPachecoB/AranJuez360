@@ -39,3 +39,17 @@ class SmtpSinDemoBackend(EmailBackend):
         if not reales:
             return 0
         return super().send_messages(reales)
+
+
+# --- Remitentes por tipo de correo --------------------------------------------------------------
+# Todos salen por el mismo buzón (EMAIL_HOST_USER); cambia solo la dirección que ve el cliente, que
+# debe ser un alias de ese buzón (p. ej. verificacion@ y tickets@). Vacías = DEFAULT_FROM_EMAIL.
+
+def remitente_verificacion() -> str:
+    """Códigos de la tarjeta y del panel, avisos de seguridad, accesos e invitaciones."""
+    return settings.EMAIL_VERIFICACION_FROM or settings.DEFAULT_FROM_EMAIL
+
+
+def remitente_tickets() -> str:
+    """Correos con los tickets del sorteo."""
+    return settings.EMAIL_TICKETS_FROM or settings.DEFAULT_FROM_EMAIL

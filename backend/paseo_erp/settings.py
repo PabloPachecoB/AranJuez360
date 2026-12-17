@@ -253,6 +253,9 @@ EMAIL_DOMINIOS_DEMO = [d.strip().lower() for d in env("EMAIL_DOMINIOS_DEMO", def
 # Si tiene un correo, los mensajes para cuentas de demo se le reenvían (asunto "[Demo: cuenta]").
 EMAIL_DEMO_REDIRIGIR = env("EMAIL_DEMO_REDIRIGIR", default="").strip()
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Paseo Aranjuez 360 <no-responder@localhost>")
+# Remitente por tipo de correo: alias del mismo buzón (ver paseo_erp/correo.py). Vacío = DEFAULT_FROM_EMAIL.
+EMAIL_VERIFICACION_FROM = env("EMAIL_VERIFICACION_FROM", default="").strip()
+EMAIL_TICKETS_FROM = env("EMAIL_TICKETS_FROM", default="").strip()
 
 # --- Enlaces de la plataforma ----------------------------------------------------
 # Autorregistro de negocios (rama reto3-paseoya). Apagado: las empresas entran por invitación.

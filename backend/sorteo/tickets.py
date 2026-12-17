@@ -16,6 +16,8 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.html import escape
 
+from paseo_erp.correo import remitente_tickets
+
 from .models import Campania, CompraSorteo, CuentaFidelizacion, TicketSorteo
 
 logger = logging.getLogger(__name__)
@@ -128,7 +130,7 @@ def enviar_correo(cuenta: CuentaFidelizacion, campania: Campania, codigos: list[
                      + "\n".join(f"    {c}" for c in codigos)
                      + f"\n\nCada Bs {tickets_pdf.monto(campania.bs_por_punto)} en compras aprobadas es un ticket.\n"
                      + "Adjuntamos tus cupones en PDF con los mismos números. Una copia no genera otra participación.\n"),
-            from_email=settings.DEFAULT_FROM_EMAIL,
+            from_email=remitente_tickets(),
             to=[cuenta.correo],
             connection=get_connection(timeout=12),
         )
