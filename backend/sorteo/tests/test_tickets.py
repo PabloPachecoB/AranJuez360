@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from django.core import mail
 from django.db import connection
-from django.test import TransactionTestCase, skipUnlessDBFeature
+from django.test import TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.utils import timezone
 
 from empresas.models import Empresa
@@ -238,3 +238,48 @@ class TicketsConcurrenciaTests(TransactionTestCase):
         self.assertEqual(errores, [])
         numeros = sorted(TicketSorteo.objects.filter(campania=campania).values_list("numero", flat=True))
         self.assertEqual(numeros, [1, 2, 3, 4])
+
+
+VERIFICACION = "Paseo Aranjuez 360 <verificacion@ejemplo.com>"
+TICKETS = "Paseo Aranjuez 360 <tickets@ejemplo.com>"
+PRINCIPAL = "Paseo Aranjuez 360 <avisos@ejemplo.com>"
+
+
+@override_settings(DEFAULT_FROM_EMAIL=PRINCIPAL, EMAIL_VERIFICACION_FROM=VERIFICACION, EMAIL_TICKETS_FROM=TICKETS)
+class RemitentePorTipoTests(TicketsRecepcionTests):
+    """Cada tipo de correo sale con su alias: verificacion@ los códigos y accesos, tickets@ los tickets."""
+
+    def test_el_codigo_de_la_tarjeta_sale_de_verificacion(self):
+        mail.outbox.clear()
+        self.registrar(correo="otra@ejemplo.com", celular="71234567")
+        self.assertEqual(mail.outbox[0].from_email, VERIFICACION)
+
+    def test_el_codigo_del_panel_sale_de_verificacion(self):
+        from usuarios.models import CodigoVerificacion
+        from usuarios.verificacion import emitir_codigo
+
+        usuario = Usuario.objects.create_user("caja1", email="caja1@ejemplo.com", password="x", rol=Usuario.Rol.CLIENTE)
+        mail.outbox.clear()
+        emitir_codigo(usuario, CodigoVerificacion.Proposito.LOGIN)
+        self.assertEqual(mail.outbox[-1].from_email, VERIFICACION)
+
+    def test_el_correo_de_tickets_sale_de_tickets(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.validar("1", "650")
+        correo = [m for m in mail.outbox if "ticket" in m.subject.lower()]
+        self.assertEqual(correo[0].from_email, TICKETS)
+
+    def test_el_aviso_de_rechazo_sigue_saliendo_del_principal(self):
+        from sorteo.envios import _avisar_rechazo
+
+        mail.outbox.clear()
+        _avisar_rechazo(self.cuenta, "F-1", "Foto borrosa")
+        self.assertEqual(mail.outbox[0].from_email, PRINCIPAL)
+
+    @override_settings(EMAIL_VERIFICACION_FROM="", EMAIL_TICKETS_FROM="")
+    def test_sin_alias_todo_sale_del_principal(self):
+        mail.outbox.clear()
+        self.registrar(correo="otra@ejemplo.com", celular="71234567")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.validar("1", "650")
+        self.assertEqual({m.from_email for m in mail.outbox}, {PRINCIPAL})

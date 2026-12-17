@@ -16,6 +16,8 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.html import escape
 
+from paseo_erp.correo import remitente_verificacion
+
 from .models import CodigoVerificacion, Usuario
 
 REENVIO_ESPERA_SEGUNDOS = 60
@@ -69,7 +71,7 @@ def _enviar(usuario: Usuario, codigo: str, proposito: str):
         ),
         # Versión con diseño; los clientes de correo que no la soportan muestran el texto.
         html_message=_html_codigo(usuario.first_name or usuario.username, intro, codigo),
-        from_email=settings.DEFAULT_FROM_EMAIL,
+        from_email=remitente_verificacion(),
         recipient_list=[usuario.email],
     )
     from paseo_erp.correo import _es_demo
