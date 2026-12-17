@@ -74,7 +74,9 @@ const TEXTO_WALLET: Record<EstadoWallet, { texto: string; clase: string }> = {
  * Todo es real (api.ts → backend/sorteo/compras.py): el servidor decide si la compra suma
  * (sorteo en curso, dentro de sus fechas, comprobante no repetido en el local).
  */
-export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
+// `visible` en false = la pantalla está oculta (p. ej. recepción mirando otra pestaña): se conserva lo escrito,
+// pero las cámaras se apagan y se reactivan al volver.
+export function EscanearPage({ modo = "caja", visible = true }: { modo?: ModoEscaner; visible?: boolean } = {}) {
   // Recepción del Paseo: valida facturas de cualquier local (NIT + número, leídos del QR de la factura)
   // y entrega tickets numerados. La foto es opcional: la factura en papel está en la mano.
   const recepcion = modo === "recepcion";
@@ -138,7 +140,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
   }
 
   const { videoRef, estado: estadoCamara, reintentar: reintentarCamara, lento, linterna, alternarLinterna } = useEscanerQR(
-    paso === "buscar" && modoEntrada === "camara",
+    visible && paso === "buscar" && modoEntrada === "camara",
     (valor) => {
       if (yaDetectado.current) return;
       if (rechazado.current.valor === valor.trim() && Date.now() < rechazado.current.hasta) return;
@@ -149,7 +151,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
 
   // Recepción: la cámara lee el QR impreso en la factura y llena NIT y número (y el monto si viene).
   const camaraFactura = useEscanerQR(
-    paso === "formulario" && leyendoFactura,
+    visible && paso === "formulario" && leyendoFactura,
     (valor) => {
       const datos = leerQrFactura(valor);
       if (!datos) {
@@ -703,7 +705,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
           )}
           <div className="flex gap-space-sm">
             <button type="button" onClick={reiniciar} className={botonSecundario}>
-              Cancelar
+              {recepcion ? "Escanear otro cliente" : "Cancelar"}
             </button>
             <button type="submit" disabled={!formularioListo} className={botonPrimario}>
               Continuar
@@ -749,7 +751,7 @@ export function EscanearPage({ modo = "caja" }: { modo?: ModoEscaner } = {}) {
             {fotoUrl && <img src={fotoUrl} alt="Comprobante" className="rounded-lg max-h-48 object-cover self-center" />}
           </div>
           {recepcion && (
-            <RevisionFactura fecha={fechaFactura} apellidos={cliente.apellidos} nit={nit.replace(/\D/g, "")} cuf={cuf} numero={comprobante.trim()} cambiar={setRevisada} />
+            <RevisionFactura fecha={fechaFactura} monto={montoAnalizado.valor !== null ? formatearMonto(montoAnalizado.valor) : ""} nit={nit.replace(/\D/g, "")} cuf={cuf} numero={comprobante.trim()} cambiar={setRevisada} />
           )}
           {errorRegistro && <p role="alert" className={mensajeError}>{errorRegistro}</p>}
           {fallaDeRed && (

@@ -37,7 +37,9 @@ from .models import (
 from .red import hash_ip
 from .texto import correo_canonico
 
-REENVIO_ESPERA_SEGUNDOS = 60
+# Espera antes de poder pedir otro código, según cuántos recibió ese contacto en 24 h: el primero se reenvía
+# pronto (a veces el correo tarda o cae en spam) y cada reenvío exige esperar más, hasta el tope diario.
+ESPERAS_REENVIO_SEGUNDOS = (30, 60, 120, 300, 600, 900)
 _CELULAR = re.compile(r"^[67]\d{7}$")
 _CENT = Decimal("0.01")
 MENSAJE_CELULAR = "Revisa tu celular. Si no es de Bolivia, agrega el código de tu país (ej. +54)."
@@ -219,6 +221,26 @@ def _bloquear_contacto(destino: str) -> None:
 
 # --- desafíos de verificación ------------------------------------------------------------------
 
+def espera_reenvio(enviados_24h: int) -> int:
+    """Segundos que hay que esperar tras el código número `enviados_24h` del día para pedir otro."""
+    return ESPERAS_REENVIO_SEGUNDOS[min(max(enviados_24h, 1), len(ESPERAS_REENVIO_SEGUNDOS)) - 1]
+
+
+def espera_tras(desafio: DesafioContacto) -> int:
+    """Espera para reenviar después de este desafío (cuenta los códigos del contacto en las 24 h previas)."""
+    desde = desafio.creado_en - timedelta(hours=24)
+    enviados = DesafioContacto.objects.filter(destino=desafio.destino, creado_en__gt=desde,
+                                              creado_en__lte=desafio.creado_en).count()
+    return espera_reenvio(enviados)
+
+
+def texto_espera(segundos: int) -> str:
+    if segundos < 60:
+        return f"{segundos} segundos"
+    minutos = -(-segundos // 60)  # hacia arriba: «Espera 2 minutos» y no «1 minuto» cuando faltan 61 s
+    return "1 minuto" if minutos == 1 else f"{minutos} minutos"
+
+
 def _crear_desafio(cuenta, canal: str, destino: str, proposito: str, ip: str = "") -> DesafioContacto:
     """Emite un código nuevo. Con `cuenta=None` crea el desafío pero no envía nada (ver `recuperar`).
 
@@ -230,11 +252,14 @@ def _crear_desafio(cuenta, canal: str, destino: str, proposito: str, ip: str = "
     ip_h = hash_ip(ip)
     previos = DesafioContacto.objects.filter(destino=destino)
     ultimo = previos.order_by("-creado_en").first()
-    if ultimo is not None:
-        espera = (ultimo.creado_en + timedelta(seconds=REENVIO_ESPERA_SEGUNDOS) - ahora).total_seconds()
-        if espera > 0:
-            raise SorteoError("espera_reenvio", f"Espera {int(espera) + 1} segundos para pedir otro código.", 429)
     del_dia = previos.filter(creado_en__gte=ahora - timedelta(hours=24))
+    if ultimo is not None:
+        espera = (ultimo.creado_en + timedelta(seconds=espera_reenvio(del_dia.count())) - ahora).total_seconds()
+        if espera > 0:
+            faltan = int(espera) + 1
+            error = SorteoError("espera_reenvio", f"Espera {texto_espera(faltan)} para pedir otro código.", 429)
+            error.wait = faltan  # DRF lo devuelve en la cabecera Retry-After
+            raise error
     if del_dia.count() >= settings.SORTEO_ENVIOS_DIA or (
         ip_h and del_dia.filter(ip_hash=ip_h).count() >= settings.SORTEO_ENVIOS_DIA_POR_IP
     ):
@@ -297,7 +322,11 @@ def registrar(*, nombres, apellidos, correo, celular, canal, acepta_terminos, ip
 
 
 def recuperar(contacto: str, ip: str = "") -> DesafioContacto:
-    """Pide un código para volver a entrar. Sin una tarjeta con ese contacto lo dice (404 `sin_tarjeta`)."""
+    """Pide un código para volver a entrar. Sin una tarjeta con ese contacto lo dice (404 `sin_tarjeta`).
+
+    Si el registro quedó a medias (cuenta PENDIENTE: el código nunca llegó o venció) el mensaje lo dice: registrarse
+    otra vez con el mismo dato reutiliza esa cuenta y envía un código nuevo.
+    """
     normalizado = normalizar_contacto(contacto)
     if normalizado is None:
         mensaje = mensaje_correo(contacto) if "@" in (contacto or "") else mensaje_celular(contacto)
@@ -313,6 +342,11 @@ def recuperar(contacto: str, ip: str = "") -> DesafioContacto:
             con_ese_dato = CuentaFidelizacion.objects.filter(**{campo: destino})
             if con_ese_dato.filter(estado=CuentaFidelizacion.Estado.BLOQUEADA, **{f"{campo}_verificado_en__isnull": False}).exists():
                 raise SorteoError("cuenta_bloqueada", "Tu tarjeta está bloqueada. Pide ayuda en el mostrador.", 403)
+            if con_ese_dato.filter(estado=CuentaFidelizacion.Estado.PENDIENTE).exists():
+                raise SorteoError(
+                    "sin_tarjeta",
+                    f"Tu registro con ese {campo} no se terminó (falta escribir el código). Vuelve a «Regístrate» "
+                    f"con el mismo {campo}: te enviamos un código nuevo.", 404)
             raise SorteoError(
                 "sin_tarjeta",
                 f"No encontramos una tarjeta con ese {campo}. Revisa que esté bien escrito o regístrate.", 404)

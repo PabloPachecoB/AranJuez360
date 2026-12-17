@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.utils.html import escape
 
 from usuarios import services as cuentas
+from paseo_erp.correo import conexion_prioritaria, remitente_verificacion
 from usuarios.models import Usuario
 
 from .models import Empresa, InvitacionEmpresa, _nuevo_codigo_fidelizacion, _nuevo_token_invitacion
@@ -109,7 +110,8 @@ def _enviar_invitacion(invitacion: InvitacionEmpresa):
     </div>
   </div>
 </div>""",
-        from_email=settings.DEFAULT_FROM_EMAIL,
+        from_email=remitente_verificacion(),
+        connection=conexion_prioritaria(),
         recipient_list=[invitacion.email],
     )
 

@@ -84,7 +84,7 @@ test('alta del personal, registro del cliente, revisión, correo con PDF y segui
   await subida.getByLabel('Número de factura').fill(numero);
   await subida.getByLabel(/CUF de la factura/).fill(cuf);
   await subida.getByLabel('Fecha de la factura').fill(enDias(0));
-  await subida.getByLabel('Monto total (Bs)').fill('650,75');
+  await subida.getByLabel('Monto total (Bs)').fill('600,75');
   await subida.getByRole('button', { name: 'Enviar factura' }).click();
   await expect(subida.getByText('Recepción la revisará', { exact: false })).toBeVisible();
   await expect(cliente.getByRole('list', { name: 'Tus números de ticket' })).toHaveCount(0);
@@ -97,13 +97,13 @@ test('alta del personal, registro del cliente, revisión, correo con PDF y segui
   await envios.getByRole('button', { name: `Ver foto de ${numero}` }).click();
   await expect(page.getByRole('img', { name: `Factura enviada ${numero}` })).toBeVisible();
 
-  // Recepción revisa y confirma; el importe puede corregirse antes de acreditar.
+  // Recepción revisa y confirma; el monto es el del cliente (si no coincide, se rechaza).
   await recepcion.setViewportSize({ width: 390, height: 844 });
   await recepcion.getByRole('tab', { name: /Subidas por clientes/ }).click();
   await recepcion.getByRole('button', { name: 'Actualizar', exact: true }).click();
   await recepcion.getByRole('button', { name: new RegExp(`Factura ${numero}`) }).click();
   await expect(recepcion.getByRole('img', { name: `Factura ${numero}` })).toBeVisible();
-  await recepcion.getByLabel('Monto total (Bs)').fill('600,75');
+  await expect(recepcion.getByLabel(/Monto total \(Bs\)/)).toHaveValue('600,75');
   await expect(recepcion.getByLabel(/CUF de la factura/)).toHaveValue(cuf);
   await recepcion.getByRole('button', { name: 'Aprobar factura', exact: true }).click();
   await expect(recepcion.getByRole('region', { name: 'Confirmar aprobación de factura' })).toContainText('600,75');

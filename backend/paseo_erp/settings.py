@@ -253,6 +253,15 @@ EMAIL_DOMINIOS_DEMO = [d.strip().lower() for d in env("EMAIL_DOMINIOS_DEMO", def
 # Si tiene un correo, los mensajes para cuentas de demo se le reenvían (asunto "[Demo: cuenta]").
 EMAIL_DEMO_REDIRIGIR = env("EMAIL_DEMO_REDIRIGIR", default="").strip()
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Paseo Aranjuez 360 <no-responder@localhost>")
+# Remitente por tipo de correo: alias del mismo buzón (ver paseo_erp/correo.py). Vacío = DEFAULT_FROM_EMAIL.
+EMAIL_VERIFICACION_FROM = env("EMAIL_VERIFICACION_FROM", default="").strip()
+EMAIL_TICKETS_FROM = env("EMAIL_TICKETS_FROM", default="").strip()
+# Cupo de envíos que la app se pone (con SmtpSinDemoBackend), por debajo del tope del proveedor
+# (Hostinger: 3000 cada 24 h móviles por buzón, contando también lo que se manda a mano desde el webmail).
+# 0 = sin tope. Al llegar al (100 - EMAIL_CUPO_RESERVA) % se frenan tickets y avisos; el resto queda para códigos.
+EMAIL_CUPO_24H = env.int("EMAIL_CUPO_24H", default=0)
+EMAIL_CUPO_HORA = env.int("EMAIL_CUPO_HORA", default=0)
+EMAIL_CUPO_RESERVA = min(max(env.int("EMAIL_CUPO_RESERVA", default=20), 0), 90)
 
 # --- Enlaces de la plataforma ----------------------------------------------------
 # Autorregistro de negocios (rama reto3-paseoya). Apagado: las empresas entran por invitación.
@@ -318,5 +327,8 @@ SORTEO_REGISTRO_EN_CAJA = env.bool("SORTEO_REGISTRO_EN_CAJA", default=False)
 # Sin fotos, nombres ni montos; uno cada SORTEO_AVISO_RECEPCION_MINUTOS como mucho.
 SORTEO_CORREO_RECEPCION = [c.strip() for c in env("SORTEO_CORREO_RECEPCION", default="").split(",") if c.strip()]
 SORTEO_AVISO_RECEPCION_MINUTOS = env.int("SORTEO_AVISO_RECEPCION_MINUTOS", default=10)
+# Correos de tickets por cola (servicio «correos»: enviar_correos_pendientes --continuo), con reintentos.
+# False = se envían al momento, dentro de la petición, sin reintentos (como antes).
+SORTEO_TICKETS_EN_COLA = env.bool("SORTEO_TICKETS_EN_COLA", default=False)
 if SORTEO_TERMINOS_URL and not SORTEO_TERMINOS_URL.startswith("https://"):
     SORTEO_TERMINOS_URL = ""

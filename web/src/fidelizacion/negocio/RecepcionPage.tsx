@@ -25,7 +25,10 @@ export function RecepcionPage() {
       <div hidden={pestana !== "bandeja"} className="max-w-xl w-full mx-auto">
         <BandejaFacturas alCambiarTotal={setPendientes} />
       </div>
-      {pestana === "mostrador" && <EscanearPage modo="recepcion" />}
+      {/* Igual que la bandeja: oculto, no desmontado, para no perder al cliente ni lo escrito al cambiar de pestaña. */}
+      <div hidden={pestana !== "mostrador"}>
+        <EscanearPage modo="recepcion" visible={pestana === "mostrador"} />
+      </div>
     </div>
   );
 }

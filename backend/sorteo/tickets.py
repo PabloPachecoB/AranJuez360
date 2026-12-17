@@ -4,7 +4,8 @@
 - Quien llama debe tener bloqueada la fila de la campaña (select_for_update): así dos aprobaciones a la vez
   nunca toman el mismo número.
 - Los números no se reutilizan: si el total baja, se anulan los últimos tickets de esa cuenta.
-- Al cliente le llega un correo con sus tickets nuevos (al confirmar la transacción; si falla, queda en el log).
+- Al cliente le llega un correo con sus tickets nuevos. Con SORTEO_TICKETS_EN_COLA lo envía el servicio «correos»
+  (cola con reintentos, ver cola_correos.py); si no, se envía al confirmar la transacción y un fallo queda en el log.
 """
 
 import logging
@@ -15,6 +16,8 @@ from django.core.mail import EmailMultiAlternatives, get_connection
 from django.db import transaction
 from django.utils import timezone
 from django.utils.html import escape
+
+from paseo_erp.correo import remitente_tickets
 
 from .models import Campania, CompraSorteo, CuentaFidelizacion, TicketSorteo
 
@@ -60,7 +63,13 @@ def sincronizar(cuenta: CuentaFidelizacion, campania: Campania, *, avisar: bool 
     for t in nuevos:
         t.campania = campania
     if avisar:
-        transaction.on_commit(lambda: enviar_correo(cuenta, campania, [t.codigo for t in nuevos]))
+        codigos = [t.codigo for t in nuevos]
+        if settings.SORTEO_TICKETS_EN_COLA:
+            from . import cola_correos
+
+            cola_correos.encolar(cuenta, campania, codigos)  # misma transacción: si la compra queda, el correo también
+        else:
+            transaction.on_commit(lambda: enviar_correo(cuenta, campania, codigos))
     return nuevos
 
 
@@ -101,15 +110,27 @@ def _html(nombre: str, campania: Campania, codigos: list[str]) -> str:
 
 
 def enviar_correo(cuenta: CuentaFidelizacion, campania: Campania, codigos: list[str]) -> None:
+    """Envío directo (sin cola): un correo que no sale queda en el log y no se reintenta."""
+    try:
+        enviar(cuenta, campania, codigos)
+    except Exception as exc:  # el ticket ya existe: un correo que no sale no lo anula ni lo vuelve a emitir
+        logger.warning("No se pudo enviar el correo de tickets a la cuenta %s (%s)", cuenta.pk, type(exc).__name__)
+
+
+def enviar(cuenta: CuentaFidelizacion, campania: Campania, codigos: list[str]) -> bool:
+    """Envía un correo con los tickets `codigos` que sigan válidos. Si el envío falla, lanza la excepción.
+
+    Devuelve False si no había nada que enviar (cuenta no activa o sin correo verificado, tickets anulados).
+    """
     from . import services, tickets_pdf
 
     if not codigos:
-        return
+        return False
     # El PDF incluye identidad: solo se envía al correo cuyo titular la verificó.
     cuenta = CuentaFidelizacion.objects.filter(pk=cuenta.pk, estado=CuentaFidelizacion.Estado.ACTIVA,
                                                correo_verificado_en__isnull=False).first()
     if cuenta is None or not cuenta.correo:
-        return
+        return False
     campania = Campania.objects.get(pk=campania.pk)
     prefijo = f"{campania.prefijo_ticket}-"
     numeros = {int(c[len(prefijo):]) for c in codigos if c.startswith(prefijo) and c[len(prefijo):].isdigit()}
@@ -117,29 +138,27 @@ def enviar_correo(cuenta: CuentaFidelizacion, campania: Campania, codigos: list[
                                               estado=TicketSorteo.Estado.VALIDO).select_related("campania")
                     .order_by("numero"))
     if not emitidos:
-        return
+        return False
     codigos = [t.codigo for t in emitidos]
     cantidad = "1 ticket nuevo" if len(codigos) == 1 else f"{len(codigos)} tickets nuevos"
-    try:
-        progreso = services.calcular_progreso(services.total_aprobado(cuenta, campania), campania.bs_por_punto)
-        correo = EmailMultiAlternatives(
-            subject=f"Tienes {cantidad} para {campania.nombre} - Paseo Aranjuez",
-            body=(f"Hola, {cuenta.nombres}:\n\nTus tickets nuevos para {campania.nombre}:\n\n"
-                     + "\n".join(f"    {c}" for c in codigos)
-                     + f"\n\nCada Bs {tickets_pdf.monto(campania.bs_por_punto)} en compras aprobadas es un ticket.\n"
-                     + "Adjuntamos tus cupones en PDF con los mismos números. Una copia no genera otra participación.\n"),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            to=[cuenta.correo],
-            connection=get_connection(timeout=12),
-        )
-        correo.attach_alternative(_html(cuenta.nombres, campania, codigos), "text/html")
-        for inicio in range(0, len(emitidos), tickets_pdf.MAX_TICKETS_POR_PDF):
-            pdf, nombre = tickets_pdf.generar(cuenta, campania,
-                                            emitidos[inicio:inicio + tickets_pdf.MAX_TICKETS_POR_PDF], progreso)
-            correo.attach(nombre, pdf, "application/pdf")
-        correo.send(fail_silently=False)
-    except Exception as exc:  # el ticket ya existe: un correo que no sale no lo anula ni lo vuelve a emitir
-        logger.warning("No se pudo enviar el correo de tickets a la cuenta %s (%s)", cuenta.pk, type(exc).__name__)
+    progreso = services.calcular_progreso(services.total_aprobado(cuenta, campania), campania.bs_por_punto)
+    correo = EmailMultiAlternatives(
+        subject=f"Tienes {cantidad} para {campania.nombre} - Paseo Aranjuez",
+        body=(f"Hola, {cuenta.nombres}:\n\nTus tickets nuevos para {campania.nombre}:\n\n"
+                 + "\n".join(f"    {c}" for c in codigos)
+                 + f"\n\nCada Bs {tickets_pdf.monto(campania.bs_por_punto)} en compras aprobadas es un ticket.\n"
+                 + "Adjuntamos tus cupones en PDF con los mismos números. Una copia no genera otra participación.\n"),
+        from_email=remitente_tickets(),
+        to=[cuenta.correo],
+        connection=get_connection(timeout=12),
+    )
+    correo.attach_alternative(_html(cuenta.nombres, campania, codigos), "text/html")
+    for inicio in range(0, len(emitidos), tickets_pdf.MAX_TICKETS_POR_PDF):
+        pdf, nombre = tickets_pdf.generar(cuenta, campania,
+                                        emitidos[inicio:inicio + tickets_pdf.MAX_TICKETS_POR_PDF], progreso)
+        correo.attach(nombre, pdf, "application/pdf")
+    correo.send(fail_silently=False)
+    return True
 
 
 def verificar_integridad(campania: Campania) -> dict:
