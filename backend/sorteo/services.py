@@ -322,7 +322,11 @@ def registrar(*, nombres, apellidos, correo, celular, canal, acepta_terminos, ip
 
 
 def recuperar(contacto: str, ip: str = "") -> DesafioContacto:
-    """Pide un código para volver a entrar. Sin una tarjeta con ese contacto lo dice (404 `sin_tarjeta`)."""
+    """Pide un código para volver a entrar. Sin una tarjeta con ese contacto lo dice (404 `sin_tarjeta`).
+
+    Si el registro quedó a medias (cuenta PENDIENTE: el código nunca llegó o venció) el mensaje lo dice: registrarse
+    otra vez con el mismo dato reutiliza esa cuenta y envía un código nuevo.
+    """
     normalizado = normalizar_contacto(contacto)
     if normalizado is None:
         mensaje = mensaje_correo(contacto) if "@" in (contacto or "") else mensaje_celular(contacto)
@@ -338,6 +342,11 @@ def recuperar(contacto: str, ip: str = "") -> DesafioContacto:
             con_ese_dato = CuentaFidelizacion.objects.filter(**{campo: destino})
             if con_ese_dato.filter(estado=CuentaFidelizacion.Estado.BLOQUEADA, **{f"{campo}_verificado_en__isnull": False}).exists():
                 raise SorteoError("cuenta_bloqueada", "Tu tarjeta está bloqueada. Pide ayuda en el mostrador.", 403)
+            if con_ese_dato.filter(estado=CuentaFidelizacion.Estado.PENDIENTE).exists():
+                raise SorteoError(
+                    "sin_tarjeta",
+                    f"Tu registro con ese {campo} no se terminó (falta escribir el código). Vuelve a «Regístrate» "
+                    f"con el mismo {campo}: te enviamos un código nuevo.", 404)
             raise SorteoError(
                 "sin_tarjeta",
                 f"No encontramos una tarjeta con ese {campo}. Revisa que esté bien escrito o regístrate.", 404)

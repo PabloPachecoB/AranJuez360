@@ -9,6 +9,7 @@ from django.utils.deconstruct import deconstructible
 from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 from paseo_erp.validadores import validar_imagen_subida
 
@@ -710,3 +711,29 @@ class TiendaPaseo(models.Model):
 
     def __str__(self):
         return f"{self.nombre} (NIT {self.nit}" + (f", sucursal {self.sucursal})" if self.sucursal is not None else ")")
+
+
+class CorreoTickets(models.Model):
+    """Correo de tickets en espera de salir (cola del servicio «correos», ver enviar_correos_pendientes).
+
+    Se crea en la misma transacción que los tickets: si la compra se confirma, el correo queda pendiente aunque el
+    proceso se caiga. Si el envío falla se reintenta más tarde; los pendientes de una misma cuenta y campaña salen
+    juntos en un solo correo.
+    """
+
+    cuenta = models.ForeignKey(CuentaFidelizacion, on_delete=models.CASCADE, related_name="correos_tickets")
+    campania = models.ForeignKey(Campania, on_delete=models.CASCADE, related_name="correos_tickets")
+    codigos = models.JSONField(default=list)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    # Cuándo toca intentarlo. Mientras el trabajador lo envía se corre unos minutos (así otro no lo toma).
+    proximo_intento = models.DateTimeField(default=timezone.now)
+    intentos = models.PositiveSmallIntegerField(default=0)
+    enviado_en = models.DateTimeField(null=True, blank=True)
+    descartado = models.BooleanField(default=False)  # agotó los reintentos o ya no corresponde enviarlo
+    ultimo_error = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        verbose_name = "correo de tickets pendiente"
+        verbose_name_plural = "correos de tickets pendientes"
+        indexes = [models.Index(fields=["enviado_en", "descartado", "proximo_intento"], name="correo_tickets_cola")]
+
