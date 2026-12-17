@@ -37,6 +37,8 @@ export interface Desafio {
   canal: Canal;
   destino: string;
   vence_en_minutos: number;
+  /** Segundos de espera antes de poder pedir otro código (crece con cada reenvío del día). */
+  reenviar_en_segundos?: number;
 }
 
 export interface Progreso {
