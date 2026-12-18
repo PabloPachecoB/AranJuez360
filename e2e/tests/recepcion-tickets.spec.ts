@@ -62,3 +62,54 @@ test('recepción valida facturas de varios locales y el cliente recibe tickets n
     return mensaje.includes(ticket) && mensaje.includes('Content-Type: application/pdf');
   })).toBe(true);
 });
+
+test('atención en persona: recepción registra con el carnet, la encuentra por cédula e imprime tarjeta y tickets', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await asegurarSorteo(page);
+  // Cada corrida usa otro carnet (la base de e2e persiste entre corridas).
+  const cedula = String(3000000 + (Date.now() % 6000000));
+
+  const recepcion = await browser.newPage();
+  await iniciarSesion(recepcion, USUARIOS.recepcion);
+  // La impresión se cuenta en lugar de abrir el diálogo del navegador.
+  await recepcion.evaluate(() => {
+    (window as unknown as { impresiones: number }).impresiones = 0;
+    window.print = () => { (window as unknown as { impresiones: number }).impresiones++; };
+  });
+  const impresiones = () => recepcion.evaluate(() => (window as unknown as { impresiones: number }).impresiones);
+
+  await recepcion.getByRole('button', { name: 'No trae su tarjeta o no usa celular' }).click();
+  await recepcion.getByRole('tab', { name: 'Registrar aquí' }).click();
+  await recepcion.getByLabel('Nombres').fill('Rosa');
+  await recepcion.getByLabel('Apellidos').fill('Quispe Mamani');
+  await recepcion.getByLabel('Cédula de identidad').fill(cedula);
+  await recepcion.getByLabel('Fecha de nacimiento').fill('1954-03-02');
+  // Sin los términos explicados y firmados no se registra.
+  await recepcion.getByRole('button', { name: 'Registrar y seguir con la factura' }).click();
+  await expect(recepcion.getByRole('alert')).toContainText('Explícale los términos');
+  await recepcion.getByLabel(/Le expliqué los términos/).check();
+  await recepcion.getByLabel(/Firmó el papel/).check();
+  await recepcion.getByRole('button', { name: 'Registrar y seguir con la factura' }).click();
+
+  // Sigue directo a la factura, como si se hubiera escaneado su tarjeta.
+  await expect(recepcion.getByText('No tiene correo: al validar la factura, imprímele sus tickets.')).toBeVisible();
+  await recepcion.getByRole('button', { name: 'Imprimir tarjeta física' }).click();
+  await expect.poll(impresiones).toBe(1);
+  await expect(recepcion.locator('.impresion-recepcion')).toContainText(/PA-[A-Z0-9]{6}/);
+
+  const sello = String(Date.now()).slice(-6);
+  await llenarFactura(recepcion, '1020304025', `P${sello}`, '450');
+  await expect(recepcion.getByText('No tiene correo: imprímeselos.')).toBeVisible();
+  await recepcion.getByRole('button', { name: 'Imprimir tickets' }).click();
+  await expect.poll(impresiones).toBe(2);
+  await expect(recepcion.locator('.impresion-recepcion')).toContainText(/[A-Z]{1,3}-\d{6}/);
+
+  // Otro día olvida la tarjeta: recepción la encuentra por el carnet.
+  await recepcion.getByRole('button', { name: 'Siguiente cliente' }).click();
+  await recepcion.getByRole('button', { name: 'No trae su tarjeta o no usa celular' }).click();
+  await recepcion.getByLabel('Cédula de identidad').fill(cedula);
+  await recepcion.getByRole('button', { name: 'Buscar tarjeta' }).click();
+  const formulario = recepcion.locator('form').filter({ has: recepcion.getByLabel('Monto de la compra (Bs)') });
+  await expect(formulario.getByText('Rosa Q. M.', { exact: true })).toBeVisible();
+  await expect(recepcion.getByRole('button', { name: 'Imprimir tarjeta física' })).toBeVisible();
+});

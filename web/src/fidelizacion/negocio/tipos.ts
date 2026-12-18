@@ -5,6 +5,8 @@ export interface ClienteResuelto {
   faltanDatosCupon?: ("cedula" | "fecha_nacimiento")[];
   /** Solo recepción: apellidos completos, para compararlos con el nombre de la factura. */
   apellidos?: string;
+  /** Solo recepción: sin correo verificado, sus tickets no le llegan por correo (se imprimen). */
+  sinCorreo?: boolean;
 }
 
 /**

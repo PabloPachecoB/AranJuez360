@@ -17,6 +17,7 @@ interface RespuestaResolver {
   campania_activa: boolean;
   faltan_datos_cupon?: ("cedula" | "fecha_nacimiento")[];
   apellidos?: string;
+  sin_correo?: boolean;
 }
 
 interface CompraApi {
@@ -75,7 +76,63 @@ export async function resolverCodigo(valor: string): Promise<ClienteResuelto> {
   if (!FORMA_CODIGO.test(codigo)) throw new Error(MENSAJE_TARJETA_INVALIDA);
   try {
     const datos = await api<RespuestaResolver>(`/sorteo/resolver/${codigo}/`);
-    return { codigo, nombreReducido: datos.nombre, faltanDatosCupon: datos.faltan_datos_cupon, apellidos: datos.apellidos };
+    return { codigo, nombreReducido: datos.nombre, faltanDatosCupon: datos.faltan_datos_cupon, apellidos: datos.apellidos,
+             sinCorreo: datos.sin_correo };
+  } catch (err) {
+    throw errorDeCaja(err);
+  }
+}
+
+/** Tarjeta encontrada o creada en el mostrador (atención en persona). */
+export interface TarjetaPresencial {
+  codigo: string;
+  nombre: string;
+  /** El carnet ya tenía tarjeta (por ejemplo, la creó un familiar por internet): se usa esa. */
+  existente: boolean;
+  /** Sin correo ni celular: todo se le entrega impreso. */
+  sinContacto: boolean;
+}
+
+interface TarjetaPresencialApi {
+  codigo: string;
+  nombre: string;
+  existente: boolean;
+  sin_contacto: boolean;
+}
+
+const aTarjetaPresencial = (d: TarjetaPresencialApi): TarjetaPresencial =>
+  ({ codigo: d.codigo, nombre: d.nombre, existente: d.existente, sinContacto: d.sin_contacto });
+
+/** POST /api/v1/sorteo/recepcion/alta-presencial/ — recepción registra al cliente con su carnet delante. */
+export async function altaPresencial(datos: {
+  nombres: string;
+  apellidos: string;
+  cedula: string;
+  fechaNacimiento: string;
+  explicoTerminos: boolean;
+  firmoTerminos: boolean;
+}): Promise<TarjetaPresencial> {
+  try {
+    return aTarjetaPresencial(await api<TarjetaPresencialApi>("/sorteo/recepcion/alta-presencial/", {
+      method: "POST",
+      body: {
+        nombres: datos.nombres, apellidos: datos.apellidos, cedula: datos.cedula,
+        fecha_nacimiento: datos.fechaNacimiento, explico_terminos: datos.explicoTerminos,
+        firmo_terminos: datos.firmoTerminos,
+      },
+    }));
+  } catch (err) {
+    throw errorDeCaja(err);
+  }
+}
+
+/** POST /api/v1/sorteo/recepcion/buscar-cedula/ — la tarjeta de quien olvidó la suya, por su carnet. */
+export async function buscarPorCedula(cedula: string): Promise<TarjetaPresencial> {
+  try {
+    return aTarjetaPresencial(await api<TarjetaPresencialApi>("/sorteo/recepcion/buscar-cedula/", {
+      method: "POST",
+      body: { cedula },
+    }));
   } catch (err) {
     throw errorDeCaja(err);
   }

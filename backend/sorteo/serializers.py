@@ -119,6 +119,35 @@ class DatosCuponSerializer(serializers.Serializer):
         return valor
 
 
+class AltaPresencialSerializer(DatosCuponSerializer):
+    """Recepción registra a quien no tiene correo ni maneja el celular, con su carnet delante."""
+
+    nombres = _Nombre()
+    apellidos = _Nombre()
+    explico_terminos = serializers.BooleanField(error_messages={
+        "required": "Marca que le explicaste los términos.", "invalid": "Marca que le explicaste los términos."})
+    firmo_terminos = serializers.BooleanField(error_messages={
+        "required": "Marca que firmó el papel de los términos.", "invalid": "Marca que firmó el papel de los términos."})
+
+    def validate_explico_terminos(self, valor):
+        if not valor:
+            raise serializers.ValidationError("Explícale los términos y marca que los aceptó.")
+        return valor
+
+    def validate_firmo_terminos(self, valor):
+        if not valor:
+            raise serializers.ValidationError("El cliente debe firmar el papel de los términos.")
+        return valor
+
+
+class BuscarCedulaSerializer(serializers.Serializer):
+    cedula = serializers.CharField(max_length=24, error_messages={
+        "blank": "Escribe la cédula.", "required": "Escribe la cédula.", "max_length": "La cédula es demasiado larga."})
+
+    def validate_cedula(self, valor):
+        return normalizar_cedula(valor)
+
+
 class DatosCuponRecepcionSerializer(DatosCuponSerializer):
     codigo = serializers.CharField(max_length=20, error_messages={
         "max_length": "Ese QR no es una tarjeta del sorteo: escanea el QR de la tarjeta del cliente."})
