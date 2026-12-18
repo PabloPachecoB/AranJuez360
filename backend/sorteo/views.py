@@ -14,7 +14,7 @@ from fidelizacion.wallet_apple import TIPO_CONTENIDO as TIPO_PKPASS
 from usuarios.models import Usuario
 from usuarios.permissions import EsAdmin
 
-from . import campanias, canales, compras, cuentas_admin, envios, exportar, historial_pdf, mensajes, pase, pases_admin, ranking, services, tickets, tiendas
+from . import campanias, canales, compras, cuentas_admin, envios, exportar, historial_pdf, mensajes, pase, pases_admin, presencial, ranking, services, tickets, tiendas
 from .errores import SorteoError
 from .models import Campania, CuentaFidelizacion, FacturaEnviada
 from .permissions import EsCajaDelSorteo, EsTitular, EsValidador, PuedeDevolverCompra, PuedeResolverTarjeta, PuedeVerFacturaEnviada
@@ -23,6 +23,8 @@ from .serializers import (
     TiendaActivaSerializer,
     TiendaSerializer,
     AprobarEnvioSerializer,
+    AltaPresencialSerializer,
+    BuscarCedulaSerializer,
     DatosCuponRecepcionSerializer,
     DatosCuponSerializer,
     FacturaEnviadaSerializer,
@@ -251,6 +253,8 @@ class ResolverView(_ConLimite):
             datos["faltan_datos_cupon"] = services.faltan_datos_cupon(cuenta)
             # La factura debe estar a nombre del cliente (mismo apellido): recepción necesita verlo completo.
             datos["apellidos"] = cuenta.apellidos
+            # Sin correo verificado los tickets no le llegan por correo: recepción se los imprime.
+            datos["sin_correo"] = cuenta.correo_verificado_en is None
         if request.user.rol == Usuario.Rol.ADMIN:
             datos.update({
                 "id": cuenta.pk,
@@ -281,6 +285,34 @@ class DatosCuponRecepcionView(_ConLimite):
         cuenta = services.completar_datos_cupon(cuenta.pk, **datos, actor=request.user, quien="recepción",
                                                 puede_corregir=True)
         return Response({"faltan_datos_cupon": services.faltan_datos_cupon(cuenta)})
+
+
+class AltaPresencialView(_ConLimite):
+    """Recepción da de alta, con el carnet delante, a quien no tiene correo ni maneja el celular.
+    Si ese carnet ya tiene tarjeta, devuelve esa. Comparte el límite de consultas de tarjetas."""
+
+    permission_classes = [EsValidador]
+    throttle_scope = "sorteo_resolver"
+
+    def post(self, request):
+        entrada = AltaPresencialSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        d = entrada.validated_data
+        datos = presencial.alta(nombres=d["nombres"], apellidos=d["apellidos"], cedula=d["cedula"],
+                                fecha_nacimiento=d["fecha_nacimiento"], actor=request.user)
+        return Response(datos, status=status.HTTP_200_OK if datos["existente"] else status.HTTP_201_CREATED)
+
+
+class BuscarCedulaView(_ConLimite):
+    """Recepción encuentra la tarjeta por el carnet del cliente (olvidó su tarjeta física). Queda auditado."""
+
+    permission_classes = [EsValidador]
+    throttle_scope = "sorteo_resolver"
+
+    def post(self, request):
+        entrada = BuscarCedulaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return Response(presencial.buscar(entrada.validated_data["cedula"], request.user))
 
 
 class DatosCuponAdminView(_SinCache):

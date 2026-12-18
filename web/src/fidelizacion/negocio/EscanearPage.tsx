@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { devolverCompra, historialLocal, registrarCompra, resolverCodigo } from "./api";
 import { ErrorRed, type ClienteResuelto, type CompraRegistrada, type EstadoWallet, type ModoEscaner } from "./tipos";
 import { leerQrFactura } from "./facturaQr";
@@ -9,6 +9,8 @@ import { nuevaClave } from "../clave";
 import { useEscanerQR, type EstadoCamara } from "./useEscanerQR";
 import { VisorQr } from "./VisorQr";
 import { QrRegistroCliente } from "./QrRegistroCliente";
+import { AtencionPresencial } from "./AtencionPresencial";
+import { ImpresionRecepcion, type ParaImprimir } from "./ImpresionRecepcion";
 import { DatosCuponRecepcion } from "./DatosCuponRecepcion";
 import { CampoCuf } from "../components/CampoCuf";
 
@@ -83,6 +85,9 @@ export function EscanearPage({ modo = "caja", visible = true }: { modo?: ModoEsc
   const [paso, setPaso] = useState<Paso>("buscar");
   const [modoEntrada, setModoEntrada] = useState<"camara" | "manual">("camara");
   const [verQrRegistro, setVerQrRegistro] = useState(false);
+  // Recepción imprime la tarjeta física o los tickets de quien no usa el celular (ver ImpresionRecepcion).
+  const [imprimir, setImprimir] = useState<ParaImprimir | null>(null);
+  const terminarImpresion = useCallback(() => setImprimir(null), []);
   const [codigoManual, setCodigoManual] = useState("");
   const [buscando, setBuscando] = useState(false);
   const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
@@ -241,6 +246,7 @@ export function EscanearPage({ modo = "caja", visible = true }: { modo?: ModoEsc
 
   function reiniciar() {
     setPaso("buscar");
+    setImprimir(null);
     setCliente(null);
     setCodigoManual("");
     setNit("");
@@ -341,6 +347,7 @@ export function EscanearPage({ modo = "caja", visible = true }: { modo?: ModoEsc
 
   return (
     <div className="max-w-md mx-auto flex flex-col gap-space-lg">
+      {imprimir && visible && <ImpresionRecepcion que={imprimir} alTerminar={terminarImpresion} />}
       <h1 className="font-headline-sm text-headline-sm text-primary">
         {recepcion ? "Sorteo Paseo · validar facturas" : "Sorteo Paseo · registrar compra"}
       </h1>
@@ -364,16 +371,27 @@ export function EscanearPage({ modo = "caja", visible = true }: { modo?: ModoEsc
             </button>
           </div>
 
-          {/* Cliente sin tarjeta: se registra en SU celular con este QR (el cajero no escribe sus datos). */}
+          {/* Cliente sin tarjeta. En caja: se registra en SU celular con este QR (el cajero no escribe sus datos).
+              En recepción, además: buscarla por el carnet o registrarla en el mostrador (atención en persona). */}
           <button
             type="button"
             onClick={() => setVerQrRegistro((v) => !v)}
             aria-expanded={verQrRegistro}
             className="h-10 rounded-lg border border-outline-variant font-label-md text-label-md text-on-surface"
           >
-            {verQrRegistro ? "Ocultar QR de registro" : "El cliente no tiene tarjeta"}
+            {verQrRegistro
+              ? recepcion ? "Ocultar" : "Ocultar QR de registro"
+              : recepcion ? "No trae su tarjeta o no usa celular" : "El cliente no tiene tarjeta"}
           </button>
-          {verQrRegistro && (
+          {verQrRegistro && recepcion && (
+            <AtencionPresencial
+              alEncontrar={(tarjeta) => {
+                setVerQrRegistro(false);
+                buscarCodigo(tarjeta.codigo);
+              }}
+            />
+          )}
+          {verQrRegistro && !recepcion && (
             <div className="rounded-xl bg-surface-container-low p-space-md">
               <QrRegistroCliente />
               <p className="mt-space-sm font-body-sm text-body-sm text-on-surface-variant">
@@ -549,6 +567,18 @@ export function EscanearPage({ modo = "caja", visible = true }: { modo?: ModoEsc
             <p className="font-headline-sm text-headline-sm text-on-surface">{cliente.nombreReducido}</p>
             {recepcion && cliente.apellidos && (
               <p className="font-body-md text-body-md text-on-surface">Apellidos: <strong>{cliente.apellidos}</strong></p>
+            )}
+            {recepcion && cliente.sinCorreo && (
+              <p className="font-body-sm text-body-sm text-on-surface-variant">
+                No tiene correo: al validar la factura, imprímele sus tickets.
+              </p>
+            )}
+            {recepcion && (
+              <button type="button"
+                onClick={() => setImprimir({ tipo: "tarjeta", codigo: cliente.codigo, nombre: cliente.nombreReducido })}
+                className="mt-2 h-10 rounded-lg border border-outline-variant px-space-md font-label-md text-label-md text-on-surface">
+                Imprimir tarjeta física
+              </button>
             )}
           </div>
           {recepcion && (
@@ -814,7 +844,18 @@ export function EscanearPage({ modo = "caja", visible = true }: { modo?: ModoEsc
                 {resultado.ticketsNuevos.length === 1 ? "Ticket nuevo" : `${resultado.ticketsNuevos.length} tickets nuevos`}
               </p>
               <p className="font-headline-sm text-headline-sm font-mono tracking-wide">{resultado.ticketsNuevos.join("  ·  ")}</p>
-              <p className="font-body-sm text-body-sm opacity-90">También le llegan a su correo.</p>
+              <p className="font-body-sm text-body-sm opacity-90">
+                {cliente?.sinCorreo ? "No tiene correo: imprímeselos." : "También le llegan a su correo."}
+              </p>
+              <button type="button"
+                onClick={() => setImprimir({
+                  tipo: "tickets", nombre: resultado.nombreReducido, tickets: resultado.ticketsNuevos ?? [],
+                  total: resultado.tickets?.length, comprobante: resultado.comprobante, monto: formatearMonto(resultado.monto),
+                  fecha: new Date().toLocaleString("es-BO"),
+                })}
+                className="mt-2 h-10 w-full rounded-lg bg-on-primary text-primary font-label-md text-label-md">
+                Imprimir tickets
+              </button>
             </div>
           )}
           {recepcion && resultado.progreso && (

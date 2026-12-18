@@ -11,6 +11,12 @@
   body:has(.cartel-sorteo) .cartel-sorteo, body:has(.cartel-sorteo) .cartel-sorteo * { visibility: visible; }
   body:has(.cartel-sorteo) .cartel-sorteo { position: absolute; inset: 0 auto auto 0; width: 100%; border: 0; }
 }
+/* Recepción imprime la tarjeta física o los tickets (fidelizacion/negocio/ImpresionRecepcion.tsx): sale solo eso. */
+@media print {
+  body:has(.impresion-recepcion) * { visibility: hidden; }
+  body:has(.impresion-recepcion) .impresion-recepcion, body:has(.impresion-recepcion) .impresion-recepcion * { visibility: visible; }
+  body:has(.impresion-recepcion) .impresion-recepcion { position: absolute; inset: 0 auto auto 0; }
+}
 @keyframes login-entrar-izq { from { opacity: 0; transform: translateX(-18px) } to { opacity: 1; transform: none } }
 
 /* Design system de Paseo Aranjuez 360 (Stitch) — tokens copiados 1:1 del

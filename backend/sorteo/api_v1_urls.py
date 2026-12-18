@@ -23,6 +23,8 @@ urlpatterns = [
     path("mi-tarjeta/cerrar-sesion/", views.CerrarSesionView.as_view(), name="sorteo-cerrar-sesion"),
     path("mi-tarjeta/datos-cupon/", views.DatosCuponTitularView.as_view(), name="sorteo-datos-cupon"),
     path("recepcion/datos-cupon/", views.DatosCuponRecepcionView.as_view(), name="sorteo-recepcion-datos-cupon"),
+    path("recepcion/alta-presencial/", views.AltaPresencialView.as_view(), name="sorteo-recepcion-alta-presencial"),
+    path("recepcion/buscar-cedula/", views.BuscarCedulaView.as_view(), name="sorteo-recepcion-buscar-cedula"),
     path("admin/cuentas/<int:pk>/datos-cupon/", views.DatosCuponAdminView.as_view(),
          name="sorteo-admin-datos-cupon"),
     path("mi-tarjeta/dar-de-baja/", views.DarDeBajaView.as_view(), name="sorteo-dar-de-baja"),
