@@ -10,8 +10,8 @@ Configuración por variables de entorno (nunca en git; certificados y llave fuer
 - APPLE_WALLET_KEY_PATH: llave privada con la que se pidió ese certificado (PEM).
 - APPLE_WALLET_KEY_PASSWORD: contraseña de la llave, si tiene (opcional).
 - APPLE_WALLET_WWDR_PATH: certificado intermedio «Apple WWDR G4» (público, DER o PEM).
-- APPLE_WALLET_IMAGENES_DIR: carpeta con icon.png, icon@2x.png, logo.png… (opcional; si falta
-  se genera un ícono simple con los colores del Paseo).
+- APPLE_WALLET_IMAGENES_DIR: carpeta con icon.png, icon@2x.png, logo.png… (opcional; reemplaza a las
+  del Paseo, que vienen en `imagenes_apple/`).
 - APPLE_WALLET_WEB_SERVICE_URL: https del servicio que actualiza los pases (opcional; sin él el
   pase no se actualiza solo).
 
@@ -29,6 +29,7 @@ import os
 import re
 import zipfile
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -36,6 +37,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
 
+from .wallet_banner import generar_franja_apple
 from .wallet_google import EstadoTarjeta, WalletNoConfigurado
 
 TIPO_CONTENIDO = "application/vnd.apple.pkpass"
@@ -44,9 +46,9 @@ COLOR_TEXTO = "rgb(255, 255, 255)"
 COLOR_ETIQUETA = "rgb(176, 196, 222)"
 _PASS_TYPE = re.compile(r"^pass\.[A-Za-z0-9.-]+$")
 _TEAM_ID = re.compile(r"^[A-Z0-9]{10}$")
-# Imágenes que Apple reconoce en un storeCard; las demás de la carpeta se ignoran.
-IMAGENES = ("icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png",
-            "strip.png", "strip@2x.png", "strip@3x.png")
+# Imágenes fijas del pase; las demás de la carpeta se ignoran. La franja (strip) se dibuja para cada cliente.
+IMAGENES = ("icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png")
+IMAGENES_PASEO = Path(__file__).resolve().parent / "imagenes_apple"
 
 
 @dataclass(frozen=True)
@@ -77,31 +79,18 @@ def _leer_certificado(ruta: Path, nombre: str) -> x509.Certificate:
         raise WalletNoConfigurado(f"{nombre} no es un certificado válido.") from exc
 
 
-def _icono_generado(lado: int) -> bytes:
-    """Ícono de reserva: cuadrado azul marino con una «P» blanca (solo si no hay imágenes)."""
-    from PIL import Image, ImageDraw
-
-    img = Image.new("RGB", (lado, lado), (11, 31, 58))
-    dibujo = ImageDraw.Draw(img)
-    grosor = max(2, lado // 8)
-    x0, y0, alto = lado * 0.32, lado * 0.2, lado * 0.6
-    dibujo.rectangle([x0, y0, x0 + grosor, y0 + alto], fill="white")
-    dibujo.ellipse([x0, y0, x0 + alto * 0.62, y0 + alto * 0.55], outline="white", width=grosor)
-    salida = io.BytesIO()
-    img.save(salida, format="PNG")
-    return salida.getvalue()
-
-
 def _cargar_imagenes(carpeta: str) -> dict:
-    imagenes = {}
+    """Ícono y logo del Paseo; los que estén en `carpeta` los reemplazan. Apple exige icon.png."""
+    imagenes = {n: (IMAGENES_PASEO / n).read_bytes() for n in IMAGENES}
     if carpeta:
         base = Path(carpeta)
         if not base.is_dir():
             raise WalletNoConfigurado(f"No existe la carpeta de imágenes: {base}")
-        imagenes = {n: (base / n).read_bytes() for n in IMAGENES if (base / n).is_file()}
-    if "icon.png" not in imagenes:  # Apple exige icon.png; sin él el iPhone rechaza el pase
-        imagenes.update({"icon.png": _icono_generado(29), "icon@2x.png": _icono_generado(58),
-                         "icon@3x.png": _icono_generado(87)})
+        propias = {n: (base / n).read_bytes() for n in IMAGENES if (base / n).is_file()}
+        for tipo in {n.split(".")[0].split("@")[0] for n in propias}:
+            # Un logo propio reemplaza todos los tamaños: si no, el iPhone usaría el @3x del Paseo.
+            imagenes = {n: d for n, d in imagenes.items() if not n.startswith(tipo)}
+        imagenes.update(propias)
     return imagenes
 
 
@@ -170,13 +159,19 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
     pendientes = plural(estado.pendientes, "factura", "facturas")
     nombre = (estado.primer_nombre or "").strip().split(" ")[0]
 
+    # Lo mismo que dibuja la franja, en texto: así también lo lee VoiceOver.
+    progreso = f"Te faltan Bs {estado.faltan_bs} para tu siguiente ticket."
+    if Decimal(estado.monto_minimo_compra.replace(",", ".")) > 0:
+        progreso += f" Cada factura debe ser de Bs {estado.monto_minimo_compra} o más."
     reverso = [
         {"key": "tickets", "label": "Tus tickets", "value": texto_tickets(estado.tickets)},
         {"key": "como", "label": "Cómo participar", "value": como_participar(estado.bs_por_punto)},
         {"key": "codigo", "label": "Tu código", "value": estado.codigo},
     ]
-    if estado.aviso:
+    if estado.aviso:  # sorteo en pausa o terminado: no se invita a completar otro ticket
         reverso.insert(0, {"key": "aviso", "label": "Aviso", "value": estado.aviso})
+    else:
+        reverso.insert(0, {"key": "progreso", "label": "Tu siguiente ticket", "value": progreso})
     if estado.mensajes:
         # El mensaje más nuevo del Paseo. Al cambiar, el iPhone lo muestra en la pantalla bloqueada (changeMessage).
         _, titulo, texto = estado.mensajes[0]
@@ -192,10 +187,10 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
     tarjeta = {
         "headerFields": [{"key": "puntos", "label": "TICKETS", "value": estado.puntos,
                           "changeMessage": "Ahora tienes %@ tickets para el sorteo."}],
-        "primaryFields": [{"key": "participaciones", "label": "Último ticket",
-                           "value": estado.tickets[-1] if estado.tickets else "Aún no"}],
+        # Sin primaryFields: Apple los escribe encima de la franja y taparían la barra de progreso.
         "secondaryFields": [
-            {"key": "faltan", "label": "Te faltan", "value": f"Bs {estado.faltan_bs}"},
+            {"key": "participaciones", "label": "Último ticket",
+             "value": estado.tickets[-1] if estado.tickets else "Aún no"},
             {"key": "pendientes", "label": "Por revisar", "value": pendientes},
             # Al cerrar o lanzar un sorteo el iPhone avisa en la pantalla bloqueada («Sorteo: Terminado»).
             {"key": "sorteo", "label": "Sorteo", "value": estado.fecha_sorteo, "changeMessage": "Sorteo: %@"},
@@ -212,7 +207,7 @@ def contenido_pase(cfg: ConfigApple, estado: EstadoTarjeta) -> dict:
         "serialNumber": serial,
         "organizationName": "Paseo Aranjuez",
         "description": "Tarjeta del Sorteo Paseo",
-        "logoText": "Sorteo Paseo",
+        "logoText": "Sorteo",
         "backgroundColor": COLOR_FONDO,
         "foregroundColor": COLOR_TEXTO,
         "labelColor": COLOR_ETIQUETA,
@@ -317,6 +312,9 @@ def generar_pkpass(cfg: ConfigApple, estado: EstadoTarjeta) -> bytes:
     """El archivo .pkpass completo (zip con pass.json, imágenes, manifest.json y signature)."""
     archivos = {"pass.json": json.dumps(contenido_pase(cfg, estado), ensure_ascii=False).encode("utf-8")}
     archivos.update(cfg.imagenes)
+    archivos.update(generar_franja_apple(estado.puntos, estado.faltan_bs, estado.bs_por_punto,
+                                         estado.monto_minimo_compra,
+                                         estado.fecha_sorteo if estado.aviso else ""))
     manifiesto = json.dumps({n: hashlib.sha1(d).hexdigest() for n, d in archivos.items()},  # noqa: S324 (Apple exige SHA-1)
                             sort_keys=True).encode("utf-8")
     salida = io.BytesIO()

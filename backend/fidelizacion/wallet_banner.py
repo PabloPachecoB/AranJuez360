@@ -118,6 +118,64 @@ def generar_banner(puntos: int, faltan_bs: int, monto_por_punto="200", participa
     return salida.getvalue()
 
 
+# --- Franja del pase de iPhone -----------------------------------------------
+# Apple no acepta una URL: la imagen viaja dentro del .pkpass, en tres tamaños (375×144 puntos, storeCard).
+FRANJA_ANCHO, FRANJA_ALTO = 1125, 432  # @3x
+AZUL_PASE = (11, 31, 58)  # el mismo fondo del pase (#0B1F3A): la franja se funde con la tarjeta
+
+
+@lru_cache(maxsize=256)
+def generar_franja_apple(puntos: int, faltan_bs: int, monto_por_punto: str = "200",
+                         monto_minimo_compra: str = "0", situacion: str = "") -> dict[str, bytes]:
+    """strip.png en 1x, 2x y 3x: tickets en grande y barra hacia el siguiente. Solo números, sin datos del cliente.
+
+    `situacion` («En pausa», «Terminado») reemplaza a lo que falta cuando el sorteo no está activo.
+    """
+    por_punto, minimo = _monto(monto_por_punto), _monto(monto_minimo_compra)
+    if por_punto <= 0:
+        raise ValueError("monto_por_punto debe ser mayor que 0.")
+    faltan = max(Decimal(0), min(_monto(faltan_bs), por_punto))
+    avance = por_punto - faltan
+
+    img = Image.new("RGBA", (FRANJA_ANCHO, FRANJA_ALTO), AZUL_PASE)
+    capa = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(capa)
+
+    def ajustado(x, y, texto, tam, color, ancho, ancla="la", negrita=False):
+        while tam > 24 and d.textlength(texto, font=_fuente(tam, negrita)) > ancho:
+            tam -= 2
+        _texto(d, (x, y), texto, tam, color, ancla=ancla, negrita=negrita)
+
+    ajustado(195, 180, str(puntos), 200, DORADO, 290, ancla="mm", negrita=True)
+    _texto(d, (195, 318), "ticket" if puntos == 1 else "tickets", 44, BLANCO, ancla="mm")
+    d.line([(376, 64), (376, FRANJA_ALTO - 64)], fill=DORADO + (160,), width=3)
+
+    x0, x1 = 424, FRANJA_ANCHO - 48
+    ajustado(x0, 62, f"Hacia tu ticket {puntos + 1}", 40, GRIS, 350)
+    ajustado(x1, 62, f"Bs {_bs(avance)} / {_bs(por_punto)}", 40, BLANCO, 280, ancla="ra")
+    y0, alto = 136, 54
+    d.rounded_rectangle([x0, y0, x1, y0 + alto], radius=alto // 2, fill=PISTA)
+    if avance > 0:
+        lleno = x0 + round((x1 - x0) * float(avance / por_punto))
+        d.rounded_rectangle([x0, y0, max(lleno, x0 + alto), y0 + alto], radius=alto // 2, fill=DORADO)
+
+    if situacion:
+        ajustado(x0, 226, f"Sorteo: {situacion.lower()}", 54, DORADO, x1 - x0, negrita=True)
+    else:
+        ajustado(x0, 226, f"Te faltan Bs {_bs(faltan)}" if faltan else "¡Ticket completo!", 54, DORADO, x1 - x0,
+                 negrita=True)
+        if minimo > 0:
+            ajustado(x0, 322, f"Facturas de Bs {_bs(minimo)} o más", 38, BLANCO, x1 - x0)
+
+    img = Image.alpha_composite(img, capa).convert("RGB")
+    franja = {}
+    for escala, nombre in ((1, "strip.png"), (2, "strip@2x.png"), (3, "strip@3x.png")):
+        salida = BytesIO()
+        img.resize((375 * escala, 144 * escala), Image.LANCZOS).save(salida, format="PNG", optimize=True)
+        franja[nombre] = salida.getvalue()
+    return franja
+
+
 # --- URL pública del banner -------------------------------------------------
 # Google Wallet descarga el banner desde una URL https pública. La URL lleva el
 # estado firmado (solo números y la fecha del sorteo, nunca el código ni datos
