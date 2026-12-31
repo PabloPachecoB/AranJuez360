@@ -26,6 +26,8 @@ DORADO = (218, 165, 32)     # --accent de la web (#DAA520)
 BLANCO = (255, 255, 255)
 GRIS = (176, 196, 210)
 PISTA = (255, 255, 255, 46)
+# Textos que llegan en lugar de la fecha cuando el sorteo no está activo (sorteo/pase.py).
+SIN_SORTEO_ACTIVO = ("En pausa", "Terminado")
 
 
 @lru_cache(maxsize=32)
@@ -81,8 +83,14 @@ def generar_banner(puntos: int, faltan_bs: int, monto_por_punto="200", participa
     # Separador dorado.
     d.line([(380, 56), (380, ALTO - 56)], fill=DORADO + (160,), width=2)
 
-    # Derecha: barra hacia el siguiente punto.
     x0, x1 = 424, ANCHO - 56
+    if fecha_sorteo in SIN_SORTEO_ACTIVO:
+        # Ni barra ni «te faltan»: ahora las facturas no suman tickets.
+        _texto(d, (x0, 96), "Sorteo", 34, GRIS)
+        _texto(d, (x0, 138), fecha_sorteo, 66, DORADO, negrita=True)
+        return _png(img, capa)
+
+    # Derecha: barra hacia el siguiente punto.
     _texto(d, (x0, 66), f"Hacia tu ticket {puntos + 1}", 30, GRIS)
     _texto(d, (x1, 66), f"Bs {_bs(avance)} / {_bs(monto_por_punto)}", 30, BLANCO, ancla="ra")
     y0, alto_barra = 126, 40
@@ -103,7 +111,8 @@ def generar_banner(puntos: int, faltan_bs: int, monto_por_punto="200", participa
     else:
         _texto(d, (x0, 200), "¡Ticket completo!", 34, DORADO, negrita=True)
 
-    pie = f"Sorteo del {fecha_sorteo}" if fecha_sorteo else "Cada ticket es una oportunidad de ganar"
+    # Sin fecha todavía llega «Por anunciar»: solo se dice «Sorteo del…» con un día («6 ene»).
+    pie = f"Sorteo del {fecha_sorteo}" if fecha_sorteo[:1].isdigit() else "Cada ticket es una oportunidad de ganar"
     _texto(d, (x0, 246 if minimo else 262), pie, 26, GRIS)
     if minimo:
         recordatorio = f"Recuerda: tu factura debe ser de Bs {_bs(minimo)} o más."
@@ -112,6 +121,10 @@ def generar_banner(puntos: int, faltan_bs: int, monto_por_punto="200", participa
             tam -= 1
         _texto(d, (x0, 288), recordatorio, tam, BLANCO)
 
+    return _png(img, capa)
+
+
+def _png(img: Image.Image, capa: Image.Image) -> bytes:
     img = Image.alpha_composite(img, capa).convert("RGB")
     salida = BytesIO()
     img.save(salida, format="PNG", optimize=True)

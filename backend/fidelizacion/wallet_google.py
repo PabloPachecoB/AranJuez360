@@ -313,7 +313,7 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
             {"id": "puntos", "header": "Tickets", "body": str(estado.puntos)},
             {"id": "participaciones", "header": "Último ticket",
              "body": estado.tickets[-1] if estado.tickets else "Aún no"},
-            {"id": "faltan", "header": "Te faltan", "body": f"Bs {estado.faltan_bs}"},
+            {"id": "faltan", "header": "Te faltan", "body": "—" if estado.aviso else f"Bs {estado.faltan_bs}"},
             {"id": "pendientes", "header": "Por revisar", "body": pendientes},
             {"id": "sorteo", "header": "Sorteo", "body": estado.fecha_sorteo},
             {"id": "tickets", "header": "Tus tickets", "body": texto_tickets(estado.tickets)},
@@ -339,7 +339,8 @@ def objeto_lealtad(cfg: ConfigWallet, estado: EstadoTarjeta) -> dict:
                               estado.bs_por_punto, estado.monto_minimo_compra)
         objeto["heroImage"] = _imagen(f"{cfg.banner_base_url}/{token}.png",
                                       f"{plural(estado.puntos, 'ticket', 'tickets')}, "
-                                      f"te faltan Bs {estado.faltan_bs} para el siguiente")
+                                      + (f"sorteo: {estado.fecha_sorteo.lower()}" if estado.aviso
+                                         else f"te faltan Bs {estado.faltan_bs} para el siguiente"))
     return objeto
 
 
