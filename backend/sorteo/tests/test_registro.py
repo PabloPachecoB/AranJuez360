@@ -98,7 +98,7 @@ class RegistroTests(SorteoBase):
         datos = self.get("campania/").data
         self.assertEqual(datos["activa"], True)
         self.assertEqual(datos["bs_por_punto"], "200.00")
-        self.assertEqual(datos["fecha_sorteo"], "2026-12-20")
+        self.assertEqual(datos["fecha_sorteo"], self.campania.fecha_sorteo.isoformat())
         self.campania.estado = self.campania.Estado.PAUSADA
         self.campania.save()
         self.assertEqual(self.get("campania/").data["activa"], False)

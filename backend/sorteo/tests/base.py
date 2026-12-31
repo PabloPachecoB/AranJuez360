@@ -1,5 +1,5 @@
 import hashlib
-from datetime import date, timedelta
+from datetime import timedelta
 from unittest import mock
 
 from django.core.cache import cache, caches
@@ -29,7 +29,7 @@ class SorteoBase(TestCase):
         parche = mock.patch("sorteo.services.nuevo_codigo_verificacion", return_value=CODIGO_FIJO)
         parche.start()
         self.addCleanup(parche.stop)
-        self.campania = Campania.objects.create(estado=Campania.Estado.ACTIVA, fecha_sorteo=date(2026, 12, 20))
+        self.campania = Campania.objects.create(estado=Campania.Estado.ACTIVA, fecha_sorteo=timezone.localdate() + timedelta(days=20))
         self.client = APIClient()
 
     # --- ayudas ---

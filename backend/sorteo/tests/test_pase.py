@@ -98,7 +98,7 @@ class PaseGoogleTests(SorteoBase):
         estado = _ClienteFalso.publicados[0]
         self.assertEqual(estado.codigo, self.cuenta.codigos.get(activo=True).codigo)
         self.assertEqual((estado.puntos, estado.faltan_bs, estado.fecha_sorteo, estado.primer_nombre),
-                         (0, 200, "20 dic", "María"))
+                         (0, 200, pase.fecha_corta(self.campania.fecha_sorteo), "María"))
         import json
         cuerpo = json.dumps(objeto_lealtad(CFG, estado)).lower()
         for prohibido in ("@", "ejemplo.com", "71234567", "gómez", "9876543", "1990-04-12", "12/04/1990"):
