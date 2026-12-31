@@ -130,6 +130,14 @@ def editar(pk, datos: dict, actor) -> Campania:
                 )
             if campania.estado == E.CERRADA:
                 raise SorteoError("campania_cerrada", "Una campaña cerrada ya no se modifica.", 409)
+            from .tickets_pdf import usa_cupon_navidad
+
+            if "nombre" in datos and usa_cupon_navidad(datos["nombre"]) != usa_cupon_navidad(campania.nombre):
+                # El nombre decide el diseño del cupón PDF: los tickets de un mismo sorteo salen todos iguales.
+                raise SorteoError(
+                    "cambia_el_cupon",
+                    "Con ese nombre cambiaría el diseño del cupón de los tickets (las palabras «Santa» o «Navidad» "
+                    "deciden el cupón navideño). En un sorteo lanzado conserva esa palabra.", 409)
         antes = campania.nombre
         for campo, valor in datos.items():
             setattr(campania, campo, valor)

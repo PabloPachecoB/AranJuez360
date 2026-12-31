@@ -14,6 +14,7 @@ CERRADA (la lista ya no cambia) y queda auditada con su huella SHA-256.
 """
 import csv
 import hashlib
+import heapq
 import tempfile
 from datetime import datetime
 from decimal import ROUND_FLOOR, Decimal
@@ -24,7 +25,7 @@ from .campanias import _registrar
 from .canales import enmascarar
 from .models import Campania, CompraSorteo, CuentaFidelizacion, DesafioContacto, EventoCampania, TicketSorteo
 from .errores import SorteoError
-from . import horarios, ranking
+from . import fisicos, horarios, ranking
 from .identidad import nacidos_hasta
 from .ranking import _base, elegir_campania
 
@@ -187,21 +188,33 @@ def tickets_csv(actor, campania_id):
             "Exporta la lista oficial después de esa hora, para que no cambie.", 409)
     # Sin cédula, sin fecha de nacimiento o menor de edad: fuera de la lista (y contado en `fuera`).
     fuera = fuera_de_la_lista(campania)
+    fuera_fisicos = fisicos.fuera_de_la_lista(campania)
     tickets = (_en_la_lista(campania)
                .select_related("cuenta")
                .order_by("numero"))
+    de_papel = fisicos.en_la_lista(campania).order_by("numero")
     prefijo = campania.prefijo_ticket
     cantidad = 0
 
-    def filas():
-        nonlocal cantidad
+    def digitales():
         for t in tickets.iterator(chunk_size=2000):
-            cantidad += 1
             c = t.cuenta
             yield [f"{prefijo}-{t.numero:06d}", t.numero, c.nombres, c.apellidos, c.cedula,
-                   c.celular, t.creado_en]
+                   c.celular, t.creado_en, "Digital"]
 
-    encabezado = ["Ticket", "Número", "Nombres", "Apellidos", "Cédula", "Celular", "Emitido"]
+    def fisicos_():
+        for t in de_papel.iterator(chunk_size=2000):
+            yield [f"{prefijo}-{t.numero:06d}", t.numero, t.nombres, t.apellidos, t.cedula,
+                   t.celular, t.cargado_en, "Físico"]
+
+    def filas():
+        # Un solo orden por número: los cupones de papel y los digitales nunca comparten número.
+        nonlocal cantidad
+        for fila in heapq.merge(fisicos_(), digitales(), key=lambda f: f[1]):
+            cantidad += 1
+            yield fila
+
+    encabezado = ["Ticket", "Número", "Nombres", "Apellidos", "Cédula", "Celular", "Emitido", "Origen"]
     archivo = tempfile.SpooledTemporaryFile(max_size=_MEMORIA_MAX, mode="w+b")
     huella = hashlib.sha256()
     for linea in _filas(encabezado, filas()):
@@ -215,6 +228,9 @@ def tickets_csv(actor, campania_id):
     if fuera["sin_fecha_nacimiento"] or fuera["menores"]:
         motivos.append(f"por la edad mínima ({fuera['edad_minima']}): {fuera['sin_fecha_nacimiento']} sin fecha de "
                        f"nacimiento y {fuera['menores']} de menores")
+    if fuera_fisicos["sin_fecha_nacimiento"] or fuera_fisicos["menores"]:
+        motivos.append(f"cupones de papel: {fuera_fisicos['sin_fecha_nacimiento']} sin fecha de nacimiento y "
+                       f"{fuera_fisicos['menores']} de menores")
     if motivos:
         excluidos = f" Fuera de la lista: {'; '.join(motivos)}."
     _registrar(campania, EventoCampania.Tipo.TICKETS_CSV, actor,

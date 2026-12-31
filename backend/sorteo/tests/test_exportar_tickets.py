@@ -75,7 +75,7 @@ class ExportarTicketsTests(_BaseExportar):
         self.cerrar()
         _, crudo = self.descargar()
         filas = self.filas(crudo)
-        self.assertEqual(filas[0], ["Ticket", "Número", "Nombres", "Apellidos", "Cédula", "Celular", "Emitido"])
+        self.assertEqual(filas[0], ["Ticket", "Número", "Nombres", "Apellidos", "Cédula", "Celular", "Emitido", "Origen"])
         self.assertEqual([f[0] for f in filas[1:]], ["N-000001", "N-000006"])  # Beto, sin cédula: fuera
         self.assertEqual(filas[1][1:6], ["1", "Ana", "Prueba", "1234567 LP", ana.celular])
         texto = crudo.decode("utf-8")

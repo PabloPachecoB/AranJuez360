@@ -185,6 +185,14 @@ def verificar_integridad(campania: Campania) -> dict:
         if tienen.get(cuenta_id, 0) != esperados:
             desfasadas.append({"cuenta": cuenta_id, "tiene": tienen.get(cuenta_id, 0), "le_corresponden": esperados})
     fuera = validos.exclude(cuenta__estado=CuentaFidelizacion.Estado.ACTIVA).count()
+    # Cupones de papel: sus números deben estar dentro del contador y no ser de ningún ticket digital.
+    from .models import TicketFisico
+
+    de_papel = TicketFisico.objects.filter(campania=campania)
+    fisicos_cruzados = list(de_papel.filter(numero__in=tickets.values("numero"))
+                            .order_by("numero").values_list("numero", flat=True)[:50])
+    fisicos_fuera_de_rango = list(de_papel.filter(numero__gt=campania.ultimo_ticket)
+                                  .order_by("numero").values_list("numero", flat=True)[:50])
     return {
         "campania": campania.pk,
         "ultimo_numero": campania.ultimo_ticket,
@@ -196,5 +204,10 @@ def verificar_integridad(campania: Campania) -> dict:
         "total_cuentas_desfasadas": len(desfasadas),
         # Informativo: no entran a la lista oficial (cuentas bloqueadas o dadas de baja).
         "validos_de_cuentas_no_activas": fuera,
-        "ok": not repetidos and not fuera_de_rango and not desfasadas,
+        "fisicos": de_papel.filter(anulado=False).count(),
+        "fisicos_anulados": de_papel.filter(anulado=True).count(),
+        "numeros_fisicos_usados_por_digitales": fisicos_cruzados,
+        "numeros_fisicos_fuera_de_rango": fisicos_fuera_de_rango,
+        "ok": (not repetidos and not fuera_de_rango and not desfasadas and not fisicos_cruzados
+               and not fisicos_fuera_de_rango),
     }
