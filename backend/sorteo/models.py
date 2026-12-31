@@ -764,7 +764,9 @@ class TicketFisico(models.Model):
         verbose_name = "ticket físico"
         verbose_name_plural = "tickets físicos"
         constraints = [
-            models.UniqueConstraint(fields=["campania", "numero"], name="sorteo_ticket_fisico_numero_unico"),
+            # Un anulado conserva su registro y deja libre el número para cargarlo corregido.
+            models.UniqueConstraint(fields=["campania", "numero"], condition=Q(anulado=False),
+                                    name="sorteo_ticket_fisico_numero_unico"),
         ]
 
     @property

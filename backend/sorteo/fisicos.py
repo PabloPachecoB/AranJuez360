@@ -6,8 +6,10 @@ número, nombres, apellidos, cédula, fecha de nacimiento y teléfono. Separador
 - Primero se revisa todo y no se guarda nada si hay un solo error (todo o nada).
 - Un número solo se carga si es menor o igual al contador de la campaña y ningún ticket digital lo usa:
   los digitales siguen desde el contador (p. ej. físicos 1 a 552, digitales desde 553).
-- Volver a cargar el mismo cupón con los mismos datos no lo duplica; con otros datos es un error (se corrige
-  anulando el anterior en el admin y cargando de nuevo).
+- Volver a cargar el mismo cupón con los mismos datos no lo duplica. Si le faltaba la fecha de nacimiento o el
+  teléfono y el archivo los trae, se completan. Con otros datos es un error: se corrige anulando el anterior en el
+  admin y cargando de nuevo.
+- Un cupón anulado no revive al volver a cargar el mismo archivo: solo entra si trae datos distintos.
 - Después de exportar la lista oficial ya no se cargan más: la lista no debe cambiar.
 """
 
@@ -44,7 +46,9 @@ MAX_ERRORES = 50
 @dataclass
 class Revision:
     filas: list = field(default_factory=list)  # dicts listos para guardar (solo los nuevos)
+    completar: list = field(default_factory=list)  # (cupón ya cargado, {campo vacío: valor del archivo})
     ya_cargados: int = 0
+    anulados: int = 0  # filas iguales a un cupón anulado: no se cargan
     errores: list = field(default_factory=list)
     faltantes: list = field(default_factory=list)  # números sin cupón entre 1 y el mayor del archivo
     sin_fecha: int = 0
@@ -94,6 +98,21 @@ def _numero(valor: str) -> int:
     return int(digitos)
 
 
+def _misma_persona(t: TicketFisico, datos: dict) -> bool:
+    return (t.nombres.casefold() == datos["nombres"].casefold()
+            and t.apellidos.casefold() == datos["apellidos"].casefold()
+            and clave_cedula(t.cedula) == clave_cedula(datos["cedula"]))
+
+
+OPCIONALES = ("fecha_nacimiento", "celular")
+
+
+def _contradice(t: TicketFisico, datos: dict) -> bool:
+    """Otra persona, u otra fecha o teléfono que los guardados (un dato vacío no contradice)."""
+    return not _misma_persona(t, datos) or any(
+        getattr(t, c) and datos[c] and getattr(t, c) != datos[c] for c in OPCIONALES)
+
+
 def leer(crudo: bytes) -> tuple[list[tuple[int, dict]], str]:
     """Filas del archivo como (línea, {columna: texto}). Lanza SorteoError si faltan columnas."""
     texto = _decodificar(crudo)
@@ -137,7 +156,12 @@ def revisar(campania: Campania, crudo: bytes) -> Revision:
         r.errores.append("La lista oficial de esta campaña ya se exportó: no se cargan más cupones.")
         return r
     digitales = set(TicketSorteo.objects.filter(campania=campania).values_list("numero", flat=True))
-    cargados = {t.numero: t for t in TicketFisico.objects.filter(campania=campania)}
+    cargados, anulados = {}, {}
+    for t in TicketFisico.objects.filter(campania=campania):
+        if t.anulado:
+            anulados.setdefault(t.numero, []).append(t)
+        else:
+            cargados[t.numero] = t
     vistos = {}
     referencia = nacidos_hasta(campania.edad_minima, campania.fecha_sorteo or date.today())
     for linea, f in filas:
@@ -180,23 +204,29 @@ def revisar(campania: Campania, crudo: bytes) -> Revision:
                  "fecha_nacimiento": nacimiento, "celular": celular}
         previo = cargados.get(numero)
         if previo is not None:
-            mismo = (previo.nombres.casefold() == nombres.casefold()
-                     and previo.apellidos.casefold() == apellidos.casefold()
-                     and clave_cedula(previo.cedula) == clave_cedula(cedula))
-            if mismo:
-                r.ya_cargados += 1
-            else:
+            if _contradice(previo, datos):
                 error(linea, f"el cupón {numero} ya está cargado con otros datos. Si hay que corregirlo, anúlalo "
                              "en el admin y vuelve a cargarlo.")
+                continue
+            nuevos = {c: datos[c] for c in OPCIONALES if datos[c] and not getattr(previo, c)}
+            if nuevos:
+                r.completar.append((previo, nuevos))
+            else:
+                r.ya_cargados += 1
+            nacimiento = nacimiento or previo.fecha_nacimiento
+        elif any(_misma_persona(t, datos) and all(not datos[c] or getattr(t, c) == datos[c] for c in OPCIONALES)
+                 for t in anulados.get(numero, ())):
+            r.anulados += 1
             continue
+        else:
+            r.filas.append(datos)
         if campania.edad_minima:
             if nacimiento is None:
                 r.sin_fecha += 1
             elif nacimiento > referencia:
                 r.menores += 1
-        r.filas.append(datos)
     if vistos:
-        tiene = set(vistos) | set(cargados)
+        tiene = set(vistos) | set(cargados) | set(anulados)
         r.faltantes = [n for n in range(1, max(tiene) + 1) if n not in tiene]
     return r
 
@@ -211,9 +241,14 @@ def cargar(campania_id: int, crudo: bytes) -> Revision:
         if not r.ok:
             return r
         TicketFisico.objects.bulk_create([TicketFisico(campania=campania, lote=r.huella, **d) for d in r.filas])
-        if r.filas:
+        for ticket, nuevos in r.completar:
+            for campo, valor in nuevos.items():
+                setattr(ticket, campo, valor)
+            ticket.save(update_fields=list(nuevos))
+        if r.filas or r.completar:
             _registrar(campania, EventoCampania.Tipo.TICKETS_FISICOS, None,
-                       f"{len(r.filas)} tickets físicos cargados ({r.ya_cargados} ya estaban). "
+                       f"{len(r.filas)} tickets físicos cargados y {len(r.completar)} completados "
+                       f"({r.ya_cargados} ya estaban, {r.anulados} anulados). "
                        f"Archivo SHA-256: {r.huella}")
     return r
 

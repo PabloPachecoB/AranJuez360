@@ -76,6 +76,7 @@ class Migration(migrations.Migration):
                 "ordering": ["campania", "numero"],
                 "constraints": [
                     models.UniqueConstraint(
+                        condition=models.Q(("anulado", False)),
                         fields=("campania", "numero"),
                         name="sorteo_ticket_fisico_numero_unico",
                     )

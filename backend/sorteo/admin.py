@@ -272,10 +272,23 @@ class TiendaPaseoAdmin(admin.ModelAdmin):
     readonly_fields = ("creada_en", "creada_por")
 
 
+class TicketFisicoForm(forms.ModelForm):
+    def clean(self):
+        datos = super().clean()
+        if datos.get("anulado") and not (datos.get("motivo_anulacion") or "").strip():
+            self.add_error("motivo_anulacion", "Escribe por qué se anula.")
+        if not datos.get("anulado") and TicketFisico.objects.filter(
+                campania_id=self.instance.campania_id, numero=self.instance.numero, anulado=False,
+        ).exclude(pk=self.instance.pk).exists():
+            self.add_error("anulado", "Ya se cargó otro cupón con este número: este tiene que seguir anulado.")
+        return datos
+
+
 @admin.register(TicketFisico)
 class TicketFisicoAdmin(admin.ModelAdmin):
     """Solo se anula (con motivo): los datos vienen de la hoja de registro y se cargan con importar_tickets_fisicos."""
 
+    form = TicketFisicoForm
     list_display = ("numero", "campania", "nombres", "apellidos", "cedula", "anulado")
     list_filter = ("campania", "anulado")
     search_fields = ("=numero", "cedula", "apellidos")

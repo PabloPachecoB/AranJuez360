@@ -68,6 +68,49 @@ class CargaTicketsFisicosTests(_BaseExportar):
         r = fisicos.revisar(self.campania, csv_(("1", "Otra", "Persona", "1111111", "01/01/1990", "")))
         self.assertIn("otros datos", r.errores[0])
 
+    def test_volver_a_cargar_completa_la_fecha_y_entra_a_la_lista(self):
+        Campania.objects.filter(pk=self.campania.pk).update(edad_minima=18)
+        self.campania.refresh_from_db()
+        fisicos.cargar(self.campania.pk, csv_(FILA_1[:4] + ("", "")))
+        self.assertEqual(fisicos.en_la_lista(self.campania).count(), 0)
+        r = fisicos.revisar(self.campania, csv_(FILA_1))
+        self.assertEqual((len(r.completar), r.ya_cargados, r.sin_fecha), (1, 0, 0))
+        self.assertIsNone(TicketFisico.objects.get().fecha_nacimiento)  # revisar no guarda
+        fisicos.cargar(self.campania.pk, csv_(FILA_1))
+        t = TicketFisico.objects.get()
+        self.assertEqual((t.fecha_nacimiento, t.celular), (date(1990, 5, 17), "71234567"))
+        self.assertEqual(fisicos.en_la_lista(self.campania).count(), 1)
+        # Un archivo con la fecha vacía no borra la guardada; con otra fecha es un error, no se ignora.
+        self.assertEqual(fisicos.cargar(self.campania.pk, csv_(FILA_1[:4] + ("", ""))).ya_cargados, 1)
+        self.assertEqual(TicketFisico.objects.get().fecha_nacimiento, date(1990, 5, 17))
+        r = fisicos.revisar(self.campania, csv_(FILA_1[:4] + ("18/05/1990", "")))
+        self.assertIn("otros datos", r.errores[0])
+
+    def test_un_anulado_se_carga_corregido_pero_no_revive_con_el_mismo_archivo(self):
+        fisicos.cargar(self.campania.pk, csv_(FILA_1))
+        TicketFisico.objects.update(anulado=True, motivo_anulacion="Datos equivocados")
+        r = fisicos.cargar(self.campania.pk, csv_(FILA_1))
+        self.assertEqual((r.ok, r.anulados, len(r.filas)), (True, 1, 0))
+        r = fisicos.cargar(self.campania.pk, csv_(("1", "Ana", "Rojas", "7777777", "17/05/1990", "71234567")))
+        self.assertTrue(r.ok, r.errores)
+        self.assertEqual(TicketFisico.objects.get(anulado=False).cedula, "7777777")
+        self.assertEqual(TicketFisico.objects.filter(anulado=True).count(), 1)  # queda el registro
+        self.assertEqual(fisicos.en_la_lista(self.campania).count(), 1)
+        self.assertTrue(verificar_integridad(self.campania)["ok"])
+
+    def test_admin_pide_motivo_y_no_reactiva_un_numero_ya_corregido(self):
+        from sorteo.admin import TicketFisicoForm
+        from django.forms import modelform_factory
+
+        Form = modelform_factory(TicketFisico, form=TicketFisicoForm, fields=("anulado", "motivo_anulacion"))
+        fisicos.cargar(self.campania.pk, csv_(FILA_1))
+        viejo = TicketFisico.objects.get()
+        self.assertIn("motivo_anulacion", Form({"anulado": "on", "motivo_anulacion": " "}, instance=viejo).errors)
+        TicketFisico.objects.update(anulado=True, motivo_anulacion="Datos equivocados")
+        fisicos.cargar(self.campania.pk, csv_(("1",) + FILA_2[1:]))
+        viejo.refresh_from_db()
+        self.assertIn("anulado", Form({"motivo_anulacion": ""}, instance=viejo).errors)
+
     def test_avisa_numeros_faltantes_y_edad(self):
         Campania.objects.filter(pk=self.campania.pk).update(fecha_sorteo=date(2027, 1, 6), edad_minima=18)
         self.campania.refresh_from_db()

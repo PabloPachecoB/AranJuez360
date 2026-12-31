@@ -38,7 +38,8 @@ class Command(BaseCommand):
             raise CommandError(exc.mensaje) from exc
         c = Campania.objects.get(pk=campania)
         self.stdout.write(f"Campaña {c.pk} «{c.nombre}» · contador {c.ultimo_ticket} · archivo SHA-256 {r.huella}")
-        self.stdout.write(f"Filas en el archivo: {r.total} · nuevos: {len(r.filas)} · ya cargados: {r.ya_cargados}")
+        self.stdout.write(f"Filas en el archivo: {r.total} · nuevos: {len(r.filas)} · "
+                          f"a completar: {len(r.completar)} · ya cargados: {r.ya_cargados} · anulados: {r.anulados}")
         if r.faltantes:
             muestra = ", ".join(map(str, r.faltantes[:30])) + (" …" if len(r.faltantes) > 30 else "")
             self.stdout.write(self.style.WARNING(f"Números sin cupón ({len(r.faltantes)}): {muestra}"))
@@ -51,6 +52,7 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.ERROR(e))
             raise CommandError(f"{len(r.errores)} error(es): no se guardó nada. Corrige el archivo y vuelve a revisar.")
         if confirmar:
-            self.stdout.write(self.style.SUCCESS(f"Listo: {len(r.filas)} tickets físicos guardados."))
+            self.stdout.write(self.style.SUCCESS(f"Listo: {len(r.filas)} tickets físicos guardados y "
+                                                 f"{len(r.completar)} completados."))
         else:
             self.stdout.write(self.style.SUCCESS("Revisión sin errores. Para guardar, repite con --confirmar."))
