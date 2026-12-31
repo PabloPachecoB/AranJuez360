@@ -12,8 +12,10 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import pkcs7
 from cryptography.x509.oid import NameOID
 from django.test import SimpleTestCase
+from PIL import Image
 
 from .wallet_apple import (
+    IMAGENES,
     TIPO_CONTENIDO,
     ClienteAPNs,
     ConfigApple,
@@ -91,8 +93,16 @@ class ConfigAppleTests(SimpleTestCase):
     def test_carga_certificado_der_y_pem(self):
         cfg = cargar_config(self.entorno, secreto="s")
         self.assertEqual((cfg.pass_type_id, cfg.team_id), ("pass.bo.prueba.sorteo", "ABCDE12345"))
-        self.assertIn("icon.png", cfg.imagenes)  # sin carpeta de imágenes se genera el ícono
-        self.assertTrue(cfg.imagenes["icon.png"].startswith(b"\x89PNG"))
+        self.assertEqual(set(cfg.imagenes), set(IMAGENES))  # ícono y logo del Paseo sin configurar nada
+        self.assertTrue(all(d.startswith(b"\x89PNG") for d in cfg.imagenes.values()))
+
+    def test_carpeta_propia_reemplaza_todos_los_tamanos_del_logo(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            (Path(carpeta) / "logo.png").write_bytes(b"propio")
+            cfg = cargar_config({**self.entorno, "APPLE_WALLET_IMAGENES_DIR": carpeta}, secreto="s")
+        self.assertEqual(cfg.imagenes["logo.png"], b"propio")
+        self.assertNotIn("logo@3x.png", cfg.imagenes)
+        self.assertIn("icon@3x.png", cfg.imagenes)
 
     def test_faltan_variables(self):
         with self.assertRaisesMessage(WalletNoConfigurado, "APPLE_WALLET_TEAM_ID"):
@@ -120,9 +130,9 @@ class PaseAppleTests(SimpleTestCase):
         self.assertEqual(pase["barcodes"][0]["message"], "PA-TEST01")
         self.assertEqual(pase["barcodes"][0]["format"], "PKBarcodeFormatQR")
         self.assertEqual(tarjeta["headerFields"][0]["value"], 6)
-        self.assertEqual(tarjeta["primaryFields"][0]["value"], "Aún no")  # ESTADO no trae números de ticket
+        self.assertNotIn("primaryFields", tarjeta)  # irían encima de la barra de progreso
         self.assertEqual(tarjeta["headerFields"][0]["label"], "TICKETS")
-        self.assertEqual([c["value"] for c in tarjeta["secondaryFields"]], ["Bs 70", "2 facturas", "20 dic"])
+        self.assertEqual([c["value"] for c in tarjeta["secondaryFields"]], ["Aún no", "2 facturas", "20 dic"])
         self.assertEqual(tarjeta["auxiliaryFields"][0]["value"], "María")  # solo el primer nombre
         como = next(c["value"] for c in tarjeta["backFields"] if c["key"] == "como")
         self.assertIn("Cada Bs 200 en facturas aprobadas es 1 ticket", como)
@@ -145,6 +155,7 @@ class PaseAppleTests(SimpleTestCase):
         pase = contenido_pase(config_de_prueba(), terminado)
         reverso = pase["storeCard"]["backFields"]
         self.assertEqual((reverso[0]["key"], reverso[0]["value"]), ("aviso", "Este sorteo terminó."))
+        self.assertNotIn("progreso", [c["key"] for c in reverso])  # ya no hay ticket que completar
         sorteo = {c["key"]: c for c in pase["storeCard"]["secondaryFields"]}["sorteo"]
         # El iPhone avisa en la pantalla bloqueada al cambiar de sorteo.
         self.assertEqual((sorteo["value"], sorteo["changeMessage"]), ("Terminado", "Sorteo: %@"))
@@ -169,12 +180,36 @@ class PaseAppleTests(SimpleTestCase):
 
     def test_pkpass_completo_y_manifiesto_correcto(self):
         archivos = _abrir(generar_pkpass(config_de_prueba(), ESTADO))
-        self.assertEqual(set(archivos), {"pass.json", "icon.png", "manifest.json", "signature"})
+        self.assertEqual(set(archivos), {
+            "pass.json", "icon.png", "strip.png", "strip@2x.png", "strip@3x.png", "manifest.json", "signature"})
         manifiesto = json.loads(archivos["manifest.json"])
-        for nombre in ("pass.json", "icon.png"):
+        for nombre in ("pass.json", "icon.png", "strip@3x.png"):
             self.assertEqual(manifiesto[nombre], hashlib.sha1(archivos[nombre]).hexdigest())
         self.assertNotIn("signature", manifiesto)
         self.assertEqual(json.loads(archivos["pass.json"])["passTypeIdentifier"], "pass.bo.prueba.sorteo")
+
+    def test_la_franja_cambia_con_el_progreso_y_el_estado_del_sorteo(self):
+        def franja(**cambios):
+            estado = EstadoTarjeta(**{**ESTADO.__dict__, **cambios})
+            return _abrir(generar_pkpass(config_de_prueba(), estado))["strip@3x.png"]
+
+        base = franja()
+        for escala, nombre in ((1, "strip.png"), (2, "strip@2x.png"), (3, "strip@3x.png")):
+            imagen = Image.open(io.BytesIO(_abrir(generar_pkpass(config_de_prueba(), ESTADO))[nombre]))
+            self.assertEqual(imagen.size, (375 * escala, 144 * escala))
+        self.assertEqual(base, franja(primer_nombre="Otra", codigo="PA-OTRO01"))  # sin datos del cliente
+        for cambios in ({"faltan_bs": 10}, {"puntos": 7}, {"monto_minimo_compra": "50"},
+                        {"fecha_sorteo": "Terminado", "aviso": "Este sorteo terminó."}):
+            self.assertNotEqual(base, franja(**cambios), cambios)
+
+    def test_el_reverso_dice_lo_que_falta_y_el_minimo_por_factura(self):
+        def progreso(**cambios):
+            estado = EstadoTarjeta(**{**ESTADO.__dict__, **cambios})
+            return {c["key"]: c["value"] for c in
+                    contenido_pase(config_de_prueba(), estado)["storeCard"]["backFields"]}["progreso"]
+
+        self.assertEqual(progreso(), "Te faltan Bs 70 para tu siguiente ticket.")
+        self.assertIn("Cada factura debe ser de Bs 50,50 o más.", progreso(monto_minimo_compra="50,50"))
 
     def test_firma_incluye_certificado_del_pase_y_wwdr(self):
         firma = _abrir(generar_pkpass(config_de_prueba(), ESTADO))["signature"]
@@ -259,7 +294,7 @@ class PaseAppleTicketsTests(SimpleTestCase):
 
         estado = replace(ESTADO, puntos=2, tickets=("N-000003", "N-000007"))
         tarjeta = contenido_pase(config_de_prueba(), estado)["storeCard"]
-        self.assertEqual(tarjeta["primaryFields"][0]["value"], "N-000007")
+        self.assertEqual(tarjeta["secondaryFields"][0]["value"], "N-000007")
         reverso = {c["key"]: c["value"] for c in tarjeta["backFields"]}
         self.assertEqual(reverso["tickets"], "N-000003, N-000007")
         self.assertIn("tickets para el sorteo", tarjeta["headerFields"][0]["changeMessage"])
