@@ -436,6 +436,21 @@ class BannerPorClienteTests(SimpleTestCase):
         self.assertTrue(url.startswith(self.BASE + "/") and url.endswith(".png"))
         self.assertNotIn("PA-TEST01", url)
 
+    def test_sin_sorteo_activo_no_pide_completar_otro_ticket(self):
+        from dataclasses import replace
+
+        from .wallet_banner import generar_banner
+        cfg = cargar_config({**self.entorno, "GOOGLE_WALLET_BANNER_BASE_URL": self.BASE})
+        for situacion in ("Terminado", "En pausa"):
+            # No se dibuja el avance: lo que faltaba y el mínimo no cambian la imagen.
+            self.assertEqual(generar_banner(3, 300, "300", 3, situacion, "50"),
+                             generar_banner(3, 10, "300", 3, situacion, "0"))
+            objeto = objeto_lealtad(cfg, replace(ESTADO, fecha_sorteo=situacion, aviso="Aviso del sorteo."))
+            faltan = next(m["body"] for m in objeto["textModulesData"] if m["id"] == "faltan")
+            self.assertEqual(faltan, "—")
+            self.assertNotIn("te faltan", json.dumps(objeto["heroImage"]))
+        self.assertIn("te faltan Bs", json.dumps(objeto_lealtad(cfg, ESTADO)["heroImage"]))
+
     def test_vista_sirve_el_png_del_estado(self):
         from .wallet_banner import firmar_banner
         token = firmar_banner(6, 70, 6, "20 dic")
