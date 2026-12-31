@@ -380,6 +380,7 @@ class EventoCampania(models.Model):
         COMPRAS_CSV = "COMPRAS_CSV", "Compras exportadas a CSV"
         TICKETS_CSV = "TICKETS_CSV", "Lista oficial de tickets exportada"
         REGLA_CAMBIADA = "REGLA_CAMBIADA", "Bs por ticket cambiados (con recálculo)"
+        TICKETS_FISICOS = "TICKETS_FISICO", "Tickets físicos cargados"
 
     campania = models.ForeignKey(Campania, on_delete=models.CASCADE, related_name="eventos")
     tipo = models.CharField(max_length=15, choices=Tipo.choices)
@@ -736,4 +737,40 @@ class CorreoTickets(models.Model):
         verbose_name = "correo de tickets pendiente"
         verbose_name_plural = "correos de tickets pendientes"
         indexes = [models.Index(fields=["enviado_en", "descartado", "proximo_intento"], name="correo_tickets_cola")]
+
+
+class TicketFisico(models.Model):
+    """Cupón de papel entregado antes de la tarjeta digital, cargado desde la hoja de registro (ver fisicos.py).
+
+    Entra a la lista oficial del sorteo junto con los tickets digitales. No pertenece a una cuenta: los tickets
+    digitales se recalculan con las compras aprobadas y estos no tienen compras en el sistema. Su número nunca
+    coincide con uno digital: se cargan solo números hasta el contador de la campaña y que no usa ningún digital.
+    """
+
+    campania = models.ForeignKey(Campania, on_delete=models.PROTECT, related_name="tickets_fisicos")
+    numero = models.PositiveIntegerField()
+    nombres = models.CharField(max_length=80)
+    apellidos = models.CharField(max_length=80)
+    cedula = models.CharField(max_length=24)
+    fecha_nacimiento = models.DateField(null=True, blank=True)
+    celular = models.CharField(max_length=30, blank=True)
+    anulado = models.BooleanField(default=False)
+    motivo_anulacion = models.CharField(max_length=200, blank=True)
+    lote = models.CharField(max_length=64, help_text="Huella SHA-256 del archivo con el que se cargó.")
+    cargado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["campania", "numero"]
+        verbose_name = "ticket físico"
+        verbose_name_plural = "tickets físicos"
+        constraints = [
+            models.UniqueConstraint(fields=["campania", "numero"], name="sorteo_ticket_fisico_numero_unico"),
+        ]
+
+    @property
+    def codigo(self) -> str:
+        return f"{self.campania.prefijo_ticket}-{self.numero:06d}"
+
+    def __str__(self):
+        return f"{self.codigo} (físico)"
 

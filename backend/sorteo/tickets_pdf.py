@@ -23,6 +23,11 @@ _TINTA, _ORO = HexColor("#47391F"), HexColor("#B98C36")
 _TENUE, _AZUL = HexColor("#756A56"), HexColor("#00324B")
 
 
+def usa_cupon_navidad(nombre: str) -> bool:
+    """Las campañas con «Santa» o «Navidad» en el nombre usan el cupón de papel (recursos/cupon_navidad.jpg)."""
+    return any(palabra in (nombre or "").casefold() for palabra in ("santa", "navidad"))
+
+
 def monto(valor) -> str:
     valor = Decimal(valor)
     return str(int(valor)) if valor == valor.to_integral_value() else f"{valor:.2f}".replace(".", ",")
@@ -49,7 +54,7 @@ def generar(cuenta, campania, tickets, progreso) -> tuple[bytes, str]:
     c = canvas.Canvas(salida, pagesize=(612, 792), pageCompression=1)
     c.setTitle(f"Tickets — {campania.nombre}")
     c.setAuthor("Paseo Aranjuez 360")
-    navidad = any(palabra in campania.nombre.casefold() for palabra in ("santa", "navidad"))
+    navidad = usa_cupon_navidad(campania.nombre)
     fecha = timezone.localtime().strftime("%d/%m/%Y %H:%M")
 
     def texto(x, y, valor, tam=10, negrita=False, color=_TINTA, ancho=None):

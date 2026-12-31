@@ -22,6 +22,8 @@ class Command(BaseCommand):
         r = verificar_integridad(campania)
         self.stdout.write(f"Campaña {campania.pk} «{campania.nombre}»: {r['validos']} válidos, {r['anulados']} anulados, "
                           f"último número {r['ultimo_numero']}.")
+        if r["fisicos"] or r["fisicos_anulados"]:
+            self.stdout.write(f"Tickets físicos (papel): {r['fisicos']} válidos, {r['fisicos_anulados']} anulados.")
         if r["validos_de_cuentas_no_activas"]:
             self.stdout.write(f"Informativo: {r['validos_de_cuentas_no_activas']} tickets válidos de cuentas bloqueadas "
                               "o dadas de baja (no entran a la lista oficial).")
@@ -32,6 +34,12 @@ class Command(BaseCommand):
             self.stdout.write(self.style.ERROR(f"Números repetidos: {r['numeros_repetidos']}"))
         if r["numeros_fuera_de_rango"]:
             self.stdout.write(self.style.ERROR(f"Números fuera del contador: {r['numeros_fuera_de_rango']}"))
+        if r["numeros_fisicos_usados_por_digitales"]:
+            self.stdout.write(self.style.ERROR(
+                f"Números de papel que también usa un ticket digital: {r['numeros_fisicos_usados_por_digitales']}"))
+        if r["numeros_fisicos_fuera_de_rango"]:
+            self.stdout.write(self.style.ERROR(
+                f"Números de papel mayores que el contador: {r['numeros_fisicos_fuera_de_rango']}"))
         for d in r["cuentas_desfasadas"]:
             self.stdout.write(self.style.ERROR(
                 f"Cuenta {d['cuenta']}: tiene {d['tiene']} tickets, le corresponden {d['le_corresponden']}."))

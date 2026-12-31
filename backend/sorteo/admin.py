@@ -15,6 +15,7 @@ from .models import (
     EventoAuditoria,
     EventoCampania,
     PaseWallet,
+    TicketFisico,
     TiendaPaseo,
 )
 from .texto import limpiar_nombre
@@ -269,3 +270,21 @@ class TiendaPaseoAdmin(admin.ModelAdmin):
     search_fields = ("nombre", "nit")
     raw_id_fields = ("empresa",)
     readonly_fields = ("creada_en", "creada_por")
+
+
+@admin.register(TicketFisico)
+class TicketFisicoAdmin(admin.ModelAdmin):
+    """Solo se anula (con motivo): los datos vienen de la hoja de registro y se cargan con importar_tickets_fisicos."""
+
+    list_display = ("numero", "campania", "nombres", "apellidos", "cedula", "anulado")
+    list_filter = ("campania", "anulado")
+    search_fields = ("=numero", "cedula", "apellidos")
+    readonly_fields = ("campania", "numero", "nombres", "apellidos", "cedula", "fecha_nacimiento", "celular",
+                       "lote", "cargado_en")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
