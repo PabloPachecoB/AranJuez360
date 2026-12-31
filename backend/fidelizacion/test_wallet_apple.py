@@ -201,6 +201,9 @@ class PaseAppleTests(SimpleTestCase):
         for cambios in ({"faltan_bs": 10}, {"puntos": 7}, {"monto_minimo_compra": "50"},
                         {"fecha_sorteo": "Terminado", "aviso": "Este sorteo terminó."}):
             self.assertNotEqual(base, franja(**cambios), cambios)
+        # Terminado: no se dibuja el avance, así que lo que faltaba no cambia la imagen.
+        terminado = {"fecha_sorteo": "Terminado", "aviso": "Este sorteo terminó."}
+        self.assertEqual(franja(**terminado), franja(**terminado, faltan_bs=10))
 
     def test_el_reverso_dice_lo_que_falta_y_el_minimo_por_factura(self):
         def progreso(**cambios):

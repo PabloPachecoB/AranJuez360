@@ -129,7 +129,7 @@ def generar_franja_apple(puntos: int, faltan_bs: int, monto_por_punto: str = "20
                          monto_minimo_compra: str = "0", situacion: str = "") -> dict[str, bytes]:
     """strip.png en 1x, 2x y 3x: tickets en grande y barra hacia el siguiente. Solo números, sin datos del cliente.
 
-    `situacion` («En pausa», «Terminado») reemplaza a lo que falta cuando el sorteo no está activo.
+    `situacion` («En pausa», «Terminado») reemplaza a la barra cuando el sorteo no está activo.
     """
     por_punto, minimo = _monto(monto_por_punto), _monto(monto_minimo_compra)
     if por_punto <= 0:
@@ -151,17 +151,18 @@ def generar_franja_apple(puntos: int, faltan_bs: int, monto_por_punto: str = "20
     d.line([(376, 64), (376, FRANJA_ALTO - 64)], fill=DORADO + (160,), width=3)
 
     x0, x1 = 424, FRANJA_ANCHO - 48
-    ajustado(x0, 62, f"Hacia tu ticket {puntos + 1}", 40, GRIS, 350)
-    ajustado(x1, 62, f"Bs {_bs(avance)} / {_bs(por_punto)}", 40, BLANCO, 280, ancla="ra")
-    y0, alto = 136, 54
-    d.rounded_rectangle([x0, y0, x1, y0 + alto], radius=alto // 2, fill=PISTA)
-    if avance > 0:
-        lleno = x0 + round((x1 - x0) * float(avance / por_punto))
-        d.rounded_rectangle([x0, y0, max(lleno, x0 + alto), y0 + alto], radius=alto // 2, fill=DORADO)
-
     if situacion:
-        ajustado(x0, 226, f"Sorteo: {situacion.lower()}", 54, DORADO, x1 - x0, negrita=True)
+        # En pausa o terminado: ni barra ni «te faltan», porque ahora las facturas no suman tickets.
+        ajustado(x0, 122, "Sorteo", 44, GRIS, x1 - x0)
+        ajustado(x0, 176, situacion, 84, DORADO, x1 - x0, negrita=True)
     else:
+        ajustado(x0, 62, f"Hacia tu ticket {puntos + 1}", 40, GRIS, 350)
+        ajustado(x1, 62, f"Bs {_bs(avance)} / {_bs(por_punto)}", 40, BLANCO, 280, ancla="ra")
+        y0, alto = 136, 54
+        d.rounded_rectangle([x0, y0, x1, y0 + alto], radius=alto // 2, fill=PISTA)
+        if avance > 0:
+            lleno = x0 + round((x1 - x0) * float(avance / por_punto))
+            d.rounded_rectangle([x0, y0, max(lleno, x0 + alto), y0 + alto], radius=alto // 2, fill=DORADO)
         ajustado(x0, 226, f"Te faltan Bs {_bs(faltan)}" if faltan else "¡Ticket completo!", 54, DORADO, x1 - x0,
                  negrita=True)
         if minimo > 0:
